@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\VesselConsumptionDaily;
+use App\Services\BunkerAnalysisService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
@@ -89,17 +91,111 @@ class SummaryController extends Controller
             ])
             ->max("synced_at");
 
+        // YTD monthly consumption (Jan to current report month)
+        $year = $monthStart->year;
+        $yearStart = Carbon::createFromDate($year, 1, 1, "Asia/Jakarta")->startOfDay();
+        $ytdRecords = VesselConsumptionDaily::query()
+            ->selectRaw('DATE_FORMAT(report_date, "%Y-%m") as ym')
+            ->selectRaw('SUM(me_mfo + ae_mfo + boiler_mfo) as mfo')
+            ->selectRaw('SUM(me_hsd + ae_hsd + boiler_hsd + genset_consum_hsd) as hsd')
+            ->whereBetween("report_date", [
+                $yearStart->toDateString(),
+                $monthEnd->toDateString(),
+            ])
+            ->groupBy("ym")
+            ->orderBy("ym")
+            ->get()
+            ->keyBy("ym");
+
+        $ytdLabels = [];
+        $ytdMfo = [];
+        $ytdHsd = [];
+        for ($m = 1; $m <= $monthStart->month; $m++) {
+            $dt = Carbon::createFromDate($year, $m, 1, "Asia/Jakarta");
+            $ym = $dt->format("Y-m");
+            $ytdLabels[] = $dt->locale("id")->translatedFormat("M");
+            $rec = $ytdRecords->get($ym);
+            $ytdMfo[] = $rec ? (float) $rec->mfo : 0.0;
+            $ytdHsd[] = $rec ? (float) $rec->hsd : 0.0;
+        }
+
+        $ytdChartData = [
+            "labels" => $ytdLabels,
+            "mfo" => $ytdMfo,
+            "hsd" => $ytdHsd,
+            "year" => $year,
+        ];
+
+        // All vessels ranked by MFO and HSD for selected month
+        $allMfo = $consumptions->map(function ($c) {
+            return [
+                "vessel_id" => $c->vessel_id,
+                "total" => (float) ($c->me_mfo + $c->ae_mfo + $c->boiler_mfo),
+            ];
+        })->sortByDesc("total")->values();
+
+        $allHsd = $consumptions->map(function ($c) {
+            return [
+                "vessel_id" => $c->vessel_id,
+                "total" => (float) ($c->me_hsd + $c->ae_hsd + $c->boiler_hsd + $c->genset_consum_hsd),
+            ];
+        })->sortByDesc("total")->values();
+
+        $topVesselData = [
+            "mfo" => $allMfo->take(5)->all(),
+            "hsd" => $allHsd->take(5)->all(),
+            "all_mfo" => $allMfo->all(),
+            "all_hsd" => $allHsd->all(),
+        ];
+
+        $nowJakarta = Carbon::now("Asia/Jakarta");
+        $todayStr = $nowJakarta->toDateString();
+        $isAdmin = Gate::allows("admin-access");
+
+        $missingDates = [];
+        if ($isAdmin) {
+            $checkEnd = $monthEnd->copy()->startOfDay();
+            if ($checkEnd->gt($nowJakarta)) {
+                $checkEnd = $nowJakarta->copy()->startOfDay();
+            }
+
+            $existingDates = VesselConsumptionDaily::query()
+                ->whereBetween("report_date", [$monthStart->toDateString(), $checkEnd->toDateString()])
+                ->distinct()
+                ->pluck("report_date")
+                ->map(fn($d) => substr((string) $d, 0, 10))
+                ->flip();
+
+            for ($d = $monthStart->copy(); $d->lte($checkEnd); $d->addDay()) {
+                $dStr = $d->toDateString();
+                if ($d->isToday()) {
+                    if ($nowJakarta->hour >= 13 && !isset($existingDates[$dStr])) {
+                        $missingDates[] = $dStr;
+                    }
+                } else {
+                    if (!isset($existingDates[$dStr])) {
+                        $missingDates[] = $dStr;
+                    }
+                }
+            }
+        }
+
         return view("dashboard", [
             "reportMonth" => $reportMonth,
             "reportMonthLabel" => $monthStart
                 ->locale("id")
                 ->translatedFormat("F Y"),
+            "reportYear" => $year,
             "consumptions" => $consumptions,
             "totalConsumption" => $totalConsumption,
             "totalMfo" => $totalMfo,
             "totalHsd" => $totalHsd,
             "mfoBreakdown" => $mfoBreakdown,
             "hsdBreakdown" => $hsdBreakdown,
+            "ytdChartData" => $ytdChartData,
+            "topVesselData" => $topVesselData,
+            "missingDates" => $missingDates,
+            "canSyncToday" => !empty($missingDates),
             "lastSyncedAt" => $lastSyncedAt
                 ? Carbon::parse($lastSyncedAt)->timezone("Asia/Jakarta")
                 : null,
@@ -228,6 +324,7 @@ class SummaryController extends Controller
             "totals" => $totals,
             "summary" => $summary,
             "averages" => $averages,
+            "vessel_ytd" => $this->getVesselYtdData($vesselId, $monthStart, $monthEnd),
         ]);
     }
 
@@ -379,6 +476,7 @@ class SummaryController extends Controller
             "totals" => $totals,
             "summary" => $vesselSummary,
             "averages" => $vesselAverages,
+            "vessel_ytd" => $this->getVesselYtdData($vesselId, $monthStart, $monthEnd),
             "dashboard_vessel_totals" => $dashboardVesselTotals,
             "dashboard_grand_totals" => $dashboardGrandTotals,
             "dashboard_grand_summary" => $dashboardGrandSummary,
@@ -511,6 +609,8 @@ class SummaryController extends Controller
     private function calculateVesselAverages($records, array $totals): array
     {
         $totalEffectiveSteamTime = 0.0;
+        $totalSteamDist = 0.0;
+        $totalMeFuelForDist = 0.0;
         $uniqueDates = [];
 
         foreach ($records as $record) {
@@ -519,10 +619,20 @@ class SummaryController extends Controller
                 : substr((string) $record->report_date, 0, 10);
             $uniqueDates[$dateKey] = true;
 
-            // Steam time hanya berlaku saat kapal beroperasi di laut ("At Sea")
+            // Steam time & steam distance hanya berlaku saat kapal beroperasi di laut ("At Sea")
             if (strtolower((string) $record->session_type) === "sea") {
                 $st = (float) ($record->steam_time ?? 0);
                 $totalEffectiveSteamTime += min(24.0, $st);
+
+                $dist = (float) ($record->steam_dist ?? 0);
+                if ($dist > 0) {
+                    $totalSteamDist += $dist;
+                    $meMfo = (float) ($record->me_mfo ?? 0);
+                    $meHsd = (float) ($record->me_hsd ?? 0);
+                    // Sesuai ConsumptionController: jika me_mfo > 0 gunakan me_mfo, jika <= 0 gunakan me_hsd
+                    $meFuel = $meMfo > 0 ? $meMfo : $meHsd;
+                    $totalMeFuelForDist += $meFuel;
+                }
             }
         }
 
@@ -537,15 +647,71 @@ class SummaryController extends Controller
         $avgMePerHour = $totalEffectiveSteamTime > 0 ? round($totalMe / $totalEffectiveSteamTime, 2) : 0.0;
         $avgMePerDay = round($avgMePerHour * 24.0, 2);
         $avgAePerDay = $totalDays > 0 ? round($totalAe / $totalDays, 2) : 0.0;
+        $avgLNm = $totalSteamDist > 0 ? round($totalMeFuelForDist / $totalSteamDist, 2) : 0.0;
 
         return [
             "total_steam_time" => round($totalEffectiveSteamTime, 2),
+            "total_steam_dist" => round($totalSteamDist, 2),
+            "total_me_fuel_for_dist" => round($totalMeFuelForDist, 2),
             "total_days" => $totalDays,
             "total_me" => round($totalMe, 2),
             "total_ae" => round($totalAe, 2),
             "avg_me_per_hour" => $avgMePerHour,
             "avg_me_per_day" => $avgMePerDay,
             "avg_ae_per_day" => $avgAePerDay,
+            "avg_l_nm" => $avgLNm,
+        ];
+    }
+
+    private function getVesselYtdData(string $vesselId, Carbon $monthStart, Carbon $monthEnd): array
+    {
+        $year = $monthStart->year;
+        $yearStart = Carbon::createFromDate($year, 1, 1, "Asia/Jakarta")->startOfDay();
+        $ytdRecords = VesselConsumptionDaily::query()
+            ->selectRaw('DATE_FORMAT(report_date, "%Y-%m") as ym')
+            ->selectRaw('SUM(me_mfo) as me_mfo')
+            ->selectRaw('SUM(ae_mfo) as ae_mfo')
+            ->selectRaw('SUM(me_hsd) as me_hsd')
+            ->selectRaw('SUM(ae_hsd) as ae_hsd')
+            ->selectRaw('SUM(me_mfo + ae_mfo + boiler_mfo) as mfo')
+            ->selectRaw('SUM(me_hsd + ae_hsd + boiler_hsd + genset_consum_hsd) as hsd')
+            ->where("vessel_id", $vesselId)
+            ->whereBetween("report_date", [
+                $yearStart->toDateString(),
+                $monthEnd->toDateString(),
+            ])
+            ->groupBy("ym")
+            ->orderBy("ym")
+            ->get()
+            ->keyBy("ym");
+
+        $labels = [];
+        $metrics = [
+            "mfo" => [],
+            "hsd" => [],
+            "me_mfo" => [],
+            "ae_mfo" => [],
+            "me_hsd" => [],
+            "ae_hsd" => [],
+        ];
+
+        for ($m = 1; $m <= $monthStart->month; $m++) {
+            $dt = Carbon::createFromDate($year, $m, 1, "Asia/Jakarta");
+            $ym = $dt->format("Y-m");
+            $labels[] = $dt->locale("id")->translatedFormat("M");
+            $rec = $ytdRecords->get($ym);
+            $metrics["mfo"][] = $rec ? (float) $rec->mfo : 0.0;
+            $metrics["hsd"][] = $rec ? (float) $rec->hsd : 0.0;
+            $metrics["me_mfo"][] = $rec ? (float) $rec->me_mfo : 0.0;
+            $metrics["ae_mfo"][] = $rec ? (float) $rec->ae_mfo : 0.0;
+            $metrics["me_hsd"][] = $rec ? (float) $rec->me_hsd : 0.0;
+            $metrics["ae_hsd"][] = $rec ? (float) $rec->ae_hsd : 0.0;
+        }
+
+        return [
+            "year" => $year,
+            "labels" => $labels,
+            "metrics" => $metrics,
         ];
     }
 
@@ -647,5 +813,36 @@ class SummaryController extends Controller
         }, $fileName, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
+    }
+
+    public function syncDate(Request $request, BunkerAnalysisService $bunkerAnalysis)
+    {
+        Gate::authorize('admin-access');
+
+        $request->validate([
+            'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+        ]);
+
+        $targetDate = Carbon::createFromFormat('Y-m-d', $request->input('date'), 'Asia/Jakarta')->startOfDay();
+        $nowJakarta = Carbon::now('Asia/Jakarta');
+
+        if ($targetDate->isToday() && $nowJakarta->hour < 13) {
+            return redirect()->back()->with('error', 'Sinkronisasi manual untuk hari ini baru dapat dilakukan setelah pukul 15:00 WIB.');
+        }
+
+        try {
+            $result = $bunkerAnalysis->syncForDate($targetDate);
+
+            return redirect()->back()->with('success', sprintf(
+                'Sinkronisasi tanggal %s berhasil: %d vessel Port, %d vessel Sea.',
+                $targetDate->format('d/m/Y'),
+                $result['port'] ?? 0,
+                $result['sea'] ?? 0
+            ));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect()->back()->with('error', 'Gagal sinkronisasi data dari API: ' . $e->getMessage());
+        }
     }
 }

@@ -9,26 +9,55 @@ use Throwable;
 
 class SyncDailyBunkerConsumption extends Command
 {
-    protected $signature = 'bunker:sync-daily {--date= : Tanggal report dalam format YYYY-MM-DD}';
+    protected $signature = 'bunker:sync-daily 
+        {--date= : Tanggal report dalam format YYYY-MM-DD}
+        {--month= : Bulan report dalam format YYYY-MM}';
 
     protected $description = 'Sinkronkan konsumsi bunker harian dari API';
 
     public function handle(BunkerAnalysisService $bunkerAnalysis): int
     {
         $date = $this->option('date');
+        $month = $this->option('month');
 
         try {
-            $reportDate = $date
-                ? Carbon::createFromFormat('!Y-m-d', $date, 'Asia/Jakarta')
-                : Carbon::now('Asia/Jakarta')->startOfDay();
+            if ($month) {
+                $periodStart = Carbon::createFromFormat('!Y-m', $month, 'Asia/Jakarta')->startOfMonth();
+                $periodEnd = $periodStart->copy()->endOfMonth();
+            } elseif ($date) {
+                $periodStart = Carbon::createFromFormat('!Y-m-d', $date, 'Asia/Jakarta')->startOfDay();
+                $periodEnd = $periodStart->copy();
+            } else {
+                $periodStart = Carbon::now('Asia/Jakarta')->startOfDay();
+                $periodEnd = $periodStart->copy();
+            }
         } catch (Throwable) {
-            $this->error('Format --date harus YYYY-MM-DD.');
+            $this->error('Format tanggal harus YYYY-MM-DD atau bulan harus YYYY-MM');
 
             return self::INVALID;
         }
 
+        $total = [
+            'port' => 0,
+            'sea' => 0,
+        ];
+
         try {
-            $result = $bunkerAnalysis->syncForDate($reportDate);
+            for ($reportDate = $periodStart->copy(); 
+            $reportDate->lte($periodEnd); 
+            $reportDate->addDay()) 
+            {
+                $result = $bunkerAnalysis->syncForDate($reportDate);
+                $total['port'] += $result['port'] ?? 0;
+                $total['sea'] += $result['sea'] ?? 0;
+
+                $this->line(sprintf(
+                    '%s: %d vessel Port, %d vessel Sea.',
+                    $reportDate->format('Y-m-d'),
+                    $result['port'] ?? 0,
+                    $result['sea'] ?? 0,
+                ));
+            }
         } catch (Throwable $exception) {
             report($exception);
             $this->error($exception->getMessage());
@@ -37,10 +66,9 @@ class SyncDailyBunkerConsumption extends Command
         }
 
         $this->info(sprintf(
-            'Sinkronisasi %s selesai: %d vessel Port, %d vessel Sea.',
-            $reportDate->format('Y-m-d'),
-            $result['port'] ?? 0,
-            $result['sea'] ?? 0,
+            'Sinkronisasi selesai: %d vessel Port, %d vessel Sea.',
+            $total['port'],
+            $total['sea'],
         ));
 
         return self::SUCCESS;

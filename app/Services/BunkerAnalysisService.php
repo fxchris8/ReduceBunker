@@ -26,6 +26,9 @@ class BunkerAnalysisService
         'boiler_mfo',
         'genset_consum_hsd',
         'steam_time',
+        'steam_dist',
+        'duration_manuev',
+        'ae_paralel_duration'
     ];
 
     private const TEXT_COLUMNS = [

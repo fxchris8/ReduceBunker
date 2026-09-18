@@ -23,6 +23,9 @@ class VesselConsumptionDaily extends Model
         'engine_daily_work',
         'remarks',
         'steam_time',
+        'steam_dist',
+        'duration_manuev',
+        'ae_paralel_duration',        
         'synced_at',
     ];
 
@@ -32,6 +35,9 @@ class VesselConsumptionDaily extends Model
             'report_date' => 'date',
             'synced_at' => 'datetime',
             'steam_time' => 'decimal:2',
+            'steam_dist' => 'decimal:2',
+            'duration_manuev' => 'decimal:2',
+            'ae_paralel_duration' => 'decimal:2',
             'me_mfo' => 'decimal:2',
             'me_hsd' => 'decimal:2',
             'ae_mfo' => 'decimal:2',

@@ -65,5 +65,6 @@ Route::middleware(['auth', EnsureSsoSessionIsFresh::class])->group(function () {
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::patch('/users/{user}/role', [UserController::class, 'updateRole'])->name('users.updateRole');
         Route::post('/dashboard/daily-detail/update', [SummaryController::class, 'updateDailyDetail'])->name('dashboard.daily-detail.update');
+        Route::post('/dashboard/sync-date', [SummaryController::class, 'syncDate'])->name('dashboard.sync-date');
     });
 });
