@@ -827,7 +827,7 @@ class SummaryController extends Controller
         $nowJakarta = Carbon::now('Asia/Jakarta');
 
         if ($targetDate->isToday() && $nowJakarta->hour < 13) {
-            return redirect()->back()->with('error', 'Sinkronisasi manual untuk hari ini baru dapat dilakukan setelah pukul 15:00 WIB.');
+            return redirect()->back()->with('error', 'Sinkronisasi manual untuk hari ini baru dapat dilakukan setelah pukul 13:00 WIB.');
         }
 
         try {
