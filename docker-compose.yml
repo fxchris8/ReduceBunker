@@ -11,6 +11,20 @@ services:
     networks:
       - traefik-net
 
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: reducebunker_scheduler
+    user: "www-data:www-data"
+    working_dir: /var/www
+    command: php artisan schedule:work
+    volumes:
+      - .:/var/www
+    networks:
+      - traefik-net
+    restart: unless-stopped
+
   nginx:
     image: nginx:latest
     container_name: reducebunker_nginx
