@@ -30,17 +30,23 @@ Tabel dashboard menampilkan total bulanan per Vessel ID untuk:
 - Boiler MFO
 - Genset Consumption
 
+## Deployment / Menjalankan dengan Docker
+
+Untuk mem-build ulang image dan menjalankan seluruh container (`app`, `scheduler`, `nginx`) di background:
+
+```sh
+docker compose up -d --build
+```
+
 ## Instalasi database
 
 Jalankan migration untuk membuat tabel snapshot:
 
 ```sh
-php artisan migrate --force
-```
+# Di dalam container Docker
+docker exec -it reducebunker_app php artisan migrate --force
 
-Untuk development lokal, `--force` dapat dihilangkan:
-
-```sh
+# Atau jika di lingkungan lokal tanpa Docker
 php artisan migrate
 ```
 
@@ -49,78 +55,102 @@ php artisan migrate
 Ambil data API dan simpan snapshot untuk tanggal hari ini:
 
 ```sh
+# Jika di dalam container Docker
+docker exec -it reducebunker_app php artisan bunker:sync-daily
+
+# Atau jika di lingkungan lokal tanpa Docker
 php artisan bunker:sync-daily
 ```
 
 Untuk mengambil ulang data pada tanggal tertentu:
 
 ```sh
-php artisan bunker:sync-daily --date=2026-09-04
+docker exec -it reducebunker_app php artisan bunker:sync-daily --date=2026-09-04
 ```
+
+Untuk mengambil seluruh data dalam satu bulan tertentu (misal: September 2026):
+
+```sh
+docker exec -it reducebunker_app php artisan bunker:sync-daily --month=2026-09
+```
+
+> **Catatan `--month`:** Opsi ini akan melakukan iterasi sinkronisasi harian secara berurutan mulai dari tanggal 1 hingga akhir bulan yang ditentukan (misalnya `2026-09-01` sampai `2026-09-30`).
 
 Command memakai timezone `Asia/Jakarta`. Data untuk report ID `14` dan `16` akan diambil lalu disimpan dengan `upsert`, sehingga menjalankan ulang command untuk tanggal yang sama akan memperbarui snapshot tanpa membuat duplikasi.
 
 ## Scheduler otomatis pukul 15.00 WIB
 
-Jadwal Laravel telah didefinisikan untuk menjalankan sinkronisasi setiap hari pukul **15.00 WIB**:
+Jadwal Laravel telah didefinisikan di `app/Console/Kernel.php` untuk menjalankan sinkronisasi setiap hari pukul **15.00 WIB**:
 
 ```text
 php artisan bunker:sync-daily
 ```
 
-Agar jadwal tersebut benar-benar berjalan, server harus memanggil scheduler Laravel setiap menit.
+### 1. Di lingkungan Docker (Rekomendasi / Server)
 
-### Linux server (cron)
+Scheduler dijalankan otomatis oleh container khusus **`reducebunker_scheduler`** yang didefinisikan pada `docker-compose.yml`:
 
-Tambahkan cron job berikut. Sesuaikan path project dan lokasi executable PHP bila diperlukan:
+- **Perintah kerja**: Menjalankan `php artisan schedule:work` yang memantau dan mengeksekusi jadwal setiap menit secara foreground.
 
+#### Perintah manajemen Docker Scheduler:
+
+1. **Menjalankan / memastikan container scheduler aktif:**
+   ```sh
+   docker compose up -d scheduler
+   ```
+
+2. **Melihat log eksekusi scheduler secara realtime:**
+   ```sh
+   docker logs -f reducebunker_scheduler
+   ```
+
+3. **Restart scheduler (misalnya setelah ada perubahan kode):**
+   ```sh
+   docker compose restart scheduler
+   ```
+
+4. **Memastikan izin folder storage/cache:**
+   Pastikan folder `storage` dan `bootstrap/cache` dapat ditulis oleh `www-data`:
+   ```sh
+   chmod -R 775 storage bootstrap/cache
+   ```
+
+### 2. Pengaturan Non-Docker (Alternatif)
+
+Jika aplikasi dijalankan tanpa Docker (bare-metal), scheduler memerlukan pemanggilan setiap menit via sistem operasi:
+
+#### Linux server (cron)
+Tambahkan cron job dengan `crontab -e`:
 ```cron
 * * * * * cd /path/to/ReduceBunker && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-Contoh jika project berada di `/var/www/ReduceBunker`:
-
-```cron
-* * * * * cd /var/www/ReduceBunker && php artisan schedule:run >> /dev/null 2>&1
-```
-
-Edit cron user aktif dengan:
-
-```sh
-crontab -e
-```
-
-### Windows server (Task Scheduler)
-
-Buat task yang berjalan setiap satu menit dengan program PHP dan argument berikut:
-
+#### Windows server (Task Scheduler)
+Buat task yang berjalan setiap satu menit dengan program PHP dan argument:
 ```text
 C:\path\to\php.exe C:\path\to\ReduceBunker\artisan schedule:run
 ```
+Atur **Start in** ke direktori project: `C:\path\to\ReduceBunker`
 
-Atur nilai **Start in** ke direktori project:
+## Memeriksa jadwal scheduler
 
-```text
-C:\path\to\ReduceBunker
-```
-
-## Memeriksa scheduler
-
-Tampilkan seluruh jadwal Laravel:
+Tampilkan seluruh daftar jadwal Laravel:
 
 ```sh
+# Via Docker
+docker exec -it reducebunker_app php artisan schedule:list
+
+# Tanpa Docker
 php artisan schedule:list
 ```
 
-Harus terlihat task `php artisan bunker:sync-daily` dengan jadwal `15:00`.
+Harus terlihat task `php artisan bunker:sync-daily` dengan jadwal `15:00:00 Asia/Jakarta`.
 
-Untuk memeriksa task yang jatuh tempo saat ini secara manual:
+Untuk menguji eksekusi manual scheduler yang sedang jatuh tempo:
 
 ```sh
-php artisan schedule:run
+docker exec -it reducebunker_app php artisan schedule:run
 ```
-
-Perintah ini hanya memeriksa jadwal sekali lalu selesai. Ia tidak berjalan terus-menerus, sehingga cron atau Windows Task Scheduler tetap diperlukan.
 
 ## Troubleshooting
 
