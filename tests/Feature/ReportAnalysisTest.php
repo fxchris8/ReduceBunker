@@ -29,6 +29,9 @@ class ReportAnalysisTest extends TestCase
         $response->assertSee('SPIL RETNO', false);
         $response->assertSee('Total BBM MFO', false);
         $response->assertSee('Total Solar HSD', false);
+        $response->assertSee('Executive Insights & Rekomendasi', false);
+        $response->assertSee('Potensi Penghematan Tahunan', false);
+        $response->assertSee('Sister Ship Anomaly Detection', false);
     }
 
     public function test_report_analysis_vessel_filtering(): void

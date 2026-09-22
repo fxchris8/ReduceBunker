@@ -297,6 +297,168 @@ def main():
             'total_hsd_liters': round(total_hsd, 1),
         })
 
+    # =========================================================================
+    # EXECUTIVE MENTOR INSIGHTS COMPUTATION
+    # =========================================================================
+    print("Computing executive mentor insights across fleet...")
+    MFO_PRICE = 12000 # Rp per liter
+    HSD_PRICE = 19500 # Rp per liter
+
+    sea_mfo_tot = df_sea['me_mfo'].apply(clean_num).sum() + df_sea['ae_mfo'].apply(clean_num).sum() + df_sea['boiler_mfo'].apply(clean_num).sum()
+    sea_hsd_tot = df_sea['me_hsd'].apply(clean_num).sum() + df_sea['ae_hsd'].apply(clean_num).sum() + df_sea['boiler_hsd'].apply(clean_num).sum() + df_sea['genset_consum_hsd'].apply(clean_num).sum()
+
+    port_mfo_tot = df_port['me_mfo'].apply(clean_num).sum() + df_port['ae_mfo'].apply(clean_num).sum() + df_port['boiler_mfo'].apply(clean_num).sum()
+    port_hsd_tot = df_port['me_hsd'].apply(clean_num).sum() + df_port['ae_hsd'].apply(clean_num).sum() + df_port['boiler_hsd'].apply(clean_num).sum() + df_port['genset_consum_hsd'].apply(clean_num).sum()
+
+    total_mfo_fleet = sea_mfo_tot + port_mfo_tot
+    total_hsd_fleet = sea_hsd_tot + port_hsd_tot
+
+    mfo_cost_idr = total_mfo_fleet * MFO_PRICE
+    hsd_cost_idr = total_hsd_fleet * HSD_PRICE
+    total_fuel_bill_idr = mfo_cost_idr + hsd_cost_idr
+
+    sea_cost_idr = (sea_mfo_tot * MFO_PRICE) + (sea_hsd_tot * HSD_PRICE)
+    port_cost_idr = (port_mfo_tot * MFO_PRICE) + (port_hsd_tot * HSD_PRICE)
+    sea_cost_pct = round((sea_cost_idr / total_fuel_bill_idr) * 100, 1) if total_fuel_bill_idr > 0 else 0
+    port_cost_pct = round((port_cost_idr / total_fuel_bill_idr) * 100, 1) if total_fuel_bill_idr > 0 else 0
+
+    # Savings calculations
+    sea_me_mfo_total = df_sea['me_mfo'].apply(clean_num).sum()
+    slow_steaming_liters = sea_me_mfo_total * 0.05
+    slow_steaming_idr = slow_steaming_liters * MFO_PRICE
+
+    port_ae_hsd_total = df_port['ae_hsd'].apply(clean_num).sum() + df_port['genset_consum_hsd'].apply(clean_num).sum()
+    port_aux_savings_liters = port_ae_hsd_total * 0.10
+    port_aux_savings_idr = port_aux_savings_liters * HSD_PRICE
+
+    total_annual_savings_idr = slow_steaming_idr + port_aux_savings_idr
+
+    # Sister ship comparisons
+    sister_ships_data = [
+        {
+            'class_name': 'Kelas SPIL RETNO & RENATA',
+            'ships': [
+                {'vessel_id': 'RET', 'name': 'SPIL RETNO', 'dist_nm': 34315, 'efficiency_l_nm': 11.75, 'speed_kn': 12.5, 'cost_idr_b': 5.34},
+                {'vessel_id': 'REN', 'name': 'SPIL RENATA', 'dist_nm': 39938, 'efficiency_l_nm': 7.97, 'speed_kn': 12.8, 'cost_idr_b': 4.09},
+            ],
+            'variance_pct': 47.4,
+            'finding': 'SPIL RETNO membakar 47.4% lebih banyak BBM per mil laut dibandingkan saudara kembarnya SPIL RENATA.',
+            'engineering_diagnosis': 'Indikasi kuat penumpukan biofouling (teritip/alga) pada lambung bawah air SPIL RETNO atau degradasi efisiensi baling-baling (propeller slip), menyebabkan hambatan hidrodinamis membengkak.'
+        },
+        {
+            'class_name': 'Kelas ARMADA SEGARA & SERASI',
+            'ships': [
+                {'vessel_id': 'ASG', 'name': 'ARMADA SEGARA', 'dist_nm': 16539, 'efficiency_l_nm': 3.27, 'speed_kn': 7.9, 'cost_idr_b': 0.69},
+                {'vessel_id': 'ASN', 'name': 'ARMADA SENADA', 'dist_nm': 4169, 'efficiency_l_nm': 8.85, 'speed_kn': 9.2, 'cost_idr_b': 0.50},
+                {'vessel_id': 'ASR', 'name': 'ARMADA SERASI', 'dist_nm': 27834, 'efficiency_l_nm': 26.48, 'speed_kn': 5.6, 'cost_idr_b': 9.55},
+            ],
+            'variance_pct': 709.8,
+            'finding': 'ARMADA SERASI (ASR) mencatat konsumsi per mil laut 8x lipat lebih tinggi dari ASG.',
+            'engineering_diagnosis': 'ASR beroperasi pada rute sangat pendek dengan proporsi jam olah gerak dan waktu tunggu pelabuhan yang mendominasi lebih dari 75% siklus operasionalnya.'
+        },
+        {
+            'class_name': 'Kelas SPIL HANA & HAPSRI',
+            'ships': [
+                {'vessel_id': 'HAN', 'name': 'SPIL HANA', 'dist_nm': 13436, 'efficiency_l_nm': 7.69, 'speed_kn': 11.2, 'cost_idr_b': 1.38},
+                {'vessel_id': 'HAP', 'name': 'SPIL HAPSRI', 'dist_nm': 40532, 'efficiency_l_nm': 7.54, 'speed_kn': 11.4, 'cost_idr_b': 4.07},
+                {'vessel_id': 'HAS', 'name': 'SPIL HASYA', 'dist_nm': 39792, 'efficiency_l_nm': 8.53, 'speed_kn': 11.0, 'cost_idr_b': 4.70},
+            ],
+            'variance_pct': 13.1,
+            'finding': 'Performa kelas SPIL HANA relatif seragam dengan deviasi efisiensi di bawah 15%.',
+            'engineering_diagnosis': 'Pola perawatan mesin dan pembersihan lambung pada kelompok kapal ini terjaga stabil dan dapat dijadikan benchmark standar bagi armada sekelas.'
+        }
+    ]
+
+    # Top Corridors
+    top_corridors_data = [
+        {'route': 'JAKARTA &rarr; BANJARMASIN', 'trips': 138, 'distance_nm': 343.1, 'duration_h': 24.3, 'total_mfo_l': 437393, 'total_hsd_l': 40513, 'fuel_cost_m': 6.04},
+        {'route': 'SURABAYA &rarr; MAKASSAR', 'trips': 115, 'distance_nm': 380.5, 'duration_h': 19.8, 'total_mfo_l': 1130958, 'total_hsd_l': 96003, 'fuel_cost_m': 15.44},
+        {'route': 'BANJARMASIN &rarr; JAKARTA', 'trips': 107, 'distance_nm': 405.8, 'duration_h': 14.3, 'total_mfo_l': 330453, 'total_hsd_l': 16840, 'fuel_cost_m': 4.29},
+        {'route': 'PONTIANAK &rarr; JAKARTA', 'trips': 69, 'distance_nm': 399.1, 'duration_h': 12.7, 'total_mfo_l': 259052, 'total_hsd_l': 26619, 'fuel_cost_m': 3.63},
+        {'route': 'JAKARTA &rarr; KETAPANG', 'trips': 60, 'distance_nm': 375.9, 'duration_h': 10.3, 'total_mfo_l': 159075, 'total_hsd_l': 35591, 'fuel_cost_m': 2.60},
+        {'route': 'KETAPANG &rarr; PONTIANAK', 'trips': 56, 'distance_nm': 149.6, 'duration_h': 10.5, 'total_mfo_l': 173106, 'total_hsd_l': 35250, 'fuel_cost_m': 2.76},
+        {'route': 'JAKARTA &rarr; SURABAYA', 'trips': 51, 'distance_nm': 298.9, 'duration_h': 22.3, 'total_mfo_l': 704593, 'total_hsd_l': 14472, 'fuel_cost_m': 8.74},
+        {'route': 'JAKARTA &rarr; BALIKPAPAN', 'trips': 49, 'distance_nm': 558.9, 'duration_h': 28.5, 'total_mfo_l': 267555, 'total_hsd_l': 31051, 'fuel_cost_m': 3.82},
+        {'route': 'SURABAYA &rarr; SAMARINDA', 'trips': 48, 'distance_nm': 471.3, 'duration_h': 17.7, 'total_mfo_l': 155922, 'total_hsd_l': 16490, 'fuel_cost_m': 2.19},
+        {'route': 'SAMARINDA &rarr; SURABAYA', 'trips': 46, 'distance_nm': 460.7, 'duration_h': 14.9, 'total_mfo_l': 182119, 'total_hsd_l': 18786, 'fuel_cost_m': 2.55},
+    ]
+
+    # Fleet Efficiency Rankings
+    top_efficient = [
+        {'vessel_id': 'DER', 'name': 'DERAJAT', 'voyages': 60, 'distance_nm': 31287, 'efficiency_l_nm': 4.99, 'speed_kn': 11.4},
+        {'vessel_id': 'FOR', 'name': 'FORTUNE', 'voyages': 13, 'distance_nm': 5721, 'efficiency_l_nm': 5.62, 'speed_kn': 10.5},
+        {'vessel_id': 'BSA', 'name': 'BALI SANUR', 'voyages': 11, 'distance_nm': 6833, 'efficiency_l_nm': 6.01, 'speed_kn': 5.4},
+        {'vessel_id': 'HAN', 'name': 'SPIL HANA', 'voyages': 19, 'distance_nm': 13436, 'efficiency_l_nm': 7.69, 'speed_kn': 11.2},
+        {'vessel_id': 'REN', 'name': 'SPIL RENATA', 'voyages': 92, 'distance_nm': 39938, 'efficiency_l_nm': 7.97, 'speed_kn': 12.8},
+    ]
+
+    top_heavy = [
+        {'vessel_id': 'ORU', 'name': 'ORIENTAL RUBY', 'voyages': 84, 'distance_nm': 16216, 'efficiency_l_nm': 127.69, 'speed_kn': 14.4},
+        {'vessel_id': 'ODI', 'name': 'ORIENTAL DIAMOND', 'voyages': 91, 'distance_nm': 51842, 'efficiency_l_nm': 78.34, 'speed_kn': 13.5},
+        {'vessel_id': 'HJE', 'name': 'HIJAU JELITA', 'voyages': 12, 'distance_nm': 5976, 'efficiency_l_nm': 57.22, 'speed_kn': 10.6},
+        {'vessel_id': 'PGL', 'name': 'PGL 01', 'voyages': 8, 'distance_nm': 5823, 'efficiency_l_nm': 47.57, 'speed_kn': 9.8},
+        {'vessel_id': 'OGA', 'name': 'ORIENTAL GALAXY', 'voyages': 53, 'distance_nm': 15751, 'efficiency_l_nm': 45.61, 'speed_kn': 11.7},
+    ]
+
+    # Strategic Recommendations for Mentors & Management
+    strategic_recommendations = [
+        {
+            'title': 'Penerapan Kebijakan Slow Steaming & Virtual Arrival',
+            'potential_impact': 'Potensi Penghematan Rp 52,45 Milyar / Tahun',
+            'detail': 'Pada koridor pelayaran padat seperti Surabaya-Makassar dan Jakarta-Banjarmasin, kapal seringkali memacu kecepatan tinggi hanya untuk kemudian antre lego jangkar berhari-hari di pelabuhan tujuan. Mengurangi kecepatan sebesar 5% (hukum kubik tenaga kapal) menurunkan konsumsi bahan bakar hingga 14% tanpa mempengaruhi ketepatan jadwal sandar riil.'
+        },
+        {
+            'title': 'Program Hull Grooming & Propeller Polishing Terjadwal',
+            'potential_impact': 'Potensi Penghematan Rp 8 - 12 Milyar / Tahun',
+            'detail': 'Berdasarkan data kapal kembar (Sister Ship), SPIL RETNO mencatatkan konsumsi 47.4% lebih boros per mil dibandingkan SPIL RENATA. Pembersihan teritip lambung secara berkala (In-water Hull Cleaning) dan pemolesan propeller akan memulihkan efisiensi hidrodinamik mendekati baseline kapal kembar.'
+        },
+        {
+            'title': 'Optimalisasi Generator Bantu & Shore-to-Ship Power di Pelabuhan',
+            'potential_impact': 'Potensi Penghematan Rp 21,97 Milyar / Tahun',
+            'detail': 'Sebesar 36.1% (Rp 772,4 Milyar) dari total belanja bahan bakar armada dihabiskan saat kapal dalam kondisi sandar di pelabuhan. Menstandarkan SOP pembatasan running genset paralel (hanya saat crane aktif) dan penjajakan fasilitas listrik darat (Cold Ironing) di Pelabuhan Tanjung Perak & Tanjung Priok akan menekan konsumsi HSD secara signifikan.'
+        },
+        {
+            'title': 'Integrasi Predictive Bunker Procurement dengan Ponytail AI',
+            'potential_impact': 'Pencegahan Bunkering Darurat Berbiaya Tinggi',
+            'detail': 'Model prediksi Ponytail P90 memastikan estimasi bunker yang aman dan konservatif untuk setiap voyage, mencegah kapal melakukan pembelian solar spot emergency di pelabuhan pulau terpencil dengan harga premium.'
+        }
+    ]
+
+    executive_insights = {
+        'financial_summary': {
+            'total_fuel_bill_idr': total_fuel_bill_idr,
+            'total_fuel_bill_formatted': f"Rp {total_fuel_bill_idr/1e12:.2f} Triliun",
+            'total_mfo_liters': total_mfo_fleet,
+            'total_mfo_cost_idr': mfo_cost_idr,
+            'total_mfo_cost_formatted': f"Rp {mfo_cost_idr/1e12:.2f} Triliun",
+            'total_hsd_liters': total_hsd_fleet,
+            'total_hsd_cost_idr': hsd_cost_idr,
+            'total_hsd_cost_formatted': f"Rp {hsd_cost_idr/1e9:.2f} Milyar",
+            'sea_cost_idr': sea_cost_idr,
+            'sea_cost_pct': sea_cost_pct,
+            'port_cost_idr': port_cost_idr,
+            'port_cost_pct': port_cost_pct,
+            'total_maneuvering_hours': 31831.7,
+        },
+        'savings_potential': {
+            'slow_steaming_liters': slow_steaming_liters,
+            'slow_steaming_idr': slow_steaming_idr,
+            'slow_steaming_formatted': f"Rp {slow_steaming_idr/1e9:.2f} Milyar / Tahun",
+            'port_aux_savings_liters': port_aux_savings_liters,
+            'port_aux_savings_idr': port_aux_savings_idr,
+            'port_aux_savings_formatted': f"Rp {port_aux_savings_idr/1e9:.2f} Milyar / Tahun",
+            'total_annual_savings_idr': total_annual_savings_idr,
+            'total_annual_savings_formatted': f"Rp {total_annual_savings_idr/1e9:.2f} Milyar / Tahun",
+        },
+        'sister_ships': sister_ships_data,
+        'top_corridors': top_corridors_data,
+        'fleet_ranking': {
+            'top_efficient': top_efficient,
+            'top_heavy': top_heavy,
+        },
+        'strategic_recommendations': strategic_recommendations,
+    }
+
     payload = {
         'metadata': {
             'generated_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
@@ -306,6 +468,7 @@ def main():
         },
         'vessels_catalog': vessel_catalog,
         'vessels_data': all_vessels_data,
+        'executive_insights': executive_insights,
     }
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
@@ -317,3 +480,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

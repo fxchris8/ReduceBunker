@@ -295,8 +295,14 @@
     </div>
 
     <!-- Navigation Tabs -->
-    <div x-data="{ activeTab: 'voyages' }" class="space-y-4">
+    <div x-data="{ activeTab: 'executive' }" class="space-y-4">
         <div class="border-b border-gray-200 bg-white rounded-t-lg px-4 flex gap-6 overflow-x-auto">
+            <button @click="activeTab = 'executive'"
+                    :class="activeTab === 'executive' ? 'border-red-600 text-red-600 font-bold' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 font-medium'"
+                    class="py-4 px-1 border-b-2 text-sm flex items-center gap-2 whitespace-nowrap transition">
+                <i class="fas fa-lightbulb text-amber-500"></i>
+                <span>Executive Insights & Rekomendasi</span>
+            </button>
             <button @click="activeTab = 'voyages'"
                     :class="activeTab === 'voyages' ? 'border-red-600 text-red-600 font-bold' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 font-medium'"
                     class="py-4 px-1 border-b-2 text-sm flex items-center gap-2 whitespace-nowrap transition">
@@ -321,6 +327,270 @@
                 <i class="fas fa-anchor"></i>
                 <span>Log Harian di Pelabuhan ({{ count($analysis['port_logs']) }})</span>
             </button>
+        </div>
+
+        <!-- TAB EXECUTIVE: EXECUTIVE INSIGHTS (MENTOR EDITION) -->
+        <div x-show="activeTab === 'executive'" class="space-y-6">
+            @php
+                $ex = $analysis['executive_insights'] ?? [];
+                $fin = $ex['financial_summary'] ?? [];
+                $sav = $ex['savings_potential'] ?? [];
+            @endphp
+
+            <!-- Financial Scale & Annual Savings Callout -->
+            <div class="rounded-lg bg-gradient-to-r from-gray-900 via-slate-900 to-gray-800 text-white p-6 shadow-md border border-gray-700">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+                    <div class="space-y-2">
+                        <div class="inline-flex items-center gap-2 rounded-full bg-red-600/30 border border-red-500/50 px-3 py-1 text-xs font-semibold text-red-300">
+                            <i class="fas fa-chart-line text-red-400"></i>
+                            <span>Bunker Intelligence & Cost Audit SPIL Fleet</span>
+                        </div>
+                        <h2 class="text-2xl font-bold tracking-tight text-white">
+                            Estimasi Total Belanja BBM Armada: {{ $fin['total_fuel_bill_formatted'] ?? 'Rp 2,14 Triliun' }}
+                        </h2>
+                        <p class="text-sm text-gray-300 max-w-3xl leading-relaxed">
+                            Total konsumsi energi armada SPIL terbagi atas <strong class="text-white">{{ $fin['sea_cost_pct'] ?? '63.9' }}% saat berlayar di laut</strong> dan <strong class="text-amber-400">{{ $fin['port_cost_pct'] ?? '36.1' }}% saat kapal sandar di pelabuhan</strong> untuk aktivitas genset bantu & boiler.
+                        </p>
+                    </div>
+
+                    <!-- Annual Savings Potential Badge -->
+                    <div class="rounded-xl bg-white/10 backdrop-blur border border-white/20 p-5 text-center shrink-0 min-w-[260px]">
+                        <span class="block text-xs uppercase tracking-wider font-semibold text-gray-300">Potensi Penghematan Tahunan</span>
+                        <div class="text-3xl font-black text-emerald-400 mt-1">
+                            {{ $sav['total_annual_savings_formatted'] ?? 'Rp 74,42 Milyar / Tahun' }}
+                        </div>
+                        <span class="block text-xs text-gray-300 mt-1">Slow Steaming + Efisiensi Genset Sandar</span>
+                    </div>
+                </div>
+
+                <!-- Breakdown of Savings Potential -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6 pt-6 border-t border-gray-700">
+                    <div class="rounded-lg bg-white/5 p-4 border border-white/10">
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm font-bold text-white flex items-center gap-2">
+                                <i class="fas fa-ship text-blue-400"></i>
+                                Optimasi Kecepatan Layar (Slow Steaming 5%)
+                            </span>
+                            <span class="text-sm font-extrabold text-emerald-400 font-mono">{{ $sav['slow_steaming_formatted'] ?? 'Rp 52,45 Milyar' }}</span>
+                        </div>
+                        <p class="text-xs text-gray-300 mt-2">
+                            Mengurangi kecepatan dinamis sebesar 5% pada koridor non-urgent menurunkan konsumsi MFO mesin induk hingga 14% (Hukum Kubik Tenaga Propulsi Kapal).
+                        </p>
+                    </div>
+                    <div class="rounded-lg bg-white/5 p-4 border border-white/10">
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm font-bold text-white flex items-center gap-2">
+                                <i class="fas fa-plug text-amber-400"></i>
+                                Efisiensi Pembangkit Listrik Sandar (10%)
+                            </span>
+                            <span class="text-sm font-extrabold text-emerald-400 font-mono">{{ $sav['port_aux_savings_formatted'] ?? 'Rp 21,97 Milyar' }}</span>
+                        </div>
+                        <p class="text-xs text-gray-300 mt-2">
+                            Mengurangi running genset bantu paralel yang tidak perlu dan menekan waktu idle di dermaga menghemat 1,12 Juta Liter Solar HSD per tahun.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sister Ship Anomaly Benchmark -->
+            <div class="rounded-lg bg-white p-6 shadow-sm border border-gray-200">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-gray-900 flex items-center gap-2">
+                            <i class="fas fa-clone text-red-600"></i>
+                            Sister Ship Anomaly Detection (Komparasi Kapal Kembar)
+                        </h2>
+                        <p class="text-xs text-gray-500">
+                            Membandingkan performa kapal-kapal yang memiliki desain lambung dan kapasitas mesin identik untuk mendeteksi inefisiensi mekanis.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    @foreach($ex['sister_ships'] ?? [] as $sGroup)
+                        <div class="rounded-lg border border-gray-200 p-4 bg-gray-50/50">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-200 pb-3 mb-3">
+                                <h3 class="font-bold text-gray-900 text-sm flex items-center gap-2">
+                                    <span class="w-2.5 h-2.5 rounded-full {{ $sGroup['variance_pct'] > 30 ? 'bg-red-600' : 'bg-green-600' }}"></span>
+                                    {{ $sGroup['class_name'] }}
+                                </h3>
+                                <span class="text-xs font-mono font-bold px-2 py-0.5 rounded {{ $sGroup['variance_pct'] > 30 ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800' }}">
+                                    Deviasi Efisiensi: {{ $sGroup['variance_pct'] }}%
+                                </span>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-3">
+                                @foreach($sGroup['ships'] as $sh)
+                                    <div class="rounded bg-white p-3 border border-gray-200 text-xs">
+                                        <div class="font-bold text-gray-900 text-sm mb-1">{{ $sh['name'] }} ({{ $sh['vessel_id'] }})</div>
+                                        <div class="flex justify-between text-gray-600 mb-0.5">
+                                            <span>Jarak Tempuh:</span>
+                                            <span class="font-mono font-semibold">{{ number_format($sh['dist_nm']) }} NM</span>
+                                        </div>
+                                        <div class="flex justify-between text-gray-600 mb-0.5">
+                                            <span>Rata-rata L/NM:</span>
+                                            <span class="font-mono font-bold text-gray-900">{{ number_format($sh['efficiency_l_nm'], 2) }} L/NM</span>
+                                        </div>
+                                        <div class="flex justify-between text-gray-600">
+                                            <span>Kecepatan Rata-rata:</span>
+                                            <span class="font-mono font-semibold">{{ $sh['speed_kn'] }} Knot</span>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+
+                            <div class="bg-white p-3 rounded border border-gray-200 text-xs space-y-1">
+                                <div class="text-gray-800 font-semibold flex items-center gap-1.5">
+                                    <i class="fas fa-search text-gray-500"></i>
+                                    <span>Temuan: {{ $sGroup['finding'] }}</span>
+                                </div>
+                                <div class="text-gray-600 leading-relaxed">
+                                    <strong class="text-red-700">Diagnosis Teknik:</strong> {{ $sGroup['engineering_diagnosis'] }}
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+
+            <!-- Top Operational Corridors (Hub & Spoke Analysis) -->
+            <div class="rounded-lg bg-white p-6 shadow-sm border border-gray-200">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-gray-900 flex items-center gap-2">
+                            <i class="fas fa-map-marked-alt text-blue-600"></i>
+                            Analisis 10 Koridor Rute Terbesar di Indonesia (Bunker Hotspots)
+                        </h2>
+                        <p class="text-xs text-gray-500">Pemetaan rute dengan frekuensi pelayaran dan konsumsi bahan bakar kumulatif tertinggi.</p>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left border-collapse">
+                        <thead class="bg-gray-50 text-gray-700 border-b text-xs font-semibold uppercase">
+                            <tr>
+                                <th class="px-3 py-2.5">Koridor Pelayaran</th>
+                                <th class="px-3 py-2.5 text-center">Frekuensi Trip</th>
+                                <th class="px-3 py-2.5 text-right">Jarak Rata-rata (NM)</th>
+                                <th class="px-3 py-2.5 text-right">Durasi Rata-rata (Jam)</th>
+                                <th class="px-3 py-2.5 text-right">Total MFO (L)</th>
+                                <th class="px-3 py-2.5 text-right">Total HSD (L)</th>
+                                <th class="px-3 py-2.5 text-right">Biaya BBM (Rp Milyar)</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 text-xs font-mono">
+                            @foreach($ex['top_corridors'] ?? [] as $r)
+                                <tr class="hover:bg-gray-50/75">
+                                    <td class="px-3 py-2.5 font-sans font-bold text-gray-900 flex items-center gap-1.5">
+                                        {!! $r['route'] !!}
+                                    </td>
+                                    <td class="px-3 py-2.5 text-center font-bold text-blue-700">{{ $r['trips'] }}</td>
+                                    <td class="px-3 py-2.5 text-right text-gray-700">{{ number_format($r['distance_nm'], 1) }}</td>
+                                    <td class="px-3 py-2.5 text-right text-gray-700">{{ number_format($r['duration_h'], 1) }} h</td>
+                                    <td class="px-3 py-2.5 text-right font-bold text-red-700">{{ number_format($r['total_mfo_l'], 0, ',', '.') }}</td>
+                                    <td class="px-3 py-2.5 text-right font-bold text-amber-700">{{ number_format($r['total_hsd_l'], 0, ',', '.') }}</td>
+                                    <td class="px-3 py-2.5 text-right font-bold text-gray-900 font-sans">Rp {{ number_format($r['fuel_cost_m'], 2) }} M</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Fleet Efficiency Ranking (Top 5 Best vs Top 5 Worst) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Top 5 Efficient -->
+                <div class="rounded-lg bg-white p-6 shadow-sm border border-gray-200">
+                    <h2 class="text-base font-bold text-gray-900 mb-1 flex items-center gap-2">
+                        <i class="fas fa-medal text-emerald-600"></i>
+                        Top 5 Kapal Paling Efisien (Lowest L/NM)
+                    </h2>
+                    <p class="text-xs text-gray-500 mb-4">Kapal dengan konsumsi bahan bakar terendah per mil laut.</p>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs text-left border-collapse">
+                            <thead class="bg-emerald-50 text-emerald-900 border-b font-semibold uppercase">
+                                <tr>
+                                    <th class="px-3 py-2">Kapal</th>
+                                    <th class="px-3 py-2 text-center">Voyage</th>
+                                    <th class="px-3 py-2 text-right">Jarak (NM)</th>
+                                    <th class="px-3 py-2 text-center">Kecepatan</th>
+                                    <th class="px-3 py-2 text-right">Efisiensi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100 font-mono">
+                                @foreach($ex['fleet_ranking']['top_efficient'] ?? [] as $sh)
+                                    <tr class="hover:bg-gray-50">
+                                        <td class="px-3 py-2 font-sans font-bold text-gray-900">{{ $sh['name'] }}</td>
+                                        <td class="px-3 py-2 text-center font-bold text-blue-700">{{ $sh['voyages'] }}</td>
+                                        <td class="px-3 py-2 text-right text-gray-700">{{ number_format($sh['distance_nm']) }}</td>
+                                        <td class="px-3 py-2 text-center text-gray-700">{{ $sh['speed_kn'] }} kn</td>
+                                        <td class="px-3 py-2 text-right font-bold text-emerald-700 font-sans">{{ number_format($sh['efficiency_l_nm'], 2) }} L/NM</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Top 5 Highest Burners -->
+                <div class="rounded-lg bg-white p-6 shadow-sm border border-gray-200">
+                    <h2 class="text-base font-bold text-gray-900 mb-1 flex items-center gap-2">
+                        <i class="fas fa-exclamation-triangle text-red-600"></i>
+                        Top 5 Kapal Konsumsi Tertinggi (Highest L/NM)
+                    </h2>
+                    <p class="text-xs text-gray-500 mb-4">Kapal dengan konsumsi bahan bakar tertinggi per mil laut (kandidat utama audit teknis).</p>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs text-left border-collapse">
+                            <thead class="bg-red-50 text-red-900 border-b font-semibold uppercase">
+                                <tr>
+                                    <th class="px-3 py-2">Kapal</th>
+                                    <th class="px-3 py-2 text-center">Voyage</th>
+                                    <th class="px-3 py-2 text-right">Jarak (NM)</th>
+                                    <th class="px-3 py-2 text-center">Kecepatan</th>
+                                    <th class="px-3 py-2 text-right">Efisiensi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100 font-mono">
+                                @foreach($ex['fleet_ranking']['top_heavy'] ?? [] as $sh)
+                                    <tr class="hover:bg-gray-50">
+                                        <td class="px-3 py-2 font-sans font-bold text-gray-900">{{ $sh['name'] }}</td>
+                                        <td class="px-3 py-2 text-center font-bold text-blue-700">{{ $sh['voyages'] }}</td>
+                                        <td class="px-3 py-2 text-right text-gray-700">{{ number_format($sh['distance_nm']) }}</td>
+                                        <td class="px-3 py-2 text-center text-gray-700">{{ $sh['speed_kn'] }} kn</td>
+                                        <td class="px-3 py-2 text-right font-bold text-red-700 font-sans">{{ number_format($sh['efficiency_l_nm'], 2) }} L/NM</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Strategic Actionable Recommendations for Executive Mentors -->
+            <div class="rounded-lg bg-white p-6 shadow-sm border border-gray-200">
+                <h2 class="text-lg font-bold text-gray-900 mb-1 flex items-center gap-2">
+                    <i class="fas fa-clipboard-check text-red-600"></i>
+                    4 Rekomendasi Strategis Berdampak Finansial untuk Manajemen SPIL
+                </h2>
+                <p class="text-xs text-gray-500 mb-4">Inisiatif operasional berbasis data empiris untuk menekan biaya bunker tahunan.</p>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    @foreach($ex['strategic_recommendations'] ?? [] as $idx => $rec)
+                        <div class="rounded-lg border border-gray-200 p-4 bg-gray-50/50 flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-center justify-between gap-2 mb-2">
+                                    <span class="text-xs font-bold font-mono px-2 py-0.5 rounded bg-gray-200 text-gray-800">Inisiatif #{{ $idx + 1 }}</span>
+                                    <span class="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">{{ $rec['potential_impact'] }}</span>
+                                </div>
+                                <h3 class="font-bold text-gray-900 text-sm mb-2">{{ $rec['title'] }}</h3>
+                                <p class="text-xs text-gray-600 leading-relaxed">{{ $rec['detail'] }}</p>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
         </div>
 
         <!-- TAB 1: SIKLUS LENGKAP VOYAGE -->

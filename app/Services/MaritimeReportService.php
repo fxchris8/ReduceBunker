@@ -317,6 +317,7 @@ class MaritimeReportService
             'port_logs' => array_slice($portLogs, 0, 50),
             'monthly_trend' => array_values($monthlyTrend),
             'vessels_catalog' => $catalog,
+            'executive_insights' => $data['executive_insights'] ?? [],
         ];
     }
 }
