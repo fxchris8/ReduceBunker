@@ -12,14 +12,16 @@ use App\Http\Controllers\POController;
 use App\Http\Controllers\BaselineController;
 use App\Http\Controllers\FuelBaselineController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\ForecastController;
 use App\Http\Middleware\EnsureSsoSessionIsFresh;
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [SsoController::class, 'showLogin'])->name('login');
-    Route::get('/auth/sso', [SsoController::class, 'redirectToSso'])->name('sso.redirect');
     Route::get('/auth/callback', [SsoController::class, 'handleCallback'])->name('sso.callback');
-    Route::post('/auth/dev-bypass', [SsoController::class, 'devBypassLogin'])->name('sso.dev-bypass');
 });
+
+// Portal launches this route even when a different Bunker user is still signed in.
+Route::get('/auth/sso', [SsoController::class, 'redirectToSso'])->name('sso.redirect');
 
 Route::post('/logout', [SsoController::class, 'logout'])->middleware('auth')->name('logout');
 
@@ -41,6 +43,7 @@ Route::middleware(['auth', EnsureSsoSessionIsFresh::class])->group(function () {
     // Route::get('/details/bl-ae/{sessionType}', [DetailController::class, 'bl_ae'])->name('details.bl_ae');
 
     Route::any('/refueling-planning', [PlanningController::class, 'show'])->name('po.planning');
+    Route::match(['get', 'post'], '/forecasting', [ForecastController::class, 'index'])->name('forecast.index');
     Route::post('/refueling/download', [PlanningController::class, 'download'])->name('file.refueling.download');
 
     Route::get('/po', [POController::class, 'index'])->name('po.po_dashboard');
@@ -66,5 +69,6 @@ Route::middleware(['auth', EnsureSsoSessionIsFresh::class])->group(function () {
         Route::patch('/users/{user}/role', [UserController::class, 'updateRole'])->name('users.updateRole');
         Route::post('/dashboard/daily-detail/update', [SummaryController::class, 'updateDailyDetail'])->name('dashboard.daily-detail.update');
         Route::post('/dashboard/sync-date', [SummaryController::class, 'syncDate'])->name('dashboard.sync-date');
+        Route::post('/forecasting/train', [ForecastController::class, 'train'])->name('forecast.train');
     });
 });

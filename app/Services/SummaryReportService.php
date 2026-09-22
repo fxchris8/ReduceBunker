@@ -1,0 +1,198 @@
+<?php
+
+namespace App\Services;
+
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+use Throwable;
+
+class SummaryReportService
+{
+    public function syncForDate(Carbon $date): array
+    {
+        $departures = $this->fetch($date, 12);
+        $arrivals = $this->fetch($date, 13);
+        $this->storeDepartures($departures);
+
+        return ['departures' => count($departures), 'arrivals' => $this->storeArrivals($arrivals)];
+    }
+
+    private function fetch(Carbon $date, int $reportId): array
+    {
+        $response = Http::connectTimeout(10)
+            ->timeout(120)
+            ->acceptJson()
+            ->withBody(json_encode([
+                'tanggal' => $date->format('d/m/Y'),
+                'report_id' => (string) $reportId,
+            ], JSON_THROW_ON_ERROR), 'application/json')
+            ->get(config('services.bunker_api.base_url').'/get-summary-noon-report');
+
+        if (! $response->successful() || ! is_array($response->json('data'))) {
+            throw new RuntimeException("Gagal mengambil summary report {$reportId}.");
+        }
+
+        return $response->json('data');
+    }
+
+    private function storeDepartures(array $rows): void
+    {
+        $now = now()->toDateTimeString();
+        $records = [];
+
+        foreach ($rows as $row) {
+            $vessel = $this->text($this->value($row, 'vesselid'));
+            $destination = $this->port($this->value($row, 'DESTINATION'));
+            $departedAt = $this->date($this->value($row, 'FULL AWAY', 'DATE', 'tanggal'));
+
+            if ($vessel === '' || $destination === '' || ! $departedAt) {
+                continue;
+            }
+
+            $records[] = [
+                'source_key' => hash('sha256', "{$vessel}|{$destination}|{$departedAt->toIso8601String()}"),
+                'vessel_id' => $vessel,
+                'destination' => $destination,
+                'departed_at' => $departedAt->toDateTimeString(),
+                'payload' => json_encode($row, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+
+        if ($records !== []) {
+            DB::table('voyage_departure_reports')->upsert($records, ['source_key'], ['payload', 'updated_at']);
+        }
+    }
+
+    private function storeArrivals(array $rows): int
+    {
+        $now = now()->toDateTimeString();
+        $records = [];
+
+        foreach ($rows as $row) {
+            $vessel = $this->text($this->value($row, 'vesselid'));
+            $origin = $this->port($this->value($row, 'DEPARTURE PORT', 'departure'));
+            $destination = $this->port($this->value($row, 'DESTINATION'));
+            $arrivalAt = $this->date($this->value($row, 'ARRIVAL DATE', 'DATE', 'tanggal'));
+
+            if ($vessel === '' || $origin === '' || $destination === '' || ! $arrivalAt) {
+                continue;
+            }
+
+            $departure = DB::table('voyage_departure_reports')
+                ->where('vessel_id', $vessel)
+                ->where('destination', $destination)
+                ->whereBetween('departed_at', [$arrivalAt->copy()->subDays(30), $arrivalAt])
+                ->latest('departed_at')
+                ->first();
+            $departureAt = $departure ? Carbon::parse($departure->departed_at) : null;
+            $departurePayload = $departure ? (json_decode($departure->payload, true) ?: []) : [];
+            $duration = $departureAt ? $departureAt->diffInMinutes($arrivalAt) / 60 : null;
+            $distance = $this->number($this->value($row, 'TOTAL STEAM. DIST.', 'steam_dist'));
+
+            $records[] = [
+                'source_key' => hash('sha256', "{$vessel}|{$origin}|{$destination}|{$arrivalAt->toIso8601String()}"),
+                'vessel_id' => $vessel,
+                'departure_port' => $origin,
+                'destination' => $destination,
+                'departure_at' => $departureAt?->toDateTimeString(),
+                'arrival_at' => $arrivalAt->toDateTimeString(),
+                'duration_hours' => $duration ? round($duration, 2) : null,
+                'distance_nm' => $distance,
+                'average_speed_knots' => $duration && $distance ? round($distance / $duration, 2) : null,
+                'total_mfo' => $this->sum($row, ['M/E MFO CONSUMPTION AT SEA', 'M/E MFO CONSUMPTION AT MANEUVERING', 'A/E MFO CONSUMPTION AT SEA', 'A/E MFO CONSUMPTION AT MANEUVERING', 'BOILER MFO CONSUMPTION AT SEA', 'BOILER MFO CONSUMPTION AT MANEUVERING'])
+                    + $this->sum($departurePayload, ['M/E MFO CONSUMPTION AT MANEUVERING', 'A/E MFO CONSUMPTION AT MANEUVERING', 'BOILER MFO CONSUMPTION AT MANEUVERING']),
+                'total_hsd' => $this->sum($row, ['M/E HSD CONSUMPTION AT SEA', 'A/E HSD CONSUMPTION AT SEA', 'A/E HSD CONSUMPTION AT MANEUVERING', 'BOILER HSD CONSUMPTION AT SEA', 'BOILER HSD CONSUMPTION AT MANEUVERING'])
+                    + $this->sum($departurePayload, ['M/E HSD CONSUMPTION AT MANEUVERING', 'A/E HSD CONSUMPTION AT MANEUVERING']),
+                'rob_mfo' => $this->number($this->value($row, 'ROB MFO', 'rob_mfo')),
+                'rob_hsd' => $this->number($this->value($row, 'ROB HSD', 'rob_hsd')),
+                'source' => 'api',
+                'arrival_payload' => json_encode($row, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
+                'departure_payload' => $departure?->payload,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+
+        if ($records !== []) {
+            DB::table('voyages')->upsert($records, ['source_key'], [
+                'departure_at', 'duration_hours', 'distance_nm', 'average_speed_knots', 'total_mfo',
+                'total_hsd', 'rob_mfo', 'rob_hsd', 'arrival_payload', 'departure_payload', 'updated_at',
+            ]);
+        }
+
+        return count($records);
+    }
+
+    private function value(array $row, string ...$names): mixed
+    {
+        $normalized = array_change_key_case($row, CASE_LOWER);
+
+        foreach ($names as $name) {
+            $key = strtolower($name);
+            if (array_key_exists($key, $normalized)) {
+                return $normalized[$key];
+            }
+        }
+
+        return null;
+    }
+
+    private function date(mixed $value): ?Carbon
+    {
+        if (! $value) {
+            return null;
+        }
+
+        foreach (['d-m-Y H:i', 'd/m/Y H:i', 'Y-m-d H:i:s', 'Y-m-d'] as $format) {
+            try {
+                return Carbon::createFromFormat($format, trim((string) $value), 'Asia/Jakarta');
+            } catch (Throwable) {
+            }
+        }
+
+        try {
+            return Carbon::parse((string) $value, 'Asia/Jakarta');
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    private function text(mixed $value): string
+    {
+        return strtoupper(trim((string) $value));
+    }
+
+    private function port(mixed $value): string
+    {
+        return match (preg_replace('/\s+/', ' ', $this->text($value)) ?: '') {
+            'MAKASAR' => 'MAKASSAR',
+            'BAU BAU' => 'BAUBAU',
+            'KUALATANJUNG' => 'KUALA TANJUNG',
+            default => preg_replace('/\s+/', ' ', $this->text($value)) ?: '',
+        };
+    }
+
+    private function number(mixed $value): ?float
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (is_numeric($value)) {
+            return (float) $value;
+        }
+
+        $value = str_replace(',', '', trim((string) $value));
+
+        return is_numeric($value) ? (float) $value : null;
+    }
+
+    private function sum(array $row, array $keys): float
+    {
+        return array_sum(array_map(fn ($key) => $this->number($this->value($row, $key)) ?? 0, $keys));
+    }
+}

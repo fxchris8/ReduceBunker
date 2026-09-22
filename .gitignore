@@ -14,3 +14,9 @@ yarn-error.log
 /.fleet
 /.idea
 /.vscode
+/AGENT.md
+/summary_report_ALL_FIELDS_Arrival.xlsx
+/summary_report_ALL_FIELDS_departure.xlsx
+/vessel_consumption_*.xlsx
+__pycache__/
+*.py[cod]

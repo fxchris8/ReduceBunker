@@ -12,12 +12,11 @@ use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use App\Services\ForecastService;
 
 
 class PlanningController extends Controller
 {
-    private const PLANNING_API_BASE_URL = 'http://nanika.spil.co.id:3021';
-
     private function fetchPlanningApiData(string $path, array $payload, string $label, int $ttlSeconds = 300): array
     {
         $cacheKey = 'planning_api:'.sha1($path.'|'.json_encode($payload));
@@ -38,7 +37,7 @@ class PlanningController extends Controller
                         'Content-Type' => 'application/json',
                     ])
                     ->withBody(json_encode($payload), 'application/json')
-                    ->get(self::PLANNING_API_BASE_URL . $path);
+                    ->get(config('services.bunker_api.base_url').$path);
             } catch (\Throwable $exception) {
                 Log::error("Gagal ambil data API {$label}", [
                     'path' => $path,
@@ -189,9 +188,36 @@ class PlanningController extends Controller
                 $isiBbmMfoDynamic = $robNewMeDynamic >= $ss_me ? 0 : ceil(($ss_me - $robNewMeDynamic) / 1000) * 1000;
 
                 $strategy = request('strategies.'.$vesselKey, 'static');
+                $isiBbmMfoAi = null;
+                $isiBbmHsdAi = null;
+                if ($strategy === 'ai') {
+                    try {
+                        $ai = app(ForecastService::class)->predict([
+                            'vessel_id' => $vesselKey,
+                            'departure_port' => strtoupper(trim((string) ($report['Departure Name'] ?? $report['Departure Port'] ?? ''))),
+                            'destination' => strtoupper(trim((string) ($report['Destination Name'] ?? $report['Destination Port'] ?? ''))),
+                            'distance_nm' => max(0.01, $jarakNext),
+                            'month' => now()->month,
+                        ]);
+                        $aiMfo = (float) ($ai['total_mfo']['p90'] ?? 0);
+                        $aiHsd = (float) ($ai['total_hsd']['p90'] ?? 0);
+                        $isiBbmMfoAi = ceil(max(0, $ss_me - ($robMfo - $aiMfo)) / 1000) * 1000;
+                        $isiBbmHsdAi = ceil(max(0, $ss_ae - ($robHsd - $aiHsd)) / 1000) * 1000;
+                        $report['Kebutuhan MFO AI P90'] = $aiMfo;
+                        $report['Kebutuhan HSD AI P90'] = $aiHsd;
+                    } catch (\Throwable $exception) {
+                        report($exception);
+                        $strategy = 'static';
+                        $keterangan[] = 'AI tidak tersedia; memakai strategi static';
+                    }
+                }
                 $report['Strategi'] = $strategy;
 
-                $isiBbmMfo = $strategy === 'dynamic' ? $isiBbmMfoDynamic : $isiBbmMfoStatic;
+                $isiBbmMfo = match ($strategy) {
+                    'dynamic' => $isiBbmMfoDynamic,
+                    'ai' => $isiBbmMfoAi,
+                    default => $isiBbmMfoStatic,
+                };
                 if ($mfoBalance < $isiBbmMfo) {
                     $beliMfo  = $isiBbmMfo - $mfoBalance;
                     $biayaMfo = $beliMfo * $hargaMfo;
@@ -204,7 +230,11 @@ class PlanningController extends Controller
                 }
                 $isiBbmHsdDynamic = 0;
 
-                $isiBbmHsd = $strategy === 'dynamic' ? $isiBbmHsdDynamic : $isiBbmHsdStatic;
+                $isiBbmHsd = match ($strategy) {
+                    'dynamic' => $isiBbmHsdDynamic,
+                    'ai' => $isiBbmHsdAi,
+                    default => $isiBbmHsdStatic,
+                };
                 if ($isiBbmHsd > 0 && $hsdBalance < $isiBbmHsd) {
                     $beliHsd  = $isiBbmHsd - $hsdBalance;
                     $biayaHsd = $beliHsd * $hargaHsd;
@@ -214,6 +244,8 @@ class PlanningController extends Controller
                 $report['Isi BBM MFO Dynamic'] = $isiBbmMfoDynamic;
                 $report['Isi BBM HSD Static']  = $isiBbmHsdStatic;
                 $report['Isi BBM HSD Dynamic'] = $isiBbmHsdDynamic;
+                $report['Isi BBM MFO AI'] = $isiBbmMfoAi;
+                $report['Isi BBM HSD AI'] = $isiBbmHsdAi;
 
                 $totalBiaya = $biayaMfo + $biayaHsd;
 

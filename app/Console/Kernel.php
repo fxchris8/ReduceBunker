@@ -13,7 +13,12 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule): void
     {
         $schedule->command('bunker:sync-daily')
-            ->dailyAt('15:00')
+            ->dailyAt('15:10')
+            ->timezone('Asia/Jakarta')
+            ->withoutOverlapping();
+
+        $schedule->command('bunker:sync-summary')
+            ->dailyAt('15:15')
             ->timezone('Asia/Jakarta')
             ->withoutOverlapping();
     }
