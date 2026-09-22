@@ -24,11 +24,8 @@ class VesselConsumptionDaily extends Model
         'remarks',
         'steam_time',
         'steam_dist',
-        'ship_speed',
-        'position',
         'duration_manuev',
         'ae_paralel_duration',        
-        'raw_payload',
         'synced_at',
     ];
 
@@ -39,7 +36,6 @@ class VesselConsumptionDaily extends Model
             'synced_at' => 'datetime',
             'steam_time' => 'decimal:2',
             'steam_dist' => 'decimal:2',
-            'ship_speed' => 'decimal:2',
             'duration_manuev' => 'decimal:2',
             'ae_paralel_duration' => 'decimal:2',
             'me_mfo' => 'decimal:2',
@@ -48,8 +44,6 @@ class VesselConsumptionDaily extends Model
             'ae_hsd' => 'decimal:2',
             'boiler_hsd' => 'decimal:2',
             'boiler_mfo' => 'decimal:2',
-            'genset_consum_hsd' => 'decimal:2',
-            'raw_payload' => 'array',
-        ];
+            'genset_consum_hsd' => 'decimal:2',        ];
     }
 }

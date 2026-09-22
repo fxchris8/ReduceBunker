@@ -10,6 +10,8 @@ use RuntimeException;
 
 class BunkerAnalysisService
 {
+    private const ENDPOINT = 'http://nanika.spil.co.id:3021/get-bunker-analysis';
+
     private const REPORT_SESSIONS = [
         14 => 'port',
         16 => 'sea',
@@ -33,7 +35,6 @@ class BunkerAnalysisService
         'deck_daily_work',
         'engine_daily_work',
         'remarks',
-        'position',
     ];
 
     /**
@@ -57,7 +58,7 @@ class BunkerAnalysisService
                     array_merge(
                         self::CONSUMPTION_COLUMNS,
                         self::TEXT_COLUMNS,
-                        ['ship_speed', 'raw_payload', 'synced_at', 'updated_at']
+                        ['synced_at', 'updated_at']
                     )
                 );
             }
@@ -88,7 +89,7 @@ class BunkerAnalysisService
         $response = Http::timeout(120)
             ->acceptJson()
             ->withBody(json_encode($payload, JSON_THROW_ON_ERROR), 'application/json')
-            ->get(config('services.bunker_api.base_url').'/get-bunker-analysis');
+            ->get(self::ENDPOINT);
 
         if (! $response->successful()) {
             throw new RuntimeException(sprintf(
@@ -137,8 +138,7 @@ class BunkerAnalysisService
             if (! isset($aggregated[$vesselId])) {
                 $aggregated[$vesselId] = array_merge(
                     array_fill_keys(self::CONSUMPTION_COLUMNS, 0.0),
-                    array_fill_keys(self::TEXT_COLUMNS, null),
-                    ['ship_speed' => null, '_raw' => []]
+                    array_fill_keys(self::TEXT_COLUMNS, null)
                 );
             }
 
@@ -153,32 +153,19 @@ class BunkerAnalysisService
                     $aggregated[$vesselId][$column] = $value;
                 }
             }
-
-            $speed = $this->toFloat($report['ship_speed'] ?? $report['SHIP SPEED'] ?? 0);
-            if (($aggregated[$vesselId]['ship_speed'] ?? null) === null && $speed > 0) {
-                $aggregated[$vesselId]['ship_speed'] = $speed;
-            }
-
-            $aggregated[$vesselId]['_raw'][] = $report;
         }
 
         $now = $syncedAt->toDateTimeString();
 
         return array_map(
-            function (array $consumption, string $vesselId) use ($reportDate, $sessionType, $now): array {
-                $raw = $consumption['_raw'] ?? [];
-                unset($consumption['_raw']);
-
-                return array_merge($consumption, [
-                    'report_date' => $reportDate->toDateString(),
-                    'vessel_id' => $vesselId,
-                    'session_type' => $sessionType,
-                    'raw_payload' => json_encode($raw, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
-                    'synced_at' => $now,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ]);
-            },
+            fn (array $consumption, string $vesselId): array => array_merge($consumption, [
+                'report_date' => $reportDate->toDateString(),
+                'vessel_id' => $vesselId,
+                'session_type' => $sessionType,
+                'synced_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]),
             $aggregated,
             array_keys($aggregated)
         );

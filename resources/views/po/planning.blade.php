@@ -268,7 +268,6 @@
                                             <select name="strategies[{{ $row['Vessel ID'] ?? '' }}]" form="planning-form" onchange="showPlanningLoading(document.getElementById('planning-form')); document.getElementById('planning-form').submit();" class="border border-gray-300 rounded px-2 py-1 text-sm bg-gray-50 focus:ring-blue-500 focus:border-blue-500 font-medium">
                                                 <option value="static" {{ ($row['Strategi'] ?? 'static') == 'static' ? 'selected' : '' }}>Static</option>
                                                 <option value="dynamic" {{ ($row['Strategi'] ?? 'static') == 'dynamic' ? 'selected' : '' }}>Dynamic</option>
-                                                <option value="ai" {{ ($row['Strategi'] ?? 'static') == 'ai' ? 'selected' : '' }}>AI P90</option>
                                             </select>
                                         </td>
                                         <td class="px-4 py-2 text-center border border-black">{{ $keterangan }}</td>

@@ -22,7 +22,7 @@ class AuthServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::define('admin-access', function ($user) {
-            return in_array(strtolower($user->role), ['superadmin', 'admin', 'developer']);
+            return in_array(strtolower($user->role), ['admin', 'developer']);
         });
     }
 }
