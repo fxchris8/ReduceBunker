@@ -18,5 +18,8 @@ yarn-error.log
 /summary_report_ALL_FIELDS_Arrival.xlsx
 /summary_report_ALL_FIELDS_departure.xlsx
 /vessel_consumption_*.xlsx
+/test_exel.xlsx
+/test_exel.csv
+storage/app/*.xlsx
 __pycache__/
 *.py[cod]

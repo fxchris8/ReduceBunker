@@ -12,9 +12,19 @@ class ForecastService
         return $this->client()->post($this->url('/predict'), $input)->throw()->json();
     }
 
+    public function predictDaily(array $input): array
+    {
+        return $this->client()->post($this->url('/predict-daily'), $input)->throw()->json();
+    }
+
     public function train(): array
     {
         return $this->client()->timeout(600)->post($this->url('/train'))->throw()->json();
+    }
+
+    public function trainDaily(): array
+    {
+        return $this->client()->timeout(600)->post($this->url('/train-daily'))->throw()->json();
     }
 
     public function health(): array

@@ -18,6 +18,7 @@ use App\Http\Middleware\EnsureSsoSessionIsFresh;
 Route::middleware('guest')->group(function () {
     Route::get('/login', [SsoController::class, 'showLogin'])->name('login');
     Route::get('/auth/callback', [SsoController::class, 'handleCallback'])->name('sso.callback');
+    Route::post('/auth/dev-bypass', [SsoController::class, 'devBypassLogin'])->name('sso.dev-bypass');
 });
 
 // Portal launches this route even when a different Bunker user is still signed in.

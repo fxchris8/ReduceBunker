@@ -126,6 +126,19 @@ class ImportBunkerExcel extends Command
             $distance = $this->number($arrival['TOTAL STEAM. DIST.'] ?? null);
             $speed = $duration && $duration > 0 && $distance ? $distance / $duration : null;
 
+            // ponytail: fallback durasi dari Arrival jika departure unaligned atau menghasilkan speed anomali (>25 / <4 kn)
+            $durationAtSea = $this->number($arrival['DURATION AT SEA (HOURS)'] ?? null);
+            if (($duration === null || $speed === null || $speed > 25 || $speed < 4) && $durationAtSea && $durationAtSea > 1) {
+                $checkSpeed = $distance && $distance > 0 ? $distance / $durationAtSea : null;
+                if ($checkSpeed && $checkSpeed >= 4 && $checkSpeed <= 25) {
+                    $duration = $durationAtSea;
+                    $speed = $checkSpeed;
+                    if (! $departureAt && $arrivalAt) {
+                        $departureAt = $arrivalAt->copy()->subMinutes((int) ($duration * 60));
+                    }
+                }
+            }
+
             $totalMfo = $this->sum($arrival, [
                 'M/E MFO CONSUMPTION AT SEA', 'M/E MFO CONSUMPTION AT MANEUVERING',
                 'A/E MFO CONSUMPTION AT SEA', 'A/E MFO CONSUMPTION AT MANEUVERING',
@@ -192,6 +205,8 @@ class ImportBunkerExcel extends Command
                     continue;
                 }
 
+                $steamTime = $this->number($row['steam_time'] ?? null) ?? 0;
+                $steamDist = $this->number($row['steam_dist'] ?? null);
                 $records[] = [
                     'report_date' => $reportDate->toDateString(),
                     'vessel_id' => $vessel,
@@ -206,9 +221,9 @@ class ImportBunkerExcel extends Command
                     'deck_daily_work' => $row['deck_daily_work'] ?? null,
                     'engine_daily_work' => $row['engine_daily_work'] ?? null,
                     'remarks' => $row['remarks'] ?? null,
-                    'steam_time' => $this->number($row['steam_time'] ?? null) ?? 0,
-                    'steam_dist' => $this->number($row['steam_dist'] ?? null),
-                    'ship_speed' => $this->number($row['ship_speed'] ?? null),
+                    'steam_time' => $steamTime,
+                    'steam_dist' => $steamDist,
+                    'ship_speed' => $this->number($row['ship_speed'] ?? null) ?? $this->derivedSpeed($steamDist, $steamTime),
                     'position' => $row['position'] ?? null,
                     'duration_manuev' => $this->number($row['duration_manuev'] ?? null) ?? 0,
                     'ae_paralel_duration' => $this->number($row['ae_paralel_duration'] ?? null) ?? 0,
@@ -294,8 +309,19 @@ class ImportBunkerExcel extends Command
         };
     }
 
-    private function number(mixed $value): ?float
+    // ponytail: fallback dist/time; API EAV yang kirim SHIP SPEED asli tetap menang
+    private function derivedSpeed(?float $dist, ?float $time): ?float
     {
+        if (! $dist || ! $time) {
+            return null;
+        }
+
+        $speed = round($dist / $time, 2);
+
+        return $speed >= 1 && $speed <= 40 ? $speed : null;
+    }
+
+    private function number(mixed $value): ?float    {
         if ($value === null || $value === '') {
             return null;
         }
