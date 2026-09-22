@@ -25,10 +25,15 @@
 
     <aside class="hidden md:flex fixed top-0 left-0 w-64 h-screen bg-gray-200 flex-col py-6 overflow-y-auto z-40">
         <!-- Logo -->
-        <div class="px-6 mb-10">
+        <div class="px-6 mb-8">
             <a href="{{ route('dashboard') }}" class="flex items-center gap-3 w-full overflow-hidden">
-                <img src="{{ asset('images/logo.svg') }}" alt="Logo" class="w-10 h-10 flex-shrink-0">
-                <span class="text-xl font-bold text-red-600 truncate">Bunker App</span>
+                <div class="w-10 h-10 rounded-xl bg-red-50 border border-red-100 flex items-center justify-center p-1.5 shrink-0 shadow-sm">
+                    <img src="{{ asset('images/spil_logo.svg') }}" alt="Logo SPIL" class="w-7 h-7 object-contain">
+                </div>
+                <div class="min-w-0">
+                    <span class="text-sm font-bold text-slate-900 block truncate">SPIL Fleet Portal</span>
+                    <span class="text-[11px] text-slate-500 block truncate font-medium">Bunker & Maritime</span>
+                </div>
             </a>
         </div>
 

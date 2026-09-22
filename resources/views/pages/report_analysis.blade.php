@@ -5,21 +5,30 @@
 @section('content')
 <div class="mx-auto max-w-7xl space-y-6">
     <!-- Page Header -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 pb-4">
-        <div>
-            <h1 class="text-2xl font-bold text-gray-900 flex items-center gap-2">
-                <i class="fas fa-ship text-red-600"></i>
-                Maritime Report Analysis
-            </h1>
-            <p class="text-sm text-gray-600 mt-1">
-                Analisis terpadu 4-fase operasional: Departure (Keberangkatan), At Sea (Layar), Arrival (Kedatangan), dan At Port (Sandar).
-            </p>
+    <!-- Page Header with Official SPIL Branding -->
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-gray-200 pb-4 bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+        <div class="flex items-center gap-4">
+            <div class="w-14 h-14 rounded-2xl bg-red-50 border border-red-100 flex items-center justify-center p-2 shrink-0 shadow-sm">
+                <img src="{{ asset('images/spil_logo.svg') }}" alt="Logo SPIL" class="w-10 h-10 object-contain">
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold uppercase tracking-wider text-red-700 bg-red-50 px-2.5 py-0.5 rounded border border-red-200">PT Salam Pacific Indonesia Lines</span>
+                    <span class="text-xs text-slate-500 font-mono">Fleet Operations &amp; Fuel Intelligence</span>
+                </div>
+                <h1 class="text-2xl font-bold text-slate-900 mt-1 tracking-tight">
+                    Maritime Report Analysis
+                </h1>
+                <p class="text-sm text-slate-600 mt-0.5">
+                    Integrasi 4 Dokumen Siklus Kapal: <strong>Departure</strong> (Keberangkatan), <strong>At Sea</strong> (Layar), <strong>Arrival</strong> (Kedatangan), dan <strong>At Port</strong> (Sandar).
+                </p>
+            </div>
         </div>
         <div class="flex items-center gap-2">
             <form action="{{ route('report.analysis.reload') }}" method="POST" onsubmit="showLoader()">
                 @csrf
-                <button type="submit" class="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 transition" title="Kalkulasi ulang data dari file Excel mentah">
-                    <i class="fas fa-sync-alt text-gray-500"></i>
+                <button type="submit" class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 transition" title="Kalkulasi ulang data dari file Excel mentah">
+                    <i class="fas fa-sync-alt text-slate-500"></i>
                     <span>Perbarui Data Excel</span>
                 </button>
             </form>
@@ -158,136 +167,136 @@
         </div>
     @endif
 
-    <!-- High-Contrast Senior-Friendly KPI Cards -->
+    <!-- High-Contrast Senior-Friendly KPI Cards (Clean SPIL Corporate Palette) -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <!-- KPI 1: Total MFO -->
-        <div class="rounded-lg bg-white p-4 shadow-sm border border-gray-200 border-l-4 border-l-red-600">
-            <div class="flex items-center justify-between text-gray-500 mb-1">
-                <span class="text-xs font-bold uppercase tracking-wider">Total BBM MFO</span>
+        <div class="rounded-xl bg-white p-4 shadow-sm border border-slate-200 border-l-4 border-l-red-600">
+            <div class="flex items-center justify-between text-slate-500 mb-1">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Total BBM MFO</span>
                 <i class="fas fa-gas-pump text-red-600"></i>
             </div>
-            <div class="text-2xl font-bold text-gray-900">
-                {{ number_format($analysis['kpi']['total_mfo_liters'], 0, ',', '.') }} <span class="text-xs font-semibold text-gray-500">L</span>
+            <div class="text-2xl font-bold text-slate-900 font-mono">
+                {{ number_format($analysis['kpi']['total_mfo_liters'], 0, ',', '.') }} <span class="text-xs font-semibold text-slate-500 font-sans">L</span>
             </div>
-            <div class="text-xs text-gray-500 mt-1 font-mono">
+            <div class="text-xs text-slate-500 mt-1 font-mono">
                 &approx; {{ number_format($analysis['kpi']['total_mfo_mt'], 1, ',', '.') }} MT
             </div>
         </div>
 
         <!-- KPI 2: Total HSD -->
-        <div class="rounded-lg bg-white p-4 shadow-sm border border-gray-200 border-l-4 border-l-amber-500">
-            <div class="flex items-center justify-between text-gray-500 mb-1">
-                <span class="text-xs font-bold uppercase tracking-wider">Total Solar HSD</span>
+        <div class="rounded-xl bg-white p-4 shadow-sm border border-slate-200 border-l-4 border-l-amber-500">
+            <div class="flex items-center justify-between text-slate-500 mb-1">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Total Solar HSD</span>
                 <i class="fas fa-oil-can text-amber-600"></i>
             </div>
-            <div class="text-2xl font-bold text-gray-900">
-                {{ number_format($analysis['kpi']['total_hsd_liters'], 0, ',', '.') }} <span class="text-xs font-semibold text-gray-500">L</span>
+            <div class="text-2xl font-bold text-slate-900 font-mono">
+                {{ number_format($analysis['kpi']['total_hsd_liters'], 0, ',', '.') }} <span class="text-xs font-semibold text-slate-500 font-sans">L</span>
             </div>
-            <div class="text-xs text-gray-500 mt-1 font-mono">
+            <div class="text-xs text-slate-500 mt-1 font-mono">
                 &approx; {{ number_format($analysis['kpi']['total_hsd_mt'], 1, ',', '.') }} MT
             </div>
         </div>
 
         <!-- KPI 3: Total Distance -->
-        <div class="rounded-lg bg-white p-4 shadow-sm border border-gray-200 border-l-4 border-l-blue-600">
-            <div class="flex items-center justify-between text-gray-500 mb-1">
-                <span class="text-xs font-bold uppercase tracking-wider">Total Jarak Tempuh</span>
-                <i class="fas fa-compass text-blue-600"></i>
+        <div class="rounded-xl bg-white p-4 shadow-sm border border-slate-200 border-l-4 border-l-slate-700">
+            <div class="flex items-center justify-between text-slate-500 mb-1">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Total Jarak Tempuh</span>
+                <i class="fas fa-compass text-slate-700"></i>
             </div>
-            <div class="text-2xl font-bold text-gray-900">
-                {{ number_format($analysis['kpi']['total_distance_nm'], 1, ',', '.') }} <span class="text-xs font-semibold text-gray-500">NM</span>
+            <div class="text-2xl font-bold text-slate-900 font-mono">
+                {{ number_format($analysis['kpi']['total_distance_nm'], 1, ',', '.') }} <span class="text-xs font-semibold text-slate-500 font-sans">NM</span>
             </div>
-            <div class="text-xs text-gray-500 mt-1">
+            <div class="text-xs text-slate-600 mt-1">
                 {{ $analysis['kpi']['total_voyages'] }} Voyage Dianalisis
             </div>
         </div>
 
         <!-- KPI 4: Speed -->
-        <div class="rounded-lg bg-white p-4 shadow-sm border border-gray-200 border-l-4 border-l-emerald-600">
-            <div class="flex items-center justify-between text-gray-500 mb-1">
-                <span class="text-xs font-bold uppercase tracking-wider">Kecepatan Rata-rata</span>
-                <i class="fas fa-tachometer-alt text-emerald-600"></i>
+        <div class="rounded-xl bg-white p-4 shadow-sm border border-slate-200 border-l-4 border-l-slate-600">
+            <div class="flex items-center justify-between text-slate-500 mb-1">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Kecepatan Rata-rata</span>
+                <i class="fas fa-tachometer-alt text-slate-600"></i>
             </div>
-            <div class="text-2xl font-bold text-gray-900">
-                {{ number_format($analysis['kpi']['avg_speed_knots'], 1, ',', '.') }} <span class="text-xs font-semibold text-gray-500">Knot</span>
+            <div class="text-2xl font-bold text-slate-900 font-mono">
+                {{ number_format($analysis['kpi']['avg_speed_knots'], 1, ',', '.') }} <span class="text-xs font-semibold text-slate-500 font-sans">Knot</span>
             </div>
-            <div class="text-xs text-gray-500 mt-1">
+            <div class="text-xs text-slate-600 mt-1">
                 Total Layar: {{ number_format($analysis['kpi']['total_sea_days'], 1, ',', '.') }} Hari
             </div>
         </div>
 
         <!-- KPI 5: Operating Ratio -->
-        <div class="rounded-lg bg-white p-4 shadow-sm border border-gray-200 border-l-4 border-l-purple-600">
-            <div class="flex items-center justify-between text-gray-500 mb-1">
-                <span class="text-xs font-bold uppercase tracking-wider">Rasio Layar / Sandar</span>
-                <i class="fas fa-clock text-purple-600"></i>
+        <div class="rounded-xl bg-white p-4 shadow-sm border border-slate-200 border-l-4 border-l-slate-500">
+            <div class="flex items-center justify-between text-slate-500 mb-1">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Rasio Layar / Sandar</span>
+                <i class="fas fa-clock text-slate-600"></i>
             </div>
-            <div class="text-xl font-bold text-gray-900">
-                <span class="text-blue-700">{{ $analysis['kpi']['sea_ratio_pct'] }}%</span> / 
-                <span class="text-amber-700">{{ $analysis['kpi']['port_ratio_pct'] }}%</span>
+            <div class="text-xl font-bold text-slate-900 font-mono">
+                <span>{{ $analysis['kpi']['sea_ratio_pct'] }}%</span> / 
+                <span>{{ $analysis['kpi']['port_ratio_pct'] }}%</span>
             </div>
-            <div class="text-xs text-gray-500 mt-1">
+            <div class="text-xs text-slate-600 mt-1">
                 Layar {{ $analysis['kpi']['total_sea_days'] }}h | Sandar {{ $analysis['kpi']['total_port_days'] }}h
             </div>
         </div>
 
         <!-- KPI 6: Fuel Efficiency -->
-        <div class="rounded-lg bg-white p-4 shadow-sm border border-gray-200 border-l-4 border-l-slate-600">
-            <div class="flex items-center justify-between text-gray-500 mb-1">
-                <span class="text-xs font-bold uppercase tracking-wider">Efisiensi Rata-rata</span>
-                <i class="fas fa-chart-line text-slate-600"></i>
+        <div class="rounded-xl bg-white p-4 shadow-sm border border-slate-200 border-l-4 border-l-slate-700">
+            <div class="flex items-center justify-between text-slate-500 mb-1">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Efisiensi Rata-rata</span>
+                <i class="fas fa-chart-line text-slate-700"></i>
             </div>
-            <div class="text-2xl font-bold text-gray-900">
-                {{ number_format($analysis['kpi']['avg_efficiency_l_nm'], 2, ',', '.') }} <span class="text-xs font-semibold text-gray-500">L/NM</span>
+            <div class="text-2xl font-bold text-slate-900 font-mono">
+                {{ number_format($analysis['kpi']['avg_efficiency_l_nm'], 2, ',', '.') }} <span class="text-xs font-semibold text-slate-500 font-sans">L/NM</span>
             </div>
-            <div class="text-xs text-gray-500 mt-1">
+            <div class="text-xs text-slate-600 mt-1">
                 Konsumsi per Mil Laut
             </div>
         </div>
     </div>
 
     <!-- Secondary Operational Parameters: Cargo, Freshwater, ROB -->
-    <div class="rounded-lg bg-white p-5 shadow-sm border border-gray-200">
-        <h3 class="text-xs font-bold uppercase tracking-wider text-gray-500 mb-3 flex items-center gap-2">
-            <i class="fas fa-boxes text-gray-400"></i>
+    <div class="rounded-xl bg-white p-5 shadow-sm border border-slate-200">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-3 flex items-center gap-2">
+            <i class="fas fa-boxes text-slate-400"></i>
             Status Logistik, Muatan Pendingin (Reefer), dan Sisa Pelumas Terakhir
         </h3>
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-center">
-            <div class="rounded border border-gray-100 bg-gray-50 p-3">
-                <span class="block text-xs text-gray-500 uppercase font-semibold">Total Reefer</span>
-                <span class="text-lg font-bold text-gray-800">{{ $analysis['kpi']['total_reefer_teus'] }} TEU</span>
-                <span class="block text-xs text-gray-400">20": {{ $analysis['kpi']['total_reefer_20'] }} | 40": {{ $analysis['kpi']['total_reefer_40'] }}</span>
+            <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <span class="block text-xs text-slate-500 uppercase font-semibold">Total Reefer</span>
+                <span class="text-lg font-bold text-slate-900 font-mono">{{ $analysis['kpi']['total_reefer_teus'] }} TEU</span>
+                <span class="block text-xs text-slate-500">20": {{ $analysis['kpi']['total_reefer_20'] }} | 40": {{ $analysis['kpi']['total_reefer_40'] }}</span>
             </div>
-            <div class="rounded border border-gray-100 bg-gray-50 p-3">
-                <span class="block text-xs text-gray-500 uppercase font-semibold">Air Tawar (FW)</span>
-                <span class="text-lg font-bold text-blue-700">{{ number_format($analysis['kpi']['total_fresh_water_ton'], 1, ',', '.') }} Ton</span>
-                <span class="block text-xs text-gray-400">Fresh Water</span>
+            <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <span class="block text-xs text-slate-500 uppercase font-semibold">Air Tawar (FW)</span>
+                <span class="text-lg font-bold text-slate-900 font-mono">{{ number_format($analysis['kpi']['total_fresh_water_ton'], 1, ',', '.') }} Ton</span>
+                <span class="block text-xs text-slate-500">Fresh Water</span>
             </div>
-            <div class="rounded border border-gray-100 bg-gray-50 p-3">
-                <span class="block text-xs text-gray-500 uppercase font-semibold">Water Ballast (WBT)</span>
-                <span class="text-lg font-bold text-teal-700">{{ number_format($analysis['kpi']['total_wbt_ton'], 1, ',', '.') }} Ton</span>
-                <span class="block text-xs text-gray-400">Ballast Tank</span>
+            <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <span class="block text-xs text-slate-500 uppercase font-semibold">Water Ballast (WBT)</span>
+                <span class="text-lg font-bold text-slate-900 font-mono">{{ number_format($analysis['kpi']['total_wbt_ton'], 1, ',', '.') }} Ton</span>
+                <span class="block text-xs text-slate-500">Ballast Tank</span>
             </div>
-            <div class="rounded border border-gray-100 bg-gray-50 p-3">
-                <span class="block text-xs text-gray-500 uppercase font-semibold">ROB MFO Terakhir</span>
+            <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <span class="block text-xs text-slate-500 uppercase font-semibold">ROB MFO Terakhir</span>
                 <span class="text-lg font-bold text-red-700 font-mono">
                     {{ isset($analysis['kpi']['latest_rob']['mfo']) ? number_format($analysis['kpi']['latest_rob']['mfo'], 0, ',', '.') : '-' }} L
                 </span>
-                <span class="block text-xs text-gray-400">Remaining on Board</span>
+                <span class="block text-xs text-slate-500">Remaining on Board</span>
             </div>
-            <div class="rounded border border-gray-100 bg-gray-50 p-3">
-                <span class="block text-xs text-gray-500 uppercase font-semibold">ROB Solar Terakhir</span>
+            <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <span class="block text-xs text-slate-500 uppercase font-semibold">ROB Solar Terakhir</span>
                 <span class="text-lg font-bold text-amber-700 font-mono">
                     {{ isset($analysis['kpi']['latest_rob']['hsd']) ? number_format($analysis['kpi']['latest_rob']['hsd'], 0, ',', '.') : '-' }} L
                 </span>
-                <span class="block text-xs text-gray-400">Remaining on Board</span>
+                <span class="block text-xs text-slate-500">Remaining on Board</span>
             </div>
-            <div class="rounded border border-gray-100 bg-gray-50 p-3">
-                <span class="block text-xs text-gray-500 uppercase font-semibold">Pelumas M/E LO</span>
-                <span class="text-lg font-bold text-purple-700 font-mono">
+            <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <span class="block text-xs text-slate-500 uppercase font-semibold">Pelumas M/E LO</span>
+                <span class="text-lg font-bold text-slate-900 font-mono">
                     {{ isset($analysis['kpi']['latest_rob']['me_lo']) ? number_format($analysis['kpi']['latest_rob']['me_lo'], 0, ',', '.') : '-' }} L
                 </span>
-                <span class="block text-xs text-gray-400">
+                <span class="block text-xs text-slate-500">
                     Sumptank: {{ $analysis['kpi']['latest_rob']['sumptank_liters'] ?? '-' }} L
                 </span>
             </div>
@@ -337,56 +346,56 @@
                 $sav = $ex['savings_potential'] ?? [];
             @endphp
 
-            <!-- Financial Scale & Annual Savings Callout -->
-            <div class="rounded-lg bg-gradient-to-r from-gray-900 via-slate-900 to-gray-800 text-white p-6 shadow-md border border-gray-700">
+            <!-- Financial Scale & Annual Savings Callout (Clean SPIL Corporate Executive Styling) -->
+            <div class="rounded-xl bg-white border-2 border-slate-200 p-6 shadow-sm">
                 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-                    <div class="space-y-2">
-                        <div class="inline-flex items-center gap-2 rounded-full bg-red-600/30 border border-red-500/50 px-3 py-1 text-xs font-semibold text-red-300">
-                            <i class="fas fa-chart-line text-red-400"></i>
-                            <span>Bunker Intelligence & Cost Audit SPIL Fleet</span>
+                    <div class="space-y-3">
+                        <div class="inline-flex items-center gap-2 rounded-md bg-red-50 border border-red-200 px-3 py-1 text-xs font-bold text-red-800">
+                            <i class="fas fa-chart-line text-red-600"></i>
+                            <span>BUNKER INTELLIGENCE &amp; COST AUDIT SPIL FLEET</span>
                         </div>
-                        <h2 class="text-2xl font-bold tracking-tight text-white">
-                            Estimasi Total Belanja BBM Armada: {{ $fin['total_fuel_bill_formatted'] ?? 'Rp 2,14 Triliun' }}
+                        <h2 class="text-2xl font-bold tracking-tight text-slate-900">
+                            Estimasi Total Belanja BBM Armada: <span class="text-red-700">{{ $fin['total_fuel_bill_formatted'] ?? 'Rp 2,14 Triliun' }}</span>
                         </h2>
-                        <p class="text-sm text-gray-300 max-w-3xl leading-relaxed">
-                            Total konsumsi energi armada SPIL terbagi atas <strong class="text-white">{{ $fin['sea_cost_pct'] ?? '63.9' }}% saat berlayar di laut</strong> dan <strong class="text-amber-400">{{ $fin['port_cost_pct'] ?? '36.1' }}% saat kapal sandar di pelabuhan</strong> untuk aktivitas genset bantu & boiler.
+                        <p class="text-sm text-slate-700 max-w-3xl leading-relaxed">
+                            Total konsumsi energi armada SPIL terbagi atas <strong class="text-slate-900">{{ $fin['sea_cost_pct'] ?? '63.9' }}% saat berlayar di laut</strong> dan <strong class="text-amber-800">{{ $fin['port_cost_pct'] ?? '36.1' }}% saat kapal sandar di pelabuhan</strong> untuk aktivitas genset bantu (Auxiliary Engine) &amp; boiler.
                         </p>
                     </div>
 
                     <!-- Annual Savings Potential Badge -->
-                    <div class="rounded-xl bg-white/10 backdrop-blur border border-white/20 p-5 text-center shrink-0 min-w-[260px]">
-                        <span class="block text-xs uppercase tracking-wider font-semibold text-gray-300">Potensi Penghematan Tahunan</span>
-                        <div class="text-3xl font-black text-emerald-400 mt-1">
+                    <div class="rounded-xl bg-emerald-50 border-2 border-emerald-300 p-5 text-center shrink-0 min-w-[280px]">
+                        <span class="block text-xs uppercase tracking-wider font-bold text-emerald-900">Potensi Penghematan Tahunan</span>
+                        <div class="text-3xl font-black text-emerald-800 mt-1 font-mono">
                             {{ $sav['total_annual_savings_formatted'] ?? 'Rp 74,42 Milyar / Tahun' }}
                         </div>
-                        <span class="block text-xs text-gray-300 mt-1">Slow Steaming + Efisiensi Genset Sandar</span>
+                        <span class="block text-xs text-emerald-700 font-medium mt-1">Slow Steaming (5%) + Efisiensi Genset Sandar (10%)</span>
                     </div>
                 </div>
 
                 <!-- Breakdown of Savings Potential -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6 pt-6 border-t border-gray-700">
-                    <div class="rounded-lg bg-white/5 p-4 border border-white/10">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6 pt-6 border-t border-slate-200">
+                    <div class="rounded-lg bg-slate-50 p-4 border border-slate-200">
                         <div class="flex items-center justify-between">
-                            <span class="text-sm font-bold text-white flex items-center gap-2">
-                                <i class="fas fa-ship text-blue-400"></i>
+                            <span class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                                <i class="fas fa-ship text-slate-700"></i>
                                 Optimasi Kecepatan Layar (Slow Steaming 5%)
                             </span>
-                            <span class="text-sm font-extrabold text-emerald-400 font-mono">{{ $sav['slow_steaming_formatted'] ?? 'Rp 52,45 Milyar' }}</span>
+                            <span class="text-sm font-bold text-emerald-800 font-mono">{{ $sav['slow_steaming_formatted'] ?? 'Rp 52,45 Milyar' }}</span>
                         </div>
-                        <p class="text-xs text-gray-300 mt-2">
-                            Mengurangi kecepatan dinamis sebesar 5% pada koridor non-urgent menurunkan konsumsi MFO mesin induk hingga 14% (Hukum Kubik Tenaga Propulsi Kapal).
+                        <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+                            Mengurangi kecepatan dinamis sebesar 5% pada koridor pelayaran non-urgent menurunkan konsumsi MFO mesin induk hingga 14% (mengikuti Hukum Kubik Tenaga Propulsi Kapal: P &prop; V&sup3;).
                         </p>
                     </div>
-                    <div class="rounded-lg bg-white/5 p-4 border border-white/10">
+                    <div class="rounded-lg bg-slate-50 p-4 border border-slate-200">
                         <div class="flex items-center justify-between">
-                            <span class="text-sm font-bold text-white flex items-center gap-2">
-                                <i class="fas fa-plug text-amber-400"></i>
+                            <span class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                                <i class="fas fa-plug text-amber-700"></i>
                                 Efisiensi Pembangkit Listrik Sandar (10%)
                             </span>
-                            <span class="text-sm font-extrabold text-emerald-400 font-mono">{{ $sav['port_aux_savings_formatted'] ?? 'Rp 21,97 Milyar' }}</span>
+                            <span class="text-sm font-bold text-emerald-800 font-mono">{{ $sav['port_aux_savings_formatted'] ?? 'Rp 21,97 Milyar' }}</span>
                         </div>
-                        <p class="text-xs text-gray-300 mt-2">
-                            Mengurangi running genset bantu paralel yang tidak perlu dan menekan waktu idle di dermaga menghemat 1,12 Juta Liter Solar HSD per tahun.
+                        <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+                            Mengurangi running genset bantu paralel yang tidak perlu dan menekan waktu idle di dermaga menghemat ~1,12 Juta Liter Solar HSD per tahun.
                         </p>
                     </div>
                 </div>
@@ -837,7 +846,7 @@
                                 <td class="px-4 py-2 text-right text-gray-500">{{ number_format($p['boiler_hsd'], 0, ',', '.') }}</td>
                                 <td class="px-4 py-2 text-right text-gray-800 font-semibold">{{ number_format($p['genset_hsd'], 0, ',', '.') }}</td>
                                 <td class="px-4 py-2 text-center font-sans">{{ $p['duration_manuev'] }}</td>
-                                <td class="px-4 py-2 text-center font-sans font-semibold text-purple-700">{{ $p['ae_paralel_duration'] }}</td>
+                                <td class="px-4 py-2 text-center font-sans font-semibold text-slate-800">{{ $p['ae_paralel_duration'] }}</td>
                             </tr>
                         @empty
                             <tr>
