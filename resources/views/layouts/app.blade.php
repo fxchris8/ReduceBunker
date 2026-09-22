@@ -52,6 +52,10 @@
                class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('forecast.*') ? 'font-bold underline' : '' }}">
                <i class="fas fa-route"></i> Voyage Forecast
             </a>
+            <a href="{{ route('report.analysis') }}"
+               class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('report.analysis*') ? 'font-bold underline' : '' }}">
+               <i class="fas fa-ship"></i> Maritime Report Analysis
+            </a>
             <a href="{{ route('fuel-baseline.index') }}"
                class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('fuel-baseline.index') ? 'font-bold underline' : '' }}">
                <i class="fas fa-gauge"></i> Baseline Management

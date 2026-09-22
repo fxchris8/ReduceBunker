@@ -93,9 +93,10 @@ class FuelBaselineSeeder extends Seeder
         ];
 
         foreach ($data as $row) {
-            DB::table('fuel_baselines')
-                ->where('vessel_id', $row['vessel_id'])
-                ->update(array_merge($row, ['updated_at' => $now]));
+            DB::table('fuel_baselines')->updateOrInsert(
+                ['vessel_id' => $row['vessel_id']],
+                array_merge($row, ['created_at' => $now, 'updated_at' => $now])
+            );
         }
     }
 }

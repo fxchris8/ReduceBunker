@@ -20,10 +20,12 @@ class DatabaseSeeder extends Seeder
         // ]);
 
         $this->call([
-        //     VesselSeeder::class,
-        //     BaselineRefferSeeder::class,
-        //     FuelBaselineSeeder::class,
-        //     BlLNmSeeder::class,
+            AdminSeeder::class,
+            VesselSeeder::class,
+            FuelBaselineSeeder::class,
+            BaselineRefferSeeder::class,
+            BlLNmSeeder::class,
+            VesselMainPowerSeeder::class,
         ]);
     }
 }
