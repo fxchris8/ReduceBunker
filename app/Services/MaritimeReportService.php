@@ -3,321 +3,421 @@
 namespace App\Services;
 
 use Carbon\Carbon;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class MaritimeReportService
 {
-    protected string $cachePath;
+    private const MAX_SPEED_KNOTS = 25;
+    private const SUSPECT_ROB_COPY_MIN_LITERS = 10000;
 
-    public function __construct()
+    public function analyze(array $filters = []): array
     {
-        $this->cachePath = storage_path('app/maritime_report_cache.json');
-    }
+        $end = Carbon::parse($filters['end_date'] ?? today('Asia/Jakarta')->toDateString())->endOfDay();
+        $start = Carbon::parse($filters['start_date'] ?? $end->copy()->subYear()->addDay()->toDateString())->startOfDay();
+        $scope = $filters['scope'] ?? 'overall';
+        $specs = $this->shipParticulars();
+        $names = DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all();
+        $catalog = DB::table('voyages')->select('vessel_id')->distinct()->orderBy('vessel_id')->pluck('vessel_id')
+            ->map(fn ($id) => ['id' => $id, 'name' => $names[$id] ?? $specs[$id]['name'] ?? $id])->all();
+        $routeOptions = DB::table('voyages')->select('departure_port', 'destination')
+            ->whereNotNull('departure_at')->distinct()->orderBy('departure_port')->orderBy('destination')->get()
+            ->map(fn ($row) => ['key' => $row->departure_port.'|'.$row->destination,
+                'label' => $row->departure_port.' → '.$row->destination])->all();
 
-    /**
-     * Load the parsed and indexed dataset from JSON cache.
-     * Generates cache if missing.
-     */
-    public function loadData(): array
-    {
-        if (!File::exists($this->cachePath)) {
-            $this->rebuildCache();
+        $vesselId = $scope === 'vessel' ? ($filters['vessel_id'] ?? ($catalog[0]['id'] ?? null)) : null;
+        $routeKey = $scope === 'route' ? ($filters['route_key'] ?? ($routeOptions[0]['key'] ?? null)) : null;
+        if ($scope === 'vessel' && !in_array($vesselId, array_column($catalog, 'id'), true)) {
+            $vesselId = null;
+        }
+        if ($scope === 'route' && !in_array($routeKey, array_column($routeOptions, 'key'), true)) {
+            $routeKey = null;
         }
 
-        $content = File::get($this->cachePath);
-        $data = json_decode($content, true);
-
-        if (!$data || !isset($data['vessels_data'])) {
-            $this->rebuildCache();
-            $data = json_decode(File::get($this->cachePath), true) ?: [];
+        $query = DB::table('voyages')
+            ->where('arrival_at', '>=', $start->toDateTimeString())
+            ->where(function ($query) use ($start, $end) {
+                $query->where('departure_at', '<=', $end->toDateTimeString())
+                    ->orWhere(function ($query) use ($start, $end) {
+                        $query->whereNull('departure_at')->whereBetween('arrival_at', [$start, $end]);
+                    });
+            });
+        if ($vesselId) {
+            $query->where('vessel_id', $vesselId);
+        }
+        if ($routeKey) {
+            [$origin, $destination] = explode('|', $routeKey, 2);
+            $query->where('departure_port', $origin)->where('destination', $destination);
         }
 
-        return $data;
-    }
+        $mfoUsage = DB::table('vessel_consumption_daily')
+            ->select('vessel_id')
+            ->selectRaw('COUNT(*) AS reports, SUM(CASE WHEN COALESCE(me_mfo, 0) + COALESCE(ae_mfo, 0) + COALESCE(boiler_mfo, 0) > 100 THEN 1 ELSE 0 END) AS positive_reports')
+            ->where('session_type', 'sea')
+            ->whereBetween('report_date', [$start->toDateString(), min($end->toDateString(), today('Asia/Jakarta')->toDateString())])
+            ->where('steam_dist', '>=', 40)->whereBetween('steam_time', [5, 48])
+            ->whereRaw('steam_dist / steam_time BETWEEN 6 AND 20')
+            ->groupBy('vessel_id')->get()->keyBy('vessel_id');
 
-    /**
-     * Rebuild the JSON cache from the 3 Excel files via python script.
-     */
-    public function rebuildCache(): bool
-    {
-        $scriptPath = base_path('scripts/build_maritime_cache.py');
-        
-        if (File::exists($scriptPath)) {
-            $output = [];
-            $returnCode = 0;
-            @exec("python3 " . escapeshellarg($scriptPath) . " 2>&1", $output, $returnCode);
-            if ($returnCode === 0 && File::exists($this->cachePath)) {
-                return true;
-            }
-
-            @exec("python " . escapeshellarg($scriptPath) . " 2>&1", $output, $returnCode);
-            if ($returnCode === 0 && File::exists($this->cachePath)) {
-                return true;
-            }
-        }
-
-        // If cache file exists in storage, touching it ensures refreshed state
-        if (File::exists($this->cachePath)) {
-            touch($this->cachePath);
-            return true;
-        }
-
-        return false;
-    }
-
-    /**
-     * Get catalog of common vessels across all 4 reports.
-     */
-    public function getVessels(): array
-    {
-        $data = $this->loadData();
-        $catalog = $data['vessels_catalog'] ?? [];
-
-        usort($catalog, fn($a, $b) => strcmp($a['vessel_name'], $b['vessel_name']));
-        return $catalog;
-    }
-
-    /**
-     * Comprehensive analysis for a specific vessel (or all vessels) and date range.
-     * Incorporates boundary clipping for partial start voyages.
-     */
-    public function analyze(?string $vesselId = 'RET', ?string $startDate = null, ?string $endDate = null): array
-    {
-        ini_set('memory_limit', '512M');
-
-        $data = $this->loadData();
-        $allVesselsData = $data['vessels_data'] ?? [];
-        $catalog = $this->getVessels();
-
-        // Default vessel
-        $vesselId = strtoupper(trim($vesselId ?: 'RET'));
-        if ($vesselId !== 'ALL' && !isset($allVesselsData[$vesselId])) {
-            $vesselId = !empty($catalog) ? $catalog[0]['vessel_id'] : 'RET';
-        }
-
-        // Default dates from dataset range
-        $startDate = $startDate ?: '2025-09-01';
-        $endDate = $endDate ?: '2026-09-22';
-
-        $startDt = Carbon::parse($startDate)->startOfDay();
-        $endDt = Carbon::parse($endDate)->endOfDay();
-
-        // Select candidate vessels
-        $targetVesselKeys = ($vesselId === 'ALL') ? array_keys($allVesselsData) : [$vesselId];
-
-        $rawVoyages = [];
-        $seaLogs = [];
-        $portLogs = [];
-
-        foreach ($targetVesselKeys as $vKey) {
-            $vInfo = $allVesselsData[$vKey] ?? null;
-            if (!$vInfo) continue;
-
-            foreach ($vInfo['voyages'] as $voy) {
-                $voy['vessel_id'] = $vKey;
-                $voy['vessel_name'] = $vInfo['vessel_name'];
-                $rawVoyages[] = $voy;
-            }
-
-            foreach ($vInfo['sea_logs'] as $sLog) {
-                $sDate = Carbon::parse($sLog['report_date']);
-                if ($sDate->between($startDt, $endDt)) {
-                    $sLog['vessel_id'] = $vKey;
-                    $sLog['vessel_name'] = $vInfo['vessel_name'];
-                    $seaLogs[] = $sLog;
-                }
-            }
-
-            foreach ($vInfo['port_logs'] as $pLog) {
-                $pDate = Carbon::parse($pLog['report_date']);
-                if ($pDate->between($startDt, $endDt)) {
-                    $pLog['vessel_id'] = $vKey;
-                    $pLog['vessel_name'] = $vInfo['vessel_name'];
-                    $portLogs[] = $pLog;
-                }
-            }
-        }
-
-        // Sort voyages chronologically by departure date
-        usort($rawVoyages, fn($a, $b) => strcmp($a['departure_date'], $b['departure_date']));
-
-        // BOUNDARY CLIPPING LOGIC:
-        // Identify voyages that intersect with [startDate, endDate]
-        // If a voyage departs before startDate (e.g. started on the 21st when filter is 22nd),
-        // or is a partial start transit, CLIP IT (drop it) and start from the 2nd voyage onward.
-        $inWindowVoyages = [];
-        $clippedVoyages = [];
-
-        foreach ($rawVoyages as $voy) {
-            $depTime = Carbon::parse($voy['departure_date']);
-            $arrTime = Carbon::parse($voy['arrival_date']);
-
-            // Check if this voyage overlaps with filter window
-            if ($arrTime->lt($startDt) || $depTime->gt($endDt)) {
-                // Outside range entirely
+        $valid = collect();
+        $quality = ['clipped_start' => 0, 'clipped_end' => 0, 'future_arrival' => 0,
+            'missing_departure' => 0, 'invalid_speed' => 0, 'suspect_rob_copy' => 0,
+            'low_mfo' => 0, 'daily_speed' => 0];
+        $anomalies = [];
+        foreach ($query->orderBy('arrival_at')->get() as $row) {
+            $departure = $row->departure_at ? Carbon::parse($row->departure_at) : null;
+            $arrival = $row->arrival_at ? Carbon::parse($row->arrival_at) : null;
+            if ($arrival && $arrival->gt(today('Asia/Jakarta')->endOfDay())) {
+                $quality['future_arrival']++;
+                $anomalies[] = $this->anomaly($row, 'Arrival di masa depan',
+                    'Tanggal tiba '.$arrival->toDateTimeString().' melewati hari ini; periksa apakah ini rencana atau salah input.'
+                    .($departure ? '' : ' Departure juga belum ditemukan.').' Tidak dihitung.');
                 continue;
             }
-
-            // If voyage started BEFORE start date, it's an incomplete / cut-off cycle!
-            if ($depTime->lt($startDt)) {
-                $voy['clip_reason'] = "Keberangkatan (" . $depTime->format('d/m/Y H:i') . ") berada sebelum tanggal awal filter (" . $startDt->format('d/m/Y') . ")";
-                $clippedVoyages[] = $voy;
-                continue; // CLIP THIS VOYAGE!
+            if (!$row->departure_payload || !$departure || !$arrival || $arrival->lte($departure)) {
+                $quality['missing_departure']++;
+                $anomalies[] = $this->anomaly($row, 'Waktu tidak lengkap', !$row->departure_payload
+                    ? 'Laporan Departure sumber tidak ditemukan; waktu berangkat hasil inferensi (jika ada) tidak dipakai. Durasi dan speed voyage belum terverifikasi.'
+                    : 'Arrival tidak sesudah Departure; periksa tanggal dan jam laporan.');
+                continue;
             }
-
-            $inWindowVoyages[] = $voy;
+            if ($departure->lt($start)) {
+                $quality['clipped_start']++;
+                $anomalies[] = $this->anomaly($row, 'Terpotong awal periode',
+                    'Berangkat sebelum '.$start->toDateString().'; dikeluarkan agar voyage parsial tidak masuk ringkasan.');
+                continue;
+            }
+            if ($arrival->gt($end)) {
+                $quality['clipped_end']++;
+                $anomalies[] = $this->anomaly($row, 'Terpotong akhir periode',
+                    'Tiba sesudah '.$end->toDateString().'; dikeluarkan agar voyage parsial tidak masuk ringkasan.');
+                continue;
+            }
+            $hours = $departure->diffInMinutes($arrival) / 60;
+            $distance = (float) $row->distance_nm;
+            $speed = $hours > 0 ? $distance / $hours : 0;
+            if ($distance <= 0 || $speed < 1 || $speed > self::MAX_SPEED_KNOTS) {
+                $quality['invalid_speed']++;
+                $anomalies[] = $this->anomaly($row, 'Jarak / speed tidak wajar',
+                    sprintf('%.1f NM ÷ %.1f jam = %.1f knot; di luar batas tinjauan 1–25 knot. Periksa jarak dan waktu sumber.',
+                        $distance, $hours, $speed), $speed, $hours);
+                continue;
+            }
+            $arrivalPayload = json_decode($row->arrival_payload ?? '', true);
+            $mainEngineHsd = $arrivalPayload['M/E HSD CONSUMPTION AT SEA'] ?? null;
+            $arrivalRobHsd = $arrivalPayload['ROB HSD'] ?? null;
+            if (is_numeric($mainEngineHsd) && is_numeric($arrivalRobHsd)
+                && (float) $mainEngineHsd >= self::SUSPECT_ROB_COPY_MIN_LITERS
+                && abs((float) $mainEngineHsd - (float) $arrivalRobHsd) < 0.01) {
+                $quality['suspect_rob_copy']++;
+                $anomalies[] = $this->anomaly($row, 'Konsumsi sama dengan ROB',
+                    'M/E HSD At Sea '.number_format((float) $mainEngineHsd, 0, ',', '.').
+                    ' L persis sama dengan ROB HSD Arrival; kemungkinan nilai saldo tersalin ke kolom konsumsi. Verifikasi laporan sumber sebelum menghitung atau melatih model.',
+                    $speed, $hours);
+                continue;
+            }
+            $row->duration_hours = round($hours, 2);
+            $row->average_speed_knots = round($speed, 2);
+            $valid->push($row);
+            $fuelHistory = $mfoUsage[$row->vessel_id] ?? null;
+            if ($distance >= 100 && (float) $row->total_mfo <= 100 && $fuelHistory
+                && $fuelHistory->reports >= 20 && $fuelHistory->positive_reports / $fuelHistory->reports >= 0.9) {
+                $quality['low_mfo']++;
+                $anomalies[] = $this->anomaly($row, 'MFO hampir nol',
+                    sprintf('MFO voyage %.0f L untuk %.0f NM; %d dari %d laporan At Sea kapal dalam periode ini mencatat MFO >100 L. Periksa apakah BBM beralih ke HSD atau data Arrival belum lengkap; voyage tetap dihitung.',
+                        $row->total_mfo, $distance, $fuelHistory->positive_reports, $fuelHistory->reports),
+                    $speed, $hours);
+            }
         }
 
-        // Determine effective dates
-        $effectiveStartDate = null;
-        $effectiveEndDate = null;
-
-        if (!empty($inWindowVoyages)) {
-            $effectiveStartDate = Carbon::parse($inWindowVoyages[0]['departure_date'])->format('d/m/Y');
-            $effectiveEndDate = Carbon::parse(end($inWindowVoyages)['arrival_date'])->format('d/m/Y');
-        } else {
-            $effectiveStartDate = $startDt->format('d/m/Y');
-            $effectiveEndDate = $endDt->format('d/m/Y');
+        $quality['fuel_outlier'] = 0;
+        $fuelAssessment = ['assessed' => 0, 'not_assessed' => 0];
+        foreach ($valid->groupBy(fn ($row) => $row->vessel_id.'|'.$row->departure_port.'|'.$row->destination) as $rows) {
+            if ($rows->count() < 5) {
+                $fuelAssessment['not_assessed'] += $rows->count();
+                continue;
+            }
+            $median = $rows->map(fn ($row) => ((float) $row->total_mfo + (float) $row->total_hsd) / $row->distance_nm)->median();
+            if ($median <= 0) {
+                $fuelAssessment['not_assessed'] += $rows->count();
+                continue;
+            }
+            $fuelAssessment['assessed'] += $rows->count();
+            foreach ($rows as $row) {
+                $rate = ((float) $row->total_mfo + (float) $row->total_hsd) / $row->distance_nm;
+                if ($rate >= $median * 0.5 && $rate <= $median * 1.75) {
+                    continue;
+                }
+                $quality['fuel_outlier']++;
+                $anomalies[] = $this->anomaly($row, 'Konsumsi perlu ditinjau',
+                    sprintf('%.1f L/NM vs median %.1f L/NM dari %d voyage kapal pada rute sama (%.1fx). Periksa isian BBM, muatan, dan kondisi operasi; penyebab belum diketahui.',
+                        $rate, $median, $rows->count(), $rate / $median), $row->average_speed_knots, $row->duration_hours);
+            }
         }
 
-        // Human-friendly clipping notification for older ("boomer") operational users
-        $clippingInfo = [
-            'is_clipped' => count($clippedVoyages) > 0,
-            'clipped_count' => count($clippedVoyages),
-            'filter_requested' => $startDt->format('d/m/Y') . ' s/d ' . $endDt->format('d/m/Y'),
-            'effective_range' => $effectiveStartDate . ' s/d ' . $effectiveEndDate,
-            'message' => count($clippedVoyages) > 0
-                ? "Siklus pelayaran awal (" . count($clippedVoyages) . " voyage) dipotong otomatis karena tanggal awal keberangkatan berada sebelum rentang filter ({$startDt->format('d/m/Y')}). Analisis dimulai dari voyage lengkap ke-2 (mulai {$effectiveStartDate}) agar data efisiensi bahan bakar tidak bias."
-                : "Semua siklus pelayaran dalam rentang tanggal {$effectiveStartDate} s/d {$effectiveEndDate} lengkap dan valid.",
-            'clipped_items' => $clippedVoyages,
+        $summary = $this->summarize($valid);
+        $byRoute = $valid->groupBy(fn ($row) => $row->departure_port.'|'.$row->destination)
+            ->map(function ($rows, $key) {
+                [$origin, $destination] = explode('|', $key, 2);
+                return ['key' => $key, 'origin' => $origin, 'destination' => $destination,
+                    ...$this->summarize($rows)];
+            })->sortByDesc('voyages')->values()->all();
+        $byVessel = $valid->groupBy('vessel_id')->map(fn ($rows, $id) => [
+            'id' => $id, 'name' => $names[$id] ?? $specs[$id]['name'] ?? $id,
+            ...$this->summarize($rows),
+        ])->sortByDesc('voyages')->values()->all();
+        $currentMonth = today('Asia/Jakarta')->format('Y-m');
+        $monthly = $valid->groupBy(fn ($row) => substr($row->arrival_at, 0, 7))
+            ->map(fn ($rows, $month) => [
+                'month' => $month,
+                'partial_period' => ($month === $start->format('Y-m') && $start->day > 1)
+                    || ($month === $end->format('Y-m') && $end->day < $end->daysInMonth)
+                    || $month >= $currentMonth,
+                ...$this->summarize($rows),
+            ])
+            ->sortKeys()->values()->all();
+        $executive = [];
+        if ($byRoute) {
+            $executive[] = 'Rute tersibuk: '.$byRoute[0]['origin'].' → '.$byRoute[0]['destination'].' ('.$byRoute[0]['voyages'].' voyage, rata-rata '.number_format($byRoute[0]['duration_hours'] / $byRoute[0]['voyages'], 1, ',', '.').' jam).';
+        }
+        if ($quality['invalid_speed'] || $quality['fuel_outlier'] || $quality['suspect_rob_copy']) {
+            $executive[] = 'Prioritas verifikasi: '.$quality['invalid_speed'].' jarak/speed tidak wajar, '.$quality['suspect_rob_copy'].' kemungkinan salah salin ROB, dan '.$quality['fuel_outlier'].' konsumsi di luar pola kapal-rute. Buka daftar temuan untuk melihat sumbernya.';
+        }
+        if ($quality['low_mfo']) {
+            $executive[] = $quality['low_mfo'].' voyage MFO hampir nol pada kapal yang biasanya memakai MFO. Nilainya tetap dihitung; periksa jenis BBM atau kelengkapan Arrival sebelum memakai total konsumsi.';
+        }
+        if ($quality['future_arrival']) {
+            $executive[] = $quality['future_arrival'].' catatan memiliki Arrival di masa depan dan tidak dihitung; verifikasi statusnya sebagai rencana atau kesalahan tanggal.';
+        }
+        if ($valid->isNotEmpty() && !$valid->contains(fn ($row) => $row->source === 'api')) {
+            $executive[] = 'Semua voyage dalam pilihan ini masih berasal dari impor Excel. Perilaku data API mendatang belum terbukti sama.';
+        }
+        $completedMonths = array_values(array_filter($monthly, fn ($item) => !$item['partial_period']));
+        if (count($completedMonths) >= 2) {
+            $recent = $completedMonths[count($completedMonths) - 1];
+            $previous = $completedMonths[count($completedMonths) - 2];
+            if ($recent['voyages'] >= 5 && $previous['voyages'] >= 5 && $previous['liters_per_nm'] > 0) {
+                $change = ($recent['liters_per_nm'] / $previous['liters_per_nm'] - 1) * 100;
+                $executive[] = sprintf('Bulan lengkap terakhir %s: %.1f L/NM (%d voyage), %s %.1f%% dari %s (%.1f L/NM; %d voyage). Ini perubahan deskriptif, bukan bukti perubahan efisiensi.',
+                    $recent['month'], $recent['liters_per_nm'], $recent['voyages'],
+                    $change >= 0 ? 'naik' : 'turun', abs($change), $previous['month'],
+                    $previous['liters_per_nm'], $previous['voyages']);
+            }
+        }
+
+        $latest = null;
+        $daily = null;
+        if ($scope === 'vessel' && $vesselId) {
+            $last = $valid->sortByDesc('arrival_at')->first();
+            $latestReportDate = DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId)
+                ->where('report_date', '<=', $end->toDateString())->max('report_date');
+            $rob = DB::table('voyages')->where('vessel_id', $vesselId)
+                ->where('arrival_at', '<=', $end)->whereNotNull('arrival_at')
+                ->where(fn ($query) => $query->whereNotNull('rob_mfo')->orWhereNotNull('rob_hsd'))
+                ->orderByDesc('arrival_at')->first();
+            $latest = [
+                'voyage' => $last, 'rob_mfo' => $rob?->rob_mfo, 'rob_hsd' => $rob?->rob_hsd,
+                'rob_date' => $rob?->arrival_at,
+                'reports' => $latestReportDate
+                    ? DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId)
+                        ->where('report_date', $latestReportDate)->orderBy('session_type')->get()->all()
+                    : [],
+                'sea_speed' => DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId)
+                    ->where('session_type', 'sea')->where('report_date', '<=', $end->toDateString())
+                    ->orderByDesc('report_date')->first(['report_date', 'ship_speed', 'steam_dist', 'steam_time']),
+            ];
+            $daily = $this->dailySummary($start, $end, $vesselId);
+        } elseif ($scope === 'overall') {
+            $daily = $this->dailySummary($start, $end);
+        }
+        if ($scope !== 'route') {
+            $dailySpeedAnomalies = $this->dailySpeedAnomalies($start, $end, $vesselId);
+            $quality['daily_speed'] = count($dailySpeedAnomalies);
+            array_push($anomalies, ...$dailySpeedAnomalies);
+        }
+        array_unshift($executive, $summary['voyages'].' voyage lengkap dianalisis; '.array_sum($quality).' catatan perlu ditinjau. Catatan batas periode bukan kesalahan laporan.');
+        if ($quality['daily_speed']) {
+            $executive[] = $quality['daily_speed'].' laporan At Sea memiliki speed yang perlu dicek terhadap jarak dan waktu layar.';
+        }
+
+        return [
+            'scope' => $scope, 'start_date' => $start->toDateString(), 'end_date' => $end->toDateString(),
+            'vessel_id' => $vesselId, 'route_key' => $routeKey,
+            'vessels' => $catalog, 'routes' => $routeOptions,
+            'summary' => $summary, 'by_route' => $byRoute, 'by_vessel' => $byVessel,
+            'monthly' => $monthly, 'executive' => $executive,
+            'source_counts' => $valid->countBy('source')->all(),
+            'fuel_assessment' => $fuelAssessment,
+            'quality' => $quality, 'anomalies' => $anomalies,
+            'voyages' => $valid->sortByDesc('arrival_at')->take(50)->values()->all(),
+            'daily' => $daily, 'latest' => $latest,
+            'similar_ships' => $scope === 'vessel' && $vesselId
+                ? $this->similarShips($vesselId, $valid, $specs, $start, $end) : [],
+            'ship_spec' => $vesselId ? ($specs[$vesselId] ?? null) : null,
         ];
+    }
 
-        // Aggregate Metrics for analyzed voyages
-        $totalDistanceNm = 0.0;
-        $totalSeaHours = 0.0;
-        $totalPortHours = 0.0;
-        $totalMeMfo = 0.0;
-        $totalMeHsd = 0.0;
-        $totalAeMfo = 0.0;
-        $totalAeHsd = 0.0;
-        $totalBoilerMfo = 0.0;
-        $totalBoilerHsd = 0.0;
-        $totalManeuverMfo = 0.0;
-        $totalManeuverHsd = 0.0;
-        $totalReefer20 = 0;
-        $totalReefer40 = 0;
-        $totalFreshWater = 0.0;
-        $totalWbt = 0.0;
-        $latestRob = null;
+    private function anomaly(object $row, string $type, string $reason, ?float $speed = null, ?float $hours = null): array
+    {
+        return [
+            'id' => $row->id, 'type' => $type, 'source' => $row->source ?? 'tidak tercatat', 'vessel' => $row->vessel_id,
+            'route' => $row->departure_port.' → '.$row->destination,
+            'departure' => $row->departure_at, 'arrival' => $row->arrival_at,
+            'distance_nm' => $row->distance_nm, 'hours' => $hours, 'speed' => $speed,
+            'reason' => $reason,
+        ];
+    }
 
-        foreach ($inWindowVoyages as $v) {
-            $totalDistanceNm += $v['distance_nm'];
-            $totalSeaHours += $v['sea_duration_hours'];
-            $totalPortHours += $v['port_stay_hours'];
-            $totalMeMfo += $v['me_mfo_sea'];
-            $totalMeHsd += $v['me_hsd_sea'];
-            $totalAeMfo += $v['ae_mfo_sea'];
-            $totalAeHsd += $v['ae_hsd_sea'];
-            $totalBoilerMfo += $v['boiler_mfo_sea'];
-            $totalBoilerHsd += $v['boiler_hsd_sea'];
-            $totalManeuverMfo += $v['me_mfo_man'];
-            $totalManeuverHsd += $v['me_hsd_man'] + $v['ae_hsd_man'];
-            $totalReefer20 += $v['reefer_20'];
-            $totalReefer40 += $v['reefer_40'];
-            $totalFreshWater += $v['fresh_water'];
-            $totalWbt += $v['total_wbt'];
-            $latestRob = [
-                'mfo' => $v['rob_mfo'],
-                'hsd' => $v['rob_hsd'],
-                'me_lo' => $v['rob_me_lo'],
-                'ae_lo' => $v['rob_ae_lo'],
-                'cyl_oil' => $v['rob_cyl_oil'],
-                'sumptank_liters' => $v['sumptank_liters'],
-                'sumptank_cm' => $v['sumptank_cm'],
+    private function dailySpeedAnomalies(Carbon $start, Carbon $end, ?string $vesselId): array
+    {
+        $query = DB::table('vessel_consumption_daily')->where('session_type', 'sea')
+            ->whereBetween('report_date', [$start->toDateString(), $end->toDateString()]);
+        if ($vesselId) {
+            $query->where('vessel_id', $vesselId);
+        }
+        $anomalies = [];
+        foreach ($query->get(['id', 'vessel_id', 'report_date', 'position', 'steam_dist', 'steam_time', 'ship_speed']) as $row) {
+            $hours = (float) $row->steam_time;
+            $distance = (float) $row->steam_dist;
+            $derived = $hours > 0 ? $distance / $hours : null;
+            $reported = $row->ship_speed === null ? null : (float) $row->ship_speed;
+            if ($hours > 0 && $distance > 0
+                && ($derived >= 1 && $derived <= self::MAX_SPEED_KNOTS)
+                && ($reported === null || ($reported >= 1 && $reported <= self::MAX_SPEED_KNOTS))
+                && ($reported === null || abs($derived - $reported) <= 2)) {
+                continue;
+            }
+            $reason = sprintf('At Sea: %.1f NM ÷ %.1f jam = %s knot; ship_speed tersimpan %s knot. ',
+                $distance, $hours, $derived === null ? 'tidak dapat dihitung' : number_format($derived, 1),
+                $reported === null ? 'tidak ada' : number_format($reported, 1));
+            $reason .= 'Nilai di luar 1–25 knot atau selisih sumber >2 knot; periksa jarak, jam layar, dan laporan asli.';
+            $anomalies[] = [
+                'id' => 'SEA-'.$row->id, 'type' => 'Speed At Sea perlu ditinjau', 'source' => 'DB harian',
+                'vessel' => $row->vessel_id, 'route' => $row->position ?: 'Laporan At Sea',
+                'departure' => $row->report_date, 'arrival' => null, 'distance_nm' => $distance,
+                'hours' => $hours, 'speed' => $derived, 'reason' => $reason,
+            ];
+        }
+        return $anomalies;
+    }
+
+    private function summarize(Collection $rows): array
+    {
+        $distance = (float) $rows->sum('distance_nm');
+        $hours = (float) $rows->sum('duration_hours');
+        $mfo = (float) $rows->sum('total_mfo');
+        $hsd = (float) $rows->sum('total_hsd');
+
+        return [
+            'voyages' => $rows->count(), 'distance_nm' => round($distance, 1),
+            'duration_hours' => round($hours, 1), 'mfo_l' => round($mfo), 'hsd_l' => round($hsd),
+            'speed_knots' => $hours > 0 ? round($distance / $hours, 1) : null,
+            'liters_per_nm' => $distance > 0 ? round(($mfo + $hsd) / $distance, 2) : null,
+        ];
+    }
+
+    private function dailySummary(Carbon $start, Carbon $end, ?string $vesselId = null): array
+    {
+        $query = DB::table('vessel_consumption_daily')->whereBetween('report_date', [$start->toDateString(), $end->toDateString()]);
+        if ($vesselId) {
+            $query->where('vessel_id', $vesselId);
+        }
+
+        return $query->selectRaw("session_type, COUNT(*) AS reports,
+            SUM(me_mfo + ae_mfo + boiler_mfo) AS mfo_l,
+            SUM(me_hsd + ae_hsd + boiler_hsd + genset_consum_hsd) AS hsd_l")
+            ->groupBy('session_type')->get()->keyBy('session_type')->map(fn ($row) => [
+                'reports' => (int) $row->reports, 'mfo_l' => round($row->mfo_l), 'hsd_l' => round($row->hsd_l),
+            ])->all();
+    }
+
+    private function shipParticulars(): array
+    {
+        $path = base_path('ship-particular.csv');
+        if (!is_file($path) || !($handle = fopen($path, 'r'))) {
+            return [];
+        }
+        $headers = fgetcsv($handle);
+        $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', $headers[0]);
+        $ships = [];
+        while (($values = fgetcsv($handle)) !== false) {
+            if (count($values) !== count($headers)) {
+                continue;
+            }
+            $row = array_combine($headers, $values);
+            if (!$row || !$row['vesselid']) {
+                continue;
+            }
+            $power = strtoupper(str_replace(',', '', $row['vcmainpower'] ?? ''));
+            $powerKw = (float) preg_replace('/[^0-9.]/', '', $power);
+            if (str_contains($power, 'PS')) {
+                $powerKw *= 0.7355;
+            } elseif (str_contains($power, 'HP')) {
+                $powerKw *= 0.7457;
+            }
+            $ships[strtoupper(trim($row['vesselid']))] = [
+                'name' => $row['vesselname'], 'type' => $row['vesseltypeid'],
+                'gt' => (float) $row['dblgrosstonnage'], 'power_kw' => round($powerKw),
+            ];
+        }
+        fclose($handle);
+
+        return $ships;
+    }
+
+    private function similarShips(string $vesselId, Collection $selected, array $specs, Carbon $start, Carbon $end): array
+    {
+        $reference = $specs[$vesselId] ?? null;
+        if (!$reference || $reference['gt'] <= 0 || $reference['power_kw'] <= 0) {
+            return [];
+        }
+        $routes = $selected->groupBy(fn ($row) => $row->departure_port.'|'.$row->destination);
+        if ($routes->isEmpty()) {
+            return [];
+        }
+        $peers = collect($specs)->filter(fn ($ship, $id) => $id !== $vesselId
+            && $ship['type'] === $reference['type']
+            && $ship['gt'] >= $reference['gt'] * 0.8 && $ship['gt'] <= $reference['gt'] * 1.2
+            && $ship['power_kw'] >= $reference['power_kw'] * 0.8 && $ship['power_kw'] <= $reference['power_kw'] * 1.2);
+        if ($peers->isEmpty()) {
+            return [];
+        }
+        $rows = DB::table('voyages')->whereIn('vessel_id', $peers->keys()->all())
+            ->where('departure_at', '>=', $start)->where('arrival_at', '<=', $end)->get();
+        $comparisons = [];
+        foreach ($rows->groupBy('vessel_id') as $id => $voyages) {
+            $matching = $voyages->filter(function ($row) use ($routes) {
+                if (!$row->departure_at || !$row->arrival_at || $row->distance_nm <= 0
+                    || Carbon::parse($row->arrival_at)->lte(Carbon::parse($row->departure_at))) {
+                    return false;
+                }
+                $hours = Carbon::parse($row->departure_at)->diffInMinutes(Carbon::parse($row->arrival_at)) / 60;
+                $speed = $hours > 0 ? (float) $row->distance_nm / $hours : 0;
+                return $routes->has($row->departure_port.'|'.$row->destination)
+                    && $speed >= 1 && $speed <= self::MAX_SPEED_KNOTS;
+            });
+            $peerByRoute = $matching->groupBy(fn ($row) => $row->departure_port.'|'.$row->destination);
+            $sharedKeys = $peerByRoute->filter(fn ($peerRows, $key) => $peerRows->count() >= 2 && $routes[$key]->count() >= 2)->keys();
+            if ($sharedKeys->isEmpty()) {
+                continue;
+            }
+            $selectedShared = $selected->filter(fn ($row) => $sharedKeys->contains($row->departure_port.'|'.$row->destination));
+            $peerShared = $matching->filter(fn ($row) => $sharedKeys->contains($row->departure_port.'|'.$row->destination));
+            $weightedPeerFuel = 0;
+            foreach ($selectedShared->groupBy(fn ($row) => $row->departure_port.'|'.$row->destination) as $key => $selectedRoute) {
+                $peerRate = $this->summarize($peerByRoute[$key])['liters_per_nm'];
+                $weightedPeerFuel += $peerRate * $selectedRoute->sum('distance_nm');
+            }
+            $selectedSummary = $this->summarize($selectedShared);
+            $comparisons[] = [
+                'id' => $id, 'name' => $specs[$id]['name'], 'gt' => $specs[$id]['gt'],
+                'power_kw' => $specs[$id]['power_kw'], 'shared_routes' => $sharedKeys->count(),
+                'selected' => $selectedSummary,
+                'peer_liters_per_nm' => round($weightedPeerFuel / $selectedSummary['distance_nm'], 2),
+                'peer_voyages' => $peerShared->count(),
             ];
         }
 
-        $grandTotalMfo = $totalMeMfo + $totalAeMfo + $totalBoilerMfo + $totalManeuverMfo;
-        $grandTotalHsd = $totalMeHsd + $totalAeHsd + $totalBoilerHsd + $totalManeuverHsd;
-
-        // Metric Tons approximations
-        $grandTotalMfoMt = round($grandTotalMfo / 1010.0, 1);
-        $grandTotalHsdMt = round($grandTotalHsd / 1176.0, 1);
-
-        $avgSpeedKnots = $totalSeaHours > 0 ? round($totalDistanceNm / $totalSeaHours, 1) : 0.0;
-        $avgEfficiencyLNm = $totalDistanceNm > 0 ? round(($grandTotalMfo + $grandTotalHsd) / $totalDistanceNm, 2) : 0.0;
-
-        $totalOperatingHours = $totalSeaHours + $totalPortHours;
-        $seaRatioPct = $totalOperatingHours > 0 ? round(($totalSeaHours / $totalOperatingHours) * 100, 1) : 0.0;
-        $portRatioPct = $totalOperatingHours > 0 ? round(100.0 - $seaRatioPct, 1) : 0.0;
-
-        // Monthly Fuel Trend
-        $monthlyTrend = [];
-        foreach ($inWindowVoyages as $v) {
-            $mKey = Carbon::parse($v['departure_date'])->format('Y-m');
-            if (!isset($monthlyTrend[$mKey])) {
-                $monthlyTrend[$mKey] = [
-                    'month' => Carbon::parse($v['departure_date'])->translatedFormat('F Y'),
-                    'mfo' => 0.0,
-                    'hsd' => 0.0,
-                    'distance' => 0.0,
-                    'voyages' => 0,
-                ];
-            }
-            $vMfo = $v['me_mfo_sea'] + $v['ae_mfo_sea'] + $v['boiler_mfo_sea'] + $v['me_mfo_man'];
-            $vHsd = $v['me_hsd_sea'] + $v['ae_hsd_sea'] + $v['boiler_hsd_sea'] + $v['me_hsd_man'] + $v['ae_hsd_man'];
-            $monthlyTrend[$mKey]['mfo'] += $vMfo;
-            $monthlyTrend[$mKey]['hsd'] += $vHsd;
-            $monthlyTrend[$mKey]['distance'] += $v['distance_nm'];
-            $monthlyTrend[$mKey]['voyages'] += 1;
-        }
-        ksort($monthlyTrend);
-
-        $selectedVesselName = ($vesselId === 'ALL')
-            ? 'Seluruh Armada (Fleet Overview - 61 Kapal)'
-            : ($allVesselsData[$vesselId]['vessel_name'] ?? $vesselId);
-
-        return [
-            'vessel_id' => $vesselId,
-            'vessel_name' => $selectedVesselName,
-            'start_date' => $startDate,
-            'end_date' => $endDate,
-            'clipping_info' => $clippingInfo,
-            'kpi' => [
-                'total_voyages' => count($inWindowVoyages),
-                'total_distance_nm' => round($totalDistanceNm, 1),
-                'total_sea_hours' => round($totalSeaHours, 1),
-                'total_sea_days' => round($totalSeaHours / 24.0, 1),
-                'total_port_hours' => round($totalPortHours, 1),
-                'total_port_days' => round($totalPortHours / 24.0, 1),
-                'sea_ratio_pct' => $seaRatioPct,
-                'port_ratio_pct' => $portRatioPct,
-                'total_mfo_liters' => round($grandTotalMfo, 0),
-                'total_mfo_mt' => $grandTotalMfoMt,
-                'total_hsd_liters' => round($grandTotalHsd, 0),
-                'total_hsd_mt' => $grandTotalHsdMt,
-                'me_mfo_sea' => round($totalMeMfo, 0),
-                'ae_mfo_sea' => round($totalAeMfo, 0),
-                'me_hsd_sea' => round($totalMeHsd, 0),
-                'ae_hsd_sea' => round($totalAeHsd, 0),
-                'maneuver_mfo' => round($totalManeuverMfo, 0),
-                'maneuver_hsd' => round($totalManeuverHsd, 0),
-                'avg_speed_knots' => $avgSpeedKnots,
-                'avg_efficiency_l_nm' => $avgEfficiencyLNm,
-                'total_reefer_teus' => $totalReefer20 + ($totalReefer40 * 2),
-                'total_reefer_20' => $totalReefer20,
-                'total_reefer_40' => $totalReefer40,
-                'total_fresh_water_ton' => round($totalFreshWater, 1),
-                'total_wbt_ton' => round($totalWbt, 1),
-                'latest_rob' => $latestRob,
-            ],
-            'voyages' => ($vesselId === 'ALL') ? array_slice($inWindowVoyages, 0, 100) : $inWindowVoyages,
-            'sea_logs' => array_slice($seaLogs, 0, 50),
-            'port_logs' => array_slice($portLogs, 0, 50),
-            'monthly_trend' => array_values($monthlyTrend),
-            'vessels_catalog' => $catalog,
-            'executive_insights' => $data['executive_insights'] ?? [],
-        ];
+        return array_slice($comparisons, 0, 5);
     }
 }

@@ -4,36 +4,98 @@ namespace App\Http\Controllers;
 
 use App\Services\MaritimeReportService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ReportAnalysisController extends Controller
 {
     public function index(Request $request, MaritimeReportService $service)
     {
-        $vesselId = $request->input('vessel_id', 'RET');
-        $startDate = $request->input('start_date', '2025-09-01');
-        $endDate = $request->input('end_date', '2026-09-22');
-
-        $analysis = $service->analyze($vesselId, $startDate, $endDate);
-
-        return view('pages.report_analysis', [
-            'analysis' => $analysis,
-            'vessels' => $analysis['vessels_catalog'],
-            'currentVesselId' => $vesselId,
-            'startDate' => $startDate,
-            'endDate' => $endDate,
+        $filters = $request->validate([
+            'scope' => ['nullable', 'in:overall,vessel,route'],
+            'vessel_id' => ['nullable', 'string', 'max:20'],
+            'route_key' => ['nullable', 'string', 'max:510'],
+            'start_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'end_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
         ]);
-    }
-
-    public function reload(MaritimeReportService $service)
-    {
-        $success = $service->rebuildCache();
-
-        if ($success) {
-            return redirect()->route('report.analysis')
-                ->with('success', 'Data laporan maritim 4-fase berhasil diperbarui dari sumber data Excel!');
+        if (isset($filters['start_date'], $filters['end_date']) && $filters['start_date'] > $filters['end_date']) {
+            throw ValidationException::withMessages(['start_date' => 'Tanggal mulai harus sebelum tanggal selesai.']);
         }
 
-        return redirect()->route('report.analysis')
-            ->with('error', 'Gagal memperbarui data laporan maritim. Periksa file sumber data Excel.');
+        return view('pages.report_analysis', ['analysis' => $service->analyze($filters)]);
+    }
+
+    public function data(Request $request, MaritimeReportService $service)
+    {
+        $filters = $request->validate([
+            'type' => ['nullable', 'in:voyage,departure,sea,port'],
+            'vessel_id' => ['nullable', 'string', 'max:20'],
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d'],
+            'flagged_only' => ['nullable', 'in:1'],
+        ]);
+        if (isset($filters['start_date'], $filters['end_date']) && $filters['start_date'] > $filters['end_date']) {
+            throw ValidationException::withMessages(['start_date' => 'Tanggal mulai harus sebelum tanggal selesai.']);
+        }
+
+        $type = $filters['type'] ?? 'voyage';
+        $datasets = [
+            'voyage' => ['table' => 'voyages', 'date' => 'arrival_at'],
+            'departure' => ['table' => 'voyage_departure_reports', 'date' => 'departed_at'],
+            'sea' => ['table' => 'vessel_consumption_daily', 'date' => 'report_date'],
+            'port' => ['table' => 'vessel_consumption_daily', 'date' => 'report_date'],
+        ];
+        $dataset = $datasets[$type];
+        $query = DB::table($dataset['table']);
+        if (in_array($type, ['sea', 'port'], true)) {
+            $query->where('session_type', $type);
+        }
+        if (!empty($filters['vessel_id'])) {
+            $query->where('vessel_id', strtoupper(trim($filters['vessel_id'])));
+        }
+        if (!empty($filters['start_date'])) {
+            $query->whereDate($dataset['date'], '>=', $filters['start_date']);
+        }
+        if (!empty($filters['end_date'])) {
+            $query->whereDate($dataset['date'], '<=', $filters['end_date']);
+        }
+
+        $flags = [];
+        if (in_array($type, ['voyage', 'sea'], true)) {
+            $first = min(array_filter([
+                DB::table('voyages')->min('arrival_at'), DB::table('voyages')->min('departure_at'),
+                DB::table('vessel_consumption_daily')->min('report_date'),
+            ]) ?: [today('Asia/Jakarta')->toDateString()]);
+            $last = max(array_filter([
+                DB::table('voyages')->max('arrival_at'), DB::table('vessel_consumption_daily')->max('report_date'),
+                today('Asia/Jakarta')->toDateString(),
+            ]));
+            $analysis = $service->analyze([
+                'start_date' => substr($first, 0, 10),
+                'end_date' => substr($last, 0, 10),
+            ]);
+            foreach ($analysis['anomalies'] as $anomaly) {
+                if (($type === 'sea') === str_starts_with((string) $anomaly['id'], 'SEA-')) {
+                    $id = str_replace('SEA-', '', (string) $anomaly['id']);
+                    $flags[$id][] = $anomaly;
+                }
+            }
+        }
+        if (isset($filters['flagged_only']) && in_array($type, ['voyage', 'sea'], true)) {
+            $query->whereIn('id', array_keys($flags) ?: [-1]);
+        }
+
+        return view('pages.report_analysis_data', [
+            'type' => $type,
+            'filters' => $filters,
+            'flags' => $flags,
+            'records' => $query->orderByDesc($dataset['date'])->orderByDesc('id')->paginate(50)->withQueryString(),
+            'counts' => [
+                'voyage' => DB::table('voyages')->count(),
+                'departure' => DB::table('voyage_departure_reports')->count(),
+                'sea' => DB::table('vessel_consumption_daily')->where('session_type', 'sea')->count(),
+                'port' => DB::table('vessel_consumption_daily')->where('session_type', 'port')->count(),
+            ],
+        ]);
     }
 }

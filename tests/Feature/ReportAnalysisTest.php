@@ -3,79 +3,128 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\MaritimeReportService;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ReportAnalysisTest extends TestCase
 {
-    private function getTestUser(): User
+    private function user(): User
     {
-        $user = new User([
-            'name' => 'Admin Bunker',
-            'username' => 'adminBunker',
-            'role' => 'admin',
-        ]);
+        $user = new User(['name' => 'Admin Bunker', 'username' => 'adminBunker', 'role' => 'admin']);
         $user->id = 1;
+
         return $user;
     }
 
-    public function test_report_analysis_page_loads_for_authenticated_user(): void
+    public function test_overall_vessel_and_route_pages_show_observed_data_without_price_claims(): void
     {
-        $user = $this->getTestUser();
+        $overall = $this->actingAs($this->user())->get('/report-analysis');
+        $overall->assertOk()->assertSee('Keseluruhan')->assertSee('Per kapal')->assertSee('Per rute')
+            ->assertSee('Cakupan dan kualitas data')->assertSee('Ringkasan untuk keputusan')
+            ->assertSee('Grafik tren konsumsi per bulan')->assertSee('Grafik rute tersibuk')
+            ->assertSee('Grafik jenis temuan')->assertSee('Bulan parsial ditandai')->assertSee('Lihat seluruh')
+            ->assertDontSee('Potensi Penghematan Tahunan');
 
-        $response = $this->actingAs($user)->get('/report-analysis');
+        $vessel = $this->get('/report-analysis?scope=vessel&vessel_id=RET');
+        $vessel->assertOk()->assertSee('Status terbaru kapal')->assertSee('Perbandingan kapal sebanding')
+            ->assertSee('SPIL RETNO')->assertDontSee('Sister Ship Anomaly Detection');
 
-        $response->assertStatus(200);
-        $response->assertSee('Maritime Report Analysis', false);
-        $response->assertSee('SPIL RETNO', false);
-        $response->assertSee('Total BBM MFO', false);
-        $response->assertSee('Total Solar HSD', false);
-        $response->assertSee('Executive Insights & Rekomendasi', false);
-        $response->assertSee('Potensi Penghematan Tahunan', false);
-        $response->assertSee('Sister Ship Anomaly Detection', false);
+        $route = $this->get('/report-analysis?scope=route&route_key=MAKASSAR%7CTIMIKA');
+        $route->assertOk()->assertSee('kapal pada rute ini');
+
+        $analysis = app(MaritimeReportService::class)->analyze();
+        $this->assertGreaterThan(0, $analysis['quality']['low_mfo']);
+        $this->assertCount(array_sum($analysis['quality']), $analysis['anomalies']);
     }
 
-    public function test_report_analysis_vessel_filtering(): void
+    public function test_boundary_clips_first_partial_voyage_and_excludes_unrealistic_speed(): void
     {
-        $user = $this->getTestUser();
+        $candidate = DB::table('voyages')->whereNotNull('departure_at')->whereNotNull('arrival_at')
+            ->where('distance_nm', '>', 0)->where('duration_hours', '>', 24)
+            ->whereBetween('average_speed_knots', [1, 25])->orderBy('arrival_at')->first();
+        $this->assertNotNull($candidate);
 
-        $response = $this->actingAs($user)->get('/report-analysis?vessel_id=LUZ&start_date=2025-09-01&end_date=2026-09-22');
+        $start = Carbon::parse($candidate->departure_at)->addDay()->toDateString();
+        $end = Carbon::parse($candidate->arrival_at)->addDay()->toDateString();
+        $result = app(MaritimeReportService::class)->analyze([
+            'scope' => 'vessel', 'vessel_id' => $candidate->vessel_id,
+            'start_date' => $start, 'end_date' => $end,
+        ]);
 
-        $response->assertStatus(200);
-        $response->assertSee('LUZON', false);
-        $response->assertSee('Siklus Pelayaran', false);
+        $this->assertGreaterThan(0, $result['quality']['clipped_start']);
+        $this->assertNotContains($candidate->id, array_map(fn ($row) => $row->id, $result['voyages']));
+        $this->assertSame($result['summary']['voyages'], array_sum($result['fuel_assessment']));
+        $this->assertCount(array_sum($result['quality']), $result['anomalies']);
+        $this->assertContains($candidate->id, array_column($result['anomalies'], 'id'));
+        $this->assertNotEmpty($result['anomalies'][0]['reason']);
+        foreach ($result['voyages'] as $voyage) {
+            $this->assertLessThanOrEqual(25, $voyage->average_speed_knots);
+            $this->assertGreaterThanOrEqual(1, $voyage->average_speed_knots);
+        }
+
+        $endClipped = app(MaritimeReportService::class)->analyze([
+            'scope' => 'vessel', 'vessel_id' => $candidate->vessel_id,
+            'start_date' => Carbon::parse($candidate->departure_at)->subDay()->toDateString(),
+            'end_date' => Carbon::parse($candidate->arrival_at)->subDay()->toDateString(),
+        ]);
+        $this->assertGreaterThan(0, $endClipped['quality']['clipped_end']);
+        $this->assertNotContains($candidate->id, array_map(fn ($row) => $row->id, $endClipped['voyages']));
     }
 
-    public function test_report_analysis_boundary_clipping_handles_cut_off_start(): void
+    public function test_suspected_rob_copy_is_listed_but_not_counted_as_consumption(): void
     {
-        $user = $this->getTestUser();
+        $candidate = DB::table('voyages')->where('total_hsd', '>', 20000)->first();
+        $this->assertNotNull($candidate);
 
-        // Testing the specific user scenario: filtering 2025-09-22 to 2026-09-22
-        // where voyage starting on 21st is clipped
-        $response = $this->actingAs($user)->get('/report-analysis?vessel_id=RET&start_date=2025-09-22&end_date=2026-09-22');
+        $result = app(MaritimeReportService::class)->analyze([
+            'scope' => 'vessel', 'vessel_id' => $candidate->vessel_id,
+            'start_date' => Carbon::parse($candidate->departure_at)->subDay()->toDateString(),
+            'end_date' => Carbon::parse($candidate->arrival_at)->addDay()->toDateString(),
+        ]);
 
-        $response->assertStatus(200);
-        $response->assertSee('Penyesuaian Batas Tanggal (Boundary Clipping)', false);
-        $response->assertSee('Permintaan', false);
-        $response->assertSee('Efektif', false);
+        $this->assertGreaterThan(0, $result['quality']['suspect_rob_copy']);
+        $this->assertNotContains($candidate->id, array_map(fn ($row) => $row->id, $result['voyages']));
+        $this->assertSame('Konsumsi sama dengan ROB', collect($result['anomalies'])->firstWhere('id', $candidate->id)['type']);
     }
 
-    public function test_report_analysis_fleet_overview_all(): void
+    public function test_data_explorer_is_reachable_and_flags_source_rows(): void
     {
-        $user = $this->getTestUser();
+        $this->get('/report-analysis/data')->assertRedirect('/login');
+        $this->actingAs($this->user())->get('/report-analysis')->assertOk()
+            ->assertSee('Lihat semua data dan flag anomali');
 
-        $response = $this->actingAs($user)->get('/report-analysis?vessel_id=ALL&start_date=2025-09-01&end_date=2026-09-22');
+        $this->get('/report-analysis/data')->assertOk()
+            ->assertSee('Semua Data Laporan Maritim')
+            ->assertSee('Departure (')
+            ->assertSee('At Sea (')
+            ->assertSee('In Port (')
+            ->assertSee('Arrival / voyage (');
+        $this->get('/report-analysis/data?type=voyage&vessel_id=VEI&start_date=2026-03-29&end_date=2026-03-29&flagged_only=1')
+            ->assertOk()->assertSee('Konsumsi sama dengan ROB')->assertSee('1256');
+        $this->get('/report-analysis/data?type=sea&flagged_only=1')->assertOk()
+            ->assertSee('Speed At Sea perlu ditinjau');
+        $this->get('/report-analysis/data?type=port')->assertOk()->assertSee('Belum dinilai otomatis');
+        $this->get('/report-analysis/data?type=departure')->assertOk()
+            ->assertSee('Belum dinilai otomatis')->assertSee('Departure');
 
-        $response->assertStatus(200);
-        $response->assertSee('Seluruh Armada (Fleet Overview - 61 Kapal)', false);
+        $regular = new User(['name' => 'Bunker User', 'username' => 'bunker.user', 'role' => 'user']);
+        $regular->id = 2;
+        $this->actingAs($regular)->get('/report-analysis/data?type=departure')->assertOk();
     }
 
-    public function test_report_analysis_reload_endpoint(): void
+    public function test_unmatched_departure_is_not_treated_as_completed_voyage(): void
     {
-        $user = $this->getTestUser();
-
-        $response = $this->actingAs($user)->post('/report-analysis/reload');
-
-        $response->assertRedirect('/report-analysis');
-        $response->assertSessionHas('success');
+        $candidate = DB::table('voyages')->whereNull('departure_payload')->whereNotNull('arrival_at')
+            ->where('arrival_at', '<=', today('Asia/Jakarta')->toDateTimeString())->first();
+        $this->assertNotNull($candidate);
+        $analysis = app(MaritimeReportService::class)->analyze([
+            'scope' => 'vessel', 'vessel_id' => $candidate->vessel_id,
+            'start_date' => Carbon::parse($candidate->arrival_at)->subMonth()->toDateString(),
+            'end_date' => Carbon::parse($candidate->arrival_at)->addMonth()->toDateString(),
+        ]);
+        $this->assertNotContains($candidate->id, array_map(fn ($row) => $row->id, $analysis['voyages']));
+        $this->assertContains($candidate->id, array_column($analysis['anomalies'], 'id'));
     }
 }

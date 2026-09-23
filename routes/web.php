@@ -47,7 +47,7 @@ Route::middleware(['auth', EnsureSsoSessionIsFresh::class])->group(function () {
     Route::any('/refueling-planning', [PlanningController::class, 'show'])->name('po.planning');
     Route::match(['get', 'post'], '/forecasting', [ForecastController::class, 'index'])->name('forecast.index');
     Route::match(['get', 'post'], '/report-analysis', [ReportAnalysisController::class, 'index'])->name('report.analysis');
-    Route::post('/report-analysis/reload', [ReportAnalysisController::class, 'reload'])->name('report.analysis.reload');
+    Route::get('/report-analysis/data', [ReportAnalysisController::class, 'data'])->name('report.analysis.data');
     Route::post('/refueling/download', [PlanningController::class, 'download'])->name('file.refueling.download');
 
     Route::get('/po', [POController::class, 'index'])->name('po.po_dashboard');

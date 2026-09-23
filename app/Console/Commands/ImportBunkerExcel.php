@@ -14,7 +14,9 @@ class ImportBunkerExcel extends Command
     protected $signature = 'bunker:import-excel
         {--arrival=summary_report_ALL_FIELDS_Arrival.xlsx}
         {--departure=summary_report_ALL_FIELDS_departure.xlsx}
-        {--consumption=vessel_consumption_20260918_140657.xlsx}';
+        {--consumption=vessel_consumption_20260918_140657.xlsx}
+        {--voyages-only : Refresh only Arrival voyages and their matched Departure}
+        {--departures-only : Import only Departure reports for Maritime Analysis}';
 
     protected $description = 'Import sample Arrival, Departure, At Sea, and In Port reports';
 
@@ -23,15 +25,27 @@ class ImportBunkerExcel extends Command
         ini_set('memory_limit', '512M');
 
         try {
-            $arrivalPath = $this->resolvePath((string) $this->option('arrival'));
             $departurePath = $this->resolvePath((string) $this->option('departure'));
-            $consumptionPath = $this->resolvePath((string) $this->option('consumption'));
-
             $departures = $this->departureIndex($this->rows($departurePath));
-            $voyageCount = $this->importVoyages($this->rows($arrivalPath), $departures);
-            $dailyCount = $this->importDailyConsumption($consumptionPath);
+            if ($this->option('departures-only')) {
+                $this->info('Imported '.$this->importDepartureReports($departures).' Departure reports.');
 
-            $this->info("Imported {$voyageCount} voyages and {$dailyCount} daily condition reports.");
+                return self::SUCCESS;
+            }
+
+            $arrivalPath = $this->resolvePath((string) $this->option('arrival'));
+            $voyageCount = $this->importVoyages($this->rows($arrivalPath), $departures);
+            if ($this->option('voyages-only')) {
+                $this->info("Refreshed {$voyageCount} Arrival voyages without changing daily reports.");
+
+                return self::SUCCESS;
+            }
+
+            $consumptionPath = $this->resolvePath((string) $this->option('consumption'));
+            $dailyCount = $this->importDailyConsumption($consumptionPath);
+            $departureCount = $this->importDepartureReports($departures);
+
+            $this->info("Imported {$voyageCount} voyages, {$dailyCount} daily condition reports, and {$departureCount} Departure reports.");
 
             return self::SUCCESS;
         } catch (Throwable $exception) {
@@ -105,6 +119,34 @@ class ImportBunkerExcel extends Command
         return $index;
     }
 
+    private function importDepartureReports(array $departures): int
+    {
+        $now = now()->toDateTimeString();
+        $records = [];
+        foreach ($departures as $vessel => $destinations) {
+            foreach ($destinations as $destination => $reports) {
+                foreach ($reports as $report) {
+                    $departedAt = $report['_departure_at'];
+                    $sourceKey = hash('sha256', "{$vessel}|{$destination}|{$departedAt->toIso8601String()}");
+                    $records[$sourceKey] = [
+                        'source_key' => $sourceKey,
+                        'vessel_id' => $vessel,
+                        'destination' => $destination,
+                        'departed_at' => $departedAt->toDateTimeString(),
+                        'payload' => json_encode($this->withoutInternalKeys($report), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
+            }
+        }
+        foreach (array_chunk(array_values($records), 500) as $chunk) {
+            DB::table('voyage_departure_reports')->upsert($chunk, ['source_key'], ['payload', 'updated_at']);
+        }
+
+        return count($records);
+    }
+
     private function importVoyages(array $arrivals, array $departures): int
     {
         $now = now()->toDateTimeString();
@@ -125,19 +167,6 @@ class ImportBunkerExcel extends Command
             $duration = $departureAt && $arrivalAt ? $departureAt->diffInMinutes($arrivalAt) / 60 : null;
             $distance = $this->number($arrival['TOTAL STEAM. DIST.'] ?? null);
             $speed = $duration && $duration > 0 && $distance ? $distance / $duration : null;
-
-            // ponytail: fallback durasi dari Arrival jika departure unaligned atau menghasilkan speed anomali (>25 / <4 kn)
-            $durationAtSea = $this->number($arrival['DURATION AT SEA (HOURS)'] ?? null);
-            if (($duration === null || $speed === null || $speed > 25 || $speed < 4) && $durationAtSea && $durationAtSea > 1) {
-                $checkSpeed = $distance && $distance > 0 ? $distance / $durationAtSea : null;
-                if ($checkSpeed && $checkSpeed >= 4 && $checkSpeed <= 25) {
-                    $duration = $durationAtSea;
-                    $speed = $checkSpeed;
-                    if (! $departureAt && $arrivalAt) {
-                        $departureAt = $arrivalAt->copy()->subMinutes((int) ($duration * 60));
-                    }
-                }
-            }
 
             $totalMfo = $this->sum($arrival, [
                 'M/E MFO CONSUMPTION AT SEA', 'M/E MFO CONSUMPTION AT MANEUVERING',
