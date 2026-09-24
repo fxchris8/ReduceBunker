@@ -184,6 +184,9 @@
     </section>
 
     @if($scope === 'vessel')
+        @if(in_array($analysis['vessel_id'], array_column($analysis['hsd_only'], 'id')))
+            <p class="rounded border border-gray-300 bg-gray-50 p-4 text-sm text-gray-700"><strong>Kapal HSD-only.</strong> Jenis kapal ini tidak memakai MFO — konsumsi MFO ≈ 0 L di sini bukan anomali melainkan karakteristik kapal. Penilaian konsumsi memakai total per engine (ME/AE).</p>
+        @endif
         <section class="grid gap-5 lg:grid-cols-2">
             <div class="rounded border border-gray-200 bg-white p-5">
                 <h2 class="text-lg font-bold">Status terbaru kapal</h2>

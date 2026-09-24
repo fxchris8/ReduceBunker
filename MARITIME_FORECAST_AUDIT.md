@@ -91,6 +91,18 @@ Uji bergulir di atas dijalankan ulang setelah koreksi Departure pada 1.411 voyag
 
 Hanya **524 dari 1.346 voyage** mempunyai minimal lima pembanding kapal-rute untuk menilai konsumsi; 822 belum dapat dinilai oleh aturan itu. Tidak ditandai bukan berarti normal.
 
+## Verifikasi ulang tiap aturan anomali (24 September 2026)
+
+Keputusan: tanggal masa depan **tetap anomali data**; BBM dikelompokkan **ME / AE / Boiler+Genset**.
+
+| Aturan | Bukti | Verdict |
+|---|---|---|
+| Arrival di masa depan | 193 baris di DB (maks 2026-12-10); sampel ID 799/801/804/987/989 semuanya `source=excel`. Sync API harian hanya mengambil tanggal lampau, jadi baris masa depan tidak mungkin berasal dari API. | Anomali data asli (isi Excel), bukan salah hitung. Aturan dipertahankan. |
+| Jarak/speed tidak wajar | Sampel: ID 76 RUM 150,3 NM ÷ 184,1 jam = 0,8 knot padahal `DURATION AT SEA` sumber = 12,9 jam (≈11,6 knot); ID 273 AKA 217,4 NM ÷ 1,9 jam = 114 knot padahal sumber = 10 jam (≈21,7 knot). Pola umum: durasi Arrival−Departure jauh lebih besar/kecil dari kolom durasi sumber. | Hitungan kita benar; flag menandakan salah pasang Departure (jendela 30 hari) atau waktu tunggu/operasi ikut terhitung. Anomali asli. |
+| Konsumsi sama dengan ROB | Pengecekan 4 kolom (M/E & A/E × MFO & HSD vs ROB, ≥10.000 L, selisih <0,01): hanya `M/E HSD CONSUMPTION AT SEA` yang cocok (1 baris). | Cakupan aturan sudah tepat; tidak perlu diperluas. |
+| MFO hampir nol | Kapal HSD-only: PBE (167 laporan At Sea, 0 bermuatan MFO), MAN (173/1), PSM (200/0), THT (73/0). Aturan mensyaratkan ≥90% laporan bermuatan MFO, sehingga kapal-kapal ini **tidak mungkin** ter-flag — dibuktikan test `test_hsd_only_vessels_are_listed_and_never_flagged_low_mfo`. | Bukan salah hitung; aturan sudah benar. Kapal HSD-only kini diberi label di UI agar MFO≈0 tidak dibaca sebagai anomali. |
+| Konsumsi di luar pola | Basis median hanya berisi voyage valid (baris invalid_speed/suspect_rob_copy/missing_departure sudah dikeluarkan sebelum agregasi; baris low_mfo tetap ikut karena masih dihitung). | Bukan salah hitung. Batas <5 voyage tetap berarti "belum dinilai", kini berlabel di tabel rute. |
+
 ## Bukti anomali sampai sel sumber
 
 1. **Kemungkinan ROB tersalin menjadi konsumsi HSD.** DB voyage ID **1256**, VEI, SURABAYA → TARAKAN, Arrival 29 Maret 2026 09:00. Sumber `summary_report_ALL_FIELDS_Arrival.xlsx`, sheet **Report**, baris **1258**. Sel **R1258** (`M/E HSD CONSUMPTION AT SEA`) = **88.901 L**, persis sama dengan **X1258** (`ROB HSD`) = **88.901 L**; jarak **AE1258** = 785,7 NM. Total HSD hasil agregasi DB = **93.712 L**. Ini indikasi, belum bukti definitif salah input; sumber perlu dikonfirmasi. Sistem menandai dan mengecualikannya tanpa mengubah data asal.

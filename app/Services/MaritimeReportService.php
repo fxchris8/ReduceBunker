@@ -59,6 +59,14 @@ class MaritimeReportService
             ->whereRaw('steam_dist / steam_time BETWEEN 6 AND 20')
             ->groupBy('vessel_id')->get()->keyBy('vessel_id');
 
+        $hsdOnly = [];
+        foreach ($mfoUsage as $id => $usage) {
+            if ($usage->reports >= 20 && $usage->positive_reports / $usage->reports < 0.1) {
+                $hsdOnly[] = ['id' => $id, 'name' => $names[$id] ?? $specs[$id]['name'] ?? $id,
+                    'reports' => (int) $usage->reports];
+            }
+        }
+
         $valid = collect();
         $quality = ['clipped_start' => 0, 'clipped_end' => 0, 'future_arrival' => 0,
             'missing_departure' => 0, 'invalid_speed' => 0, 'suspect_rob_copy' => 0,
@@ -252,7 +260,7 @@ class MaritimeReportService
             'fuel_assessment' => $fuelAssessment,
             'quality' => $quality, 'anomalies' => $anomalies,
             'voyages' => $valid->sortByDesc('arrival_at')->take(50)->values()->all(),
-            'daily' => $daily, 'latest' => $latest, 'timeline' => $timeline,
+            'daily' => $daily, 'latest' => $latest, 'timeline' => $timeline, 'hsd_only' => $hsdOnly,
             'similar_ships' => $scope === 'vessel' && $vesselId
                 ? $this->similarShips($vesselId, $valid, $specs, $start, $end) : [],
             'ship_spec' => $vesselId ? ($specs[$vesselId] ?? null) : null,

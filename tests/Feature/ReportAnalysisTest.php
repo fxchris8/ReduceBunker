@@ -179,4 +179,18 @@ class ReportAnalysisTest extends TestCase
         $this->actingAs($this->user())->get('/report-analysis?scope=vessel&vessel_id=RET')
             ->assertOk()->assertSee('Alur perjalanan')->assertSee('Lokasi terkini');
     }
+
+    public function test_hsd_only_vessels_are_listed_and_never_flagged_low_mfo(): void
+    {
+        $analysis = app(MaritimeReportService::class)->analyze([
+            'start_date' => '2025-01-01', 'end_date' => '2026-09-24',
+        ]);
+        $ids = array_column($analysis['hsd_only'], 'id');
+        $this->assertNotEmpty($ids);
+        foreach ($analysis['anomalies'] as $anomaly) {
+            if ($anomaly['type'] === 'MFO hampir nol') {
+                $this->assertNotContains($anomaly['vessel'], $ids);
+            }
+        }
+    }
 }
