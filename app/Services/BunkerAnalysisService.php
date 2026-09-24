@@ -90,7 +90,7 @@ class BunkerAnalysisService
             'report_id' => (string) $reportId,
         ];
 
-        $response = Http::timeout(120)
+        $response = Http::connectTimeout(10)->timeout(120)
             ->acceptJson()
             ->withBody(json_encode($payload, JSON_THROW_ON_ERROR), 'application/json')
             ->get(rtrim((string) config('services.bunker_api.base_url'), '/').'/get-bunker-analysis');

@@ -103,4 +103,23 @@ class ApiSyncTest extends TestCase
             DB::table('voyages')->where('vessel_id', 'TST')->delete();
         }
     }
+
+    public function test_arrival_rows_missing_key_fields_are_counted_as_skipped(): void
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        Http::fake([
+            'http://bunker.test/get-summary-noon-report' => Http::response(['data' => [
+                ['vesselid' => 'TST', 'DESTINATION' => 'TUAL', 'ARRIVAL DATE' => '09/06/2026 23:30'],
+                ['vesselid' => 'TST', 'DEPARTURE PORT' => 'AMBON', 'DESTINATION' => 'TUAL',
+                    'ARRIVAL DATE' => '09/06/2026 23:30', 'TOTAL STEAM. DIST.' => '300'],
+            ]]),
+        ]);
+        try {
+            $result = app(SummaryReportService::class)->syncForDate(Carbon::parse('2026-06-09', 'Asia/Jakarta'));
+            $this->assertSame(1, $result['arrivals']);
+            $this->assertSame(1, $result['arrivals_skipped']);
+        } finally {
+            DB::table('voyages')->where('vessel_id', 'TST')->delete();
+        }
+    }
 }

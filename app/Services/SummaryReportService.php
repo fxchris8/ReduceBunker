@@ -5,6 +5,7 @@ namespace App\Services;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
 
@@ -15,8 +16,13 @@ class SummaryReportService
         $departures = $this->fetch($date, $date, (int) config('services.bunker_api.noon_departure_id', 12));
         $arrivals = $this->fetch($date, $date, (int) config('services.bunker_api.noon_arrival_id', 13));
         $this->storeDepartures($departures);
+        $stored = $this->storeArrivals($arrivals);
+        Log::info('Summary noon synchronized.', ['date' => $date->toDateString(),
+            'departures_fetched' => count($departures), 'arrivals_fetched' => count($arrivals),
+            'arrivals_stored' => $stored['stored'], 'arrivals_skipped' => $stored['skipped']]);
 
-        return ['departures' => count($departures), 'arrivals' => $this->storeArrivals($arrivals)];
+        return ['departures' => count($departures), 'arrivals' => $stored['stored'],
+            'arrivals_skipped' => $stored['skipped']];
     }
 
     private function fetch(Carbon $from, Carbon $to, int $reportId, ?string $vesselCode = null): array
@@ -72,10 +78,14 @@ class SummaryReportService
         }
     }
 
-    private function storeArrivals(array $rows): int
+    /**
+     * @return array{stored: int, skipped: int}
+     */
+    private function storeArrivals(array $rows): array
     {
         $now = now()->toDateTimeString();
         $records = [];
+        $skipped = 0;
 
         $prepared = [];
         foreach ($rows as $index => $row) {
@@ -85,6 +95,7 @@ class SummaryReportService
             $arrivalAt = $this->date($this->value($row, 'ARRIVAL DATE', 'DATE', 'tanggal'));
 
             if ($vessel === '' || $origin === '' || $destination === '' || ! $arrivalAt) {
+                $skipped++;
                 continue;
             }
 
@@ -171,7 +182,7 @@ class SummaryReportService
             ]);
         }
 
-        return count($records);
+        return ['stored' => count($records), 'skipped' => $skipped];
     }
 
     private function value(array $row, string ...$names): mixed

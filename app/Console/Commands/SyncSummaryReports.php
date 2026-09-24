@@ -38,11 +38,13 @@ class SyncSummaryReports extends Command
             $bar->start();
             $totalDepartures = 0;
             $totalArrivals = 0;
+            $totalSkipped = 0;
             for ($date = $from->copy(); $date->lte($to); $date->addDay()) {
                 $result = $service->syncForDate($date);
                 $totalDepartures += $result['departures'];
                 $totalArrivals += $result['arrivals'];
-                $message = "Synchronized {$result['departures']} departures and {$result['arrivals']} arrivals.";
+                $totalSkipped += $result['arrivals_skipped'] ?? 0;
+                $message = "Synchronized {$result['departures']} departures and {$result['arrivals']} arrivals ({$result['arrivals_skipped']} skipped).";
                 DB::table('sync_progress')->upsert([[
                     'sync_type' => 'summary', 'target_date' => $date->toDateString(),
                     'total' => 2, 'done' => 2, 'status' => 'done', 'message' => $message,
@@ -52,8 +54,7 @@ class SyncSummaryReports extends Command
             }
             $bar->finish();
             $this->newLine();
-            $this->info("Synchronized {$totalDepartures} departures and {$totalArrivals} arrivals over {$days} day(s).");
-
+            $this->info("Synchronized {$totalDepartures} departures and {$totalArrivals} arrivals ({$totalSkipped} skipped) over {$days} day(s).");
             return self::SUCCESS;
         } catch (Throwable $exception) {
             report($exception);
