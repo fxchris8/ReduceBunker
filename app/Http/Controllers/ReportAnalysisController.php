@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\MaritimeReportService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -39,28 +40,44 @@ class ReportAnalysisController extends Controller
 
     public function syncSummary(Request $request)
     {
-        $data = $request->validate([
-            'date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
-        ]);
-        $date = $data['date'] ?? today('Asia/Jakarta')->toDateString();
-        $code = Artisan::call('bunker:sync-summary', ['date' => $date]);
+        [$from, $to] = $this->syncRange($request);
+        $code = Artisan::call('bunker:sync-summary', ['--from' => $from, '--to' => $to]);
 
         return $code === 0
-            ? back()->with('success', "Sinkron Noon (Arrival/Departure) {$date} selesai.")
-            : back()->withErrors(['sync' => "Sinkron Noon {$date} gagal."]);
+            ? back()->with('success', "Sinkron Noon (Arrival/Departure) {$from} s/d {$to} selesai.")
+            : back()->withErrors(['sync' => "Sinkron Noon {$from} s/d {$to} gagal."]);
     }
 
     public function syncDaily(Request $request)
     {
-        $data = $request->validate([
-            'date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
-        ]);
-        $date = $data['date'] ?? today('Asia/Jakarta')->toDateString();
-        $code = Artisan::call('bunker:sync-daily', ['--date' => $date]);
+        [$from, $to] = $this->syncRange($request);
+        $code = Artisan::call('bunker:sync-daily', ['--from' => $from, '--to' => $to]);
 
         return $code === 0
-            ? back()->with('success', "Sinkron harian (At Sea/In Port) {$date} selesai.")
-            : back()->withErrors(['sync' => "Sinkron harian {$date} gagal."]);
+            ? back()->with('success', "Sinkron harian (At Sea/In Port) {$from} s/d {$to} selesai.")
+            : back()->withErrors(['sync' => "Sinkron harian {$from} s/d {$to} gagal."]);
+    }
+
+    /**
+     * @return array{string, string}
+     */
+    private function syncRange(Request $request): array
+    {
+        $data = $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'to' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+        ]);
+        $today = today('Asia/Jakarta')->toDateString();
+        $from = $data['from'] ?? $today;
+        $to = $data['to'] ?? $from;
+        if ($from > $to) {
+            throw ValidationException::withMessages(['from' => 'Tanggal mulai harus sebelum tanggal selesai.']);
+        }
+        if (Carbon::parse($from)->diffInDays(Carbon::parse($to)) > 30) {
+            throw ValidationException::withMessages(['to' => 'Maksimal 31 hari per klik; rentang lebih panjang lewat console.']);
+        }
+
+        return [$from, $to];
     }
 
     public function data(Request $request, MaritimeReportService $service)

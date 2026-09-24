@@ -63,20 +63,24 @@ class ApiSyncTest extends TestCase
         $regular->id = 2;
 
         try {
-            $this->actingAs($admin)->post(route('report.analysis.sync-summary'), ['date' => '2026-08-02'])
-                ->assertRedirect();
-            $this->assertSame('done', DB::table('sync_progress')->where('sync_type', 'summary')
-                ->where('target_date', '2026-08-02')->value('status'));
-            $this->actingAs($admin)->post(route('report.analysis.sync-daily'), ['date' => '2026-08-02'])
-                ->assertRedirect();
-            $this->assertSame('done', DB::table('sync_progress')->where('sync_type', 'daily')
-                ->where('target_date', '2026-08-02')->value('status'));
-            $this->actingAs($regular)->post(route('report.analysis.sync-summary'), ['date' => '2026-08-02'])
-                ->assertForbidden();
-            $this->actingAs($regular)->post(route('report.analysis.sync-daily'), ['date' => '2026-08-02'])
-                ->assertForbidden();
+            $this->actingAs($admin)->post(route('report.analysis.sync-summary'),
+                ['from' => '2026-08-02', 'to' => '2026-08-03'])->assertRedirect();
+            $this->assertSame(2, DB::table('sync_progress')->where('sync_type', 'summary')
+                ->whereIn('target_date', ['2026-08-02', '2026-08-03'])->where('status', 'done')->count());
+            $this->actingAs($admin)->post(route('report.analysis.sync-daily'),
+                ['from' => '2026-08-02', 'to' => '2026-08-03'])->assertRedirect();
+            $this->assertSame(2, DB::table('sync_progress')->where('sync_type', 'daily')
+                ->whereIn('target_date', ['2026-08-02', '2026-08-03'])->where('status', 'done')->count());
+            $this->actingAs($regular)->post(route('report.analysis.sync-summary'),
+                ['from' => '2026-08-02', 'to' => '2026-08-03'])->assertForbidden();
+            $this->actingAs($regular)->post(route('report.analysis.sync-daily'),
+                ['from' => '2026-08-02', 'to' => '2026-08-03'])->assertForbidden();
+            $this->actingAs($admin)->post(route('report.analysis.sync-daily'),
+                ['from' => '2026-08-03', 'to' => '2026-08-02'])->assertSessionHasErrors();
+            $this->actingAs($admin)->post(route('report.analysis.sync-daily'),
+                ['from' => '2026-01-01', 'to' => '2026-03-15'])->assertSessionHasErrors();
         } finally {
-            DB::table('sync_progress')->where('target_date', '2026-08-02')->delete();
+            DB::table('sync_progress')->whereIn('target_date', ['2026-08-02', '2026-08-03'])->delete();
         }
     }
 

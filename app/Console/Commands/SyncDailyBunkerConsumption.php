@@ -12,7 +12,9 @@ class SyncDailyBunkerConsumption extends Command
 {
     protected $signature = 'bunker:sync-daily 
         {--date= : Tanggal report dalam format YYYY-MM-DD}
-        {--month= : Bulan report dalam format YYYY-MM}';
+        {--month= : Bulan report dalam format YYYY-MM}
+        {--from= : Tanggal mulai YYYY-MM-DD}
+        {--to= : Tanggal selesai YYYY-MM-DD}';
 
     protected $description = 'Sinkronkan konsumsi bunker harian dari API';
 
@@ -20,17 +22,31 @@ class SyncDailyBunkerConsumption extends Command
     {
         $date = $this->option('date');
         $month = $this->option('month');
+        $from = $this->option('from');
+        $to = $this->option('to');
 
         try {
             if ($month) {
                 $periodStart = Carbon::createFromFormat('!Y-m', $month, 'Asia/Jakarta')->startOfMonth();
                 $periodEnd = $periodStart->copy()->endOfMonth();
+            } elseif ($from || $to) {
+                $periodStart = $from
+                    ? Carbon::createFromFormat('!Y-m-d', $from, 'Asia/Jakarta')->startOfDay()
+                    : Carbon::now('Asia/Jakarta')->startOfDay();
+                $periodEnd = $to
+                    ? Carbon::createFromFormat('!Y-m-d', $to, 'Asia/Jakarta')->startOfDay()
+                    : $periodStart->copy();
             } elseif ($date) {
                 $periodStart = Carbon::createFromFormat('!Y-m-d', $date, 'Asia/Jakarta')->startOfDay();
                 $periodEnd = $periodStart->copy();
             } else {
                 $periodStart = Carbon::now('Asia/Jakarta')->startOfDay();
                 $periodEnd = $periodStart->copy();
+            }
+            if ($periodStart->gt($periodEnd)) {
+                $this->error('Tanggal mulai harus sebelum tanggal selesai.');
+
+                return self::INVALID;
             }
         } catch (Throwable) {
             $this->error('Format tanggal harus YYYY-MM-DD atau bulan harus YYYY-MM');
