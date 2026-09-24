@@ -29,19 +29,43 @@ class ApiSyncTest extends TestCase
         Http::fake([
             'http://bunker.test/get-summary-noon-report' => Http::response(['data' => []]),
             'http://bunker.test/get-bunker-analysis' => Http::response(['data' => [
-                ['vesselid' => 'TIT', 'me_mfo' => 5, 'CUACA' => 'CERAH'],
+                ['vesselid' => 'TST', 'me_mfo' => '1.508,3', 'CUACA' => 'CERAH'],
             ]]),
         ]);
-        $this->artisan('bunker:sync-daily', ['--date' => '2026-08-01'])->assertSuccessful();
-        $progress = DB::table('sync_progress')->where('sync_type', 'daily')
-            ->where('target_date', '2026-08-01')->first();
-        $this->assertNotNull($progress);
-        $this->assertSame('done', $progress->status);
-        $stored = DB::table('vessel_consumption_daily')->where('vessel_id', 'TIT')
-            ->where('report_date', '2026-08-01')->first();
-        $this->assertNotNull($stored);
-        $this->assertStringContainsString('CUACA', (string) $stored->raw_payload);
-        DB::table('vessel_consumption_daily')->where('vessel_id', 'TIT')->where('report_date', '2026-08-01')->delete();
-        DB::table('sync_progress')->where('sync_type', 'daily')->where('target_date', '2026-08-01')->delete();
+        try {
+            $this->artisan('bunker:sync-daily', ['--date' => '2026-08-01'])->assertSuccessful();
+            $progress = DB::table('sync_progress')->where('sync_type', 'daily')
+                ->where('target_date', '2026-08-01')->first();
+            $this->assertNotNull($progress);
+            $this->assertSame('done', $progress->status);
+            $stored = DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')
+                ->where('report_date', '2026-08-01')->first();
+            $this->assertNotNull($stored);
+            $this->assertStringContainsString('CUACA', (string) $stored->raw_payload);
+            $this->assertEqualsWithDelta(1508.3, (float) $stored->me_mfo, 0.01);
+        } finally {
+            DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')->where('report_date', '2026-08-01')->delete();
+            DB::table('sync_progress')->where('sync_type', 'daily')->where('target_date', '2026-08-01')->delete();
+        }
+    }
+
+    public function test_noon_fuel_parsing_matches_importer(): void
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        Http::fake([
+            'http://bunker.test/get-summary-noon-report' => Http::response(['data' => [
+                ['vesselid' => 'TST', 'DEPARTURE PORT' => 'AMBON', 'DESTINATION' => 'TUAL',
+                    'ARRIVAL DATE' => '09/06/2026 23:30', 'TOTAL STEAM. DIST.' => '300',
+                    'M/E MFO CONSUMPTION AT SEA' => '1.508,3'],
+            ]]),
+        ]);
+        try {
+            app(SummaryReportService::class)->syncForDate(Carbon::parse('2026-06-09', 'Asia/Jakarta'));
+            $stored = DB::table('voyages')->where('vessel_id', 'TST')->first();
+            $this->assertNotNull($stored);
+            $this->assertEqualsWithDelta(1508.3, (float) $stored->total_mfo, 0.01);
+        } finally {
+            DB::table('voyages')->where('vessel_id', 'TST')->delete();
+        }
     }
 }

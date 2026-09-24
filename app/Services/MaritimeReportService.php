@@ -482,7 +482,7 @@ class MaritimeReportService
     public function engineFuel(array $payload): array
     {
         // Kunci persis mengikuti importer (ImportBunkerExcel + SummaryReportService);
-        // angka mengikuti number(): koma→titik hanya bila tanpa titik, selain itu koma dihapus.
+        // angka mengikuti number(): pemisah terakhir menang ('1.508,3' maupun '1,508.3' → 1508.3).
         $num = function ($key) use ($payload) {
             $value = $payload[$key] ?? null;
             if ($value === null || $value === '') {
@@ -492,9 +492,14 @@ class MaritimeReportService
                 return (float) $value;
             }
             $value = trim((string) $value);
-            $value = str_contains($value, ',') && !str_contains($value, '.')
-                ? str_replace(',', '.', $value)
-                : str_replace(',', '', $value);
+            $lastComma = strrpos($value, ',');
+            $lastDot = strrpos($value, '.');
+            if ($lastComma !== false && ($lastDot === false || $lastComma > $lastDot)) {
+                $value = str_replace('.', '', $value);
+                $value = str_replace(',', '.', $value);
+            } else {
+                $value = str_replace(',', '', $value);
+            }
 
             return is_numeric($value) ? (float) $value : 0.0;
         };

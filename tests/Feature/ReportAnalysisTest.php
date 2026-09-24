@@ -219,10 +219,10 @@ class ReportAnalysisTest extends TestCase
 
     public function test_engine_fuel_parses_thousands_like_importer(): void
     {
-        // Paritas dengan ImportBunkerExcel::number(): koma→titik hanya bila tanpa titik,
-        // selain itu koma dihapus — agar split engine sama dengan total kolom voyage tersimpan.
+        // Paritas dengan ImportBunkerExcel::number(): pemisah terakhir menang.
         $service = app(MaritimeReportService::class);
-        $this->assertSame(1.51, $service->engineFuel(['M/E MFO CONSUMPTION AT SEA' => '1.508,3'])['me']);
+        $this->assertSame(1508.3, $service->engineFuel(['M/E MFO CONSUMPTION AT SEA' => '1.508,3'])['me']);
+        $this->assertSame(1508.3, $service->engineFuel(['M/E MFO CONSUMPTION AT SEA' => '1,508.3'])['me']);
         $this->assertSame(88.9, $service->engineFuel(['M/E HSD CONSUMPTION AT SEA' => '88.901'])['me']);
         $this->assertSame(0.0, $service->engineFuel(['M/E HSD AT SEA' => '999'])['me']);
     }

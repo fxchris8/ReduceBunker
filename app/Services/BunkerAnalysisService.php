@@ -182,6 +182,17 @@ class BunkerAnalysisService
             return (float) $value;
         }
 
-        return (float) str_replace(',', '', trim((string) $value));
+        // Pemisah terakhir menang: '1.508,3' (ID) dan '1,508.3' (US) → 1508.3.
+        $value = trim((string) $value);
+        $lastComma = strrpos($value, ',');
+        $lastDot = strrpos($value, '.');
+        if ($lastComma !== false && ($lastDot === false || $lastComma > $lastDot)) {
+            $value = str_replace('.', '', $value);
+            $value = str_replace(',', '.', $value);
+        } else {
+            $value = str_replace(',', '', $value);
+        }
+
+        return is_numeric($value) ? (float) $value : 0.0;
     }
 }

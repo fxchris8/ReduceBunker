@@ -103,7 +103,8 @@ class SummaryReportService
                 ->where('destination', $destination)
                 ->whereBetween('departed_at', [$windowStart, $maxArrival->toDateTimeString()])
                 ->orderBy('departed_at')->get();
-            $paired = DB::table('voyages')->where('vessel_id', $vessel)->whereNotNull('departure_at')
+            $paired = DB::table('voyages')->where('vessel_id', $vessel)->where('destination', $destination)
+                ->whereNotNull('departure_at')
                 ->whereBetween('departure_at', [$windowStart, $maxArrival->toDateTimeString()])
                 ->pluck('departure_at')->all();
             $used = array_fill_keys($paired, true);
@@ -232,7 +233,16 @@ class SummaryReportService
             return (float) $value;
         }
 
-        $value = str_replace(',', '', trim((string) $value));
+        // Pemisah terakhir menang: '1.508,3' (ID) dan '1,508.3' (US) → 1508.3.
+        $value = trim((string) $value);
+        $lastComma = strrpos($value, ',');
+        $lastDot = strrpos($value, '.');
+        if ($lastComma !== false && ($lastDot === false || $lastComma > $lastDot)) {
+            $value = str_replace('.', '', $value);
+            $value = str_replace(',', '.', $value);
+        } else {
+            $value = str_replace(',', '', $value);
+        }
 
         return is_numeric($value) ? (float) $value : null;
     }
