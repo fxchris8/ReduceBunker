@@ -4,7 +4,7 @@ Snapshot: 24 September 2026 (WIB), database Docker lokal. Angka berubah bila imp
 
 ## Ringkasan keputusan
 
-- Maritime Analysis kini memiliki ringkasan manajemen, grafik tren konsumsi, rute tersibuk, jenis anomali, rumus kecepatan, daftar seluruh temuan, dan penjelajah seluruh data empat report (50 baris/halaman, filter, flag, payload sumber). Pada filter bawaan 24 September (25 September 2025–24 September 2026), **1.346** voyage layak berasal dari Excel. Ada **1.163 catatan** kualitas, bukan 1.163 voyage unik; satu voyage dapat memiliki lebih dari satu temuan.
+- Maritime Analysis kini memiliki ringkasan manajemen, grafik tren konsumsi, rute tersibuk, jenis anomali, rumus kecepatan, daftar seluruh temuan, dan penjelajah seluruh data empat report (50 baris/halaman, filter, flag, payload sumber). Pada filter bawaan 24 September (25 September 2025–24 September 2026), **1.186** voyage layak berasal dari Excel. Ada **1.463 catatan** kualitas, bukan 1.463 voyage unik; satu voyage dapat memiliki lebih dari satu temuan.
 - Forecast voyage memakai CatBoost untuk MFO/HSD dan median historis untuk durasi. Setelah waktu Departure inferensi dikeluarkan dan model dilatih ulang, pada **387** voyage uji terbaru WAPE MFO **69,68%**, HSD **49,25%**, durasi **51,87%**. Hasil ini **belum layak menjadi dasar pembelian otomatis**.
 - Forecast At Sea diuji pada seluruh 1.909 laporan berikutnya, termasuk nol/kecil: WAPE MFO **15,76%**, HSD **42,64%**. Hasil At Sea bukan total voyage: manuver, waktu pelabuhan, dan cadangan tidak tercakup.
 - Data cuaca/gelombang, arus, muatan, dan draft belum tersedia secara terstruktur dan terkait waktu/posisi. Sekitar satu tahun data At Sea tidak membuktikan pola musim. Model voyage tidak memakai bulan karena uji bergulir tidak menunjukkan manfaat konsisten; model At Sea memakai bulan hanya untuk MFO, bukan sebagai klaim pengaruh musim.
@@ -22,7 +22,7 @@ Snapshot: 24 September 2026 (WIB), database Docker lokal. Angka berubah bila imp
 | Pengaman pembelian | ROB kosong tidak dianggap 0 L; kekurangan terhadap P90 hanya dihitung bila ROB diisi. Bulan rencana dapat dipilih. Status kelayakan pembelian tetap ditampilkan. |
 | Keterlacakan | `scripts/trace_maritime_source.php` membaca workbook tanpa mengubahnya dan melaporkan file, checksum, sheet, baris fisik Excel, dan nilai sel. Mode `--low-mfo` menampilkan semua lokasi temuan MFO hampir nol pada filter bawaan. |
 | Semua data | `/report-analysis/data` menampilkan semua 2.716 Arrival/voyage, 2.656 Departure, 9.963 At Sea, dan 14.592 In Port yang tersimpan; jumlah dapat berubah bila sinkronisasi berjalan. Tab Arrival/At Sea memperlihatkan flag dan alasan; Departure/In Port secara jujur bertanda **belum dinilai otomatis**. |
-| Koreksi Departure | Tabel Departure mandiri semula kosong, tetapi 1.839 dari 2.716 Arrival sudah memiliki payload Departure kandidat di baris voyage. Sebanyak 295 baris mempunyai waktu berangkat *inferensi* dari durasi Arrival dan 582 tanpa waktu. Inferensi kini dihapus dari impor dan database; 877 Arrival tanpa payload Departure tidak dihitung sebagai voyage lengkap. Model dilatih ulang dari 1.411 voyage yang lolos seleksi. Pencocokan kandidat masih berdasarkan kapal, tujuan, dan waktu dalam 30 hari; Arrival tidak punya nomor voyage untuk membuktikan pasangan secara pasti. |
+| Koreksi Departure | Pencocokan kini eksklusif via `VoyageMatcher` (satu Departure untuk satu Arrival kronologis; dipakai Excel + API). Grup dipakai-ulang turun 292 → 3 (654 → 6 voyage); contoh ID 20 benar, ID 76 jujur tanpa pasangan. Validasi vs DVS Juli 2026: 137/162 selaras (84,6%, konservatif). |
 
 Perubahan dibatasi pada impor sumber untuk Maritime Analysis, Forecast, Maritime Analysis, tes, dan audit ini. Workbook sumber, SSO, serta fitur lain tidak diubah. `AGENT.md` tidak disertakan dalam commit.
 
@@ -80,16 +80,16 @@ Uji bergulir di atas dijalankan ulang setelah koreksi Departure pada 1.411 voyag
 
 | Kategori | Catatan | Perlakuan |
 |---|---:|---|
-| Terpotong awal/akhir filter | 24 / 0 | Batas periode, bukan kesalahan sumber; tidak dihitung |
-| Arrival di masa depan | 14 | Tidak dihitung |
-| Departure hilang/tidak urut | 582 | Termasuk Arrival tanpa laporan Departure sumber; tidak dihitung |
-| Jarak atau speed voyage tidak wajar | 317 | Di luar 1–25 knot; tidak dihitung |
+| Terpotong awal/akhir filter | 14 / 0 | Batas periode, bukan kesalahan sumber; tidak dihitung |
+| Arrival di masa depan | 193 | Tidak dihitung; semuanya dari Excel |
+| Departure hilang/tidak urut | 885 | Termasuk Arrival tanpa laporan Departure sumber; tidak dihitung |
+| Jarak atau speed voyage tidak wajar | 184 | Di luar 1–25 knot; tidak dihitung |
 | HSD mesin utama sama dengan ROB HSD | 1 | Dugaan kuat salah salin; tidak dihitung/dilatih |
-| MFO hampir nol | 66 | Perlu cek apakah nol benar, pindah jenis BBM, atau tidak terisi; **tetap** dihitung/dilatih |
+| MFO hampir nol | 58 | Perlu cek apakah nol benar, pindah jenis BBM, atau tidak terisi; **tetap** dihitung/dilatih |
 | Speed At Sea perlu tinjauan | 6 | Dicatat terpisah |
-| Konsumsi di luar pola kapal-rute | 153 | L/NM <0,5× atau >1,75× median ≥5 voyage; tetap dihitung |
+| Konsumsi di luar pola kapal-rute | 122 | L/NM <0,5× atau >1,75× median ≥5 voyage; tetap dihitung |
 
-Hanya **524 dari 1.346 voyage** mempunyai minimal lima pembanding kapal-rute untuk menilai konsumsi; 822 belum dapat dinilai oleh aturan itu. Tidak ditandai bukan berarti normal.
+Hanya **414 dari 1.186 voyage** mempunyai minimal lima pembanding kapal-rute untuk menilai konsumsi; 772 belum dapat dinilai oleh aturan itu. Tidak ditandai bukan berarti normal.
 
 ## Verifikasi ulang tiap aturan anomali (24 September 2026)
 
@@ -111,78 +111,92 @@ Keputusan: tanggal masa depan **tetap anomali data**; BBM dikelompokkan **ME / A
 SHA-256 workbook Arrival: `b28b7ad452177195d18615267468b27b611c7877d0c4cb5264858640b5e57127`; workbook konsumsi: `15704d11caf8201d005930bc82084ff015fb84ef61c8dd921703727cd696f792`. Beberapa tanggal workbook tersimpan sebagai serial Excel; pelacak memakai zona Asia/Jakarta seperti importer. Nomor baris adalah **baris fisik Excel termasuk header**, bukan ID database.
 Ketiga workbook contoh di root bersifat lokal dan diabaikan Git; file-file itu tidak ikut push. Impor ulang pada clone baru membutuhkan salinan workbook yang sama atau sinkronisasi API. `ship-particular.csv` juga lokal dan tidak ikut push; tanpa file ini pembandingan spesifikasi kapal menjadi tidak tersedia, tetapi analisis utama tetap berjalan.
 
-## Daftar seluruh 66 MFO hampir nol
+## Daftar seluruh 58 MFO hampir nol
 
-Aturan: MFO voyage ≤100 L, jarak ≥100 NM, kapal memiliki ≥20 laporan At Sea pada periode sama dan ≥90% di antaranya mencatat MFO >100 L. Semua lokasi di bawah berada di workbook Arrival, sheet **Report**. Ini **indikasi untuk verifikasi**, bukan 66 kesalahan yang terbukti. Daftar dapat dibuat ulang dengan `docker compose exec -T app php scripts/trace_maritime_source.php --low-mfo`.
+Aturan: MFO voyage ≤100 L, jarak ≥100 NM, kapal memiliki ≥20 laporan At Sea pada periode sama dan ≥90% di antaranya mencatat MFO >100 L. Semua lokasi di bawah berada di workbook Arrival, sheet **Report**. Ini **indikasi untuk verifikasi**, bukan 58 kesalahan yang terbukti. Daftar dapat dibuat ulang dengan `docker compose exec -T app php scripts/trace_maritime_source.php --low-mfo`.
 
 | Baris Excel | DB ID | Kapal | Arrival (WIB) | Rute | MFO (L) | HSD (L) |
 |---:|---:|---|---|---|---:|---:|
-| 71 | 70 | RUM | 2025-09-26 13:24 | JAKARTA → KETAPANG | 37 | 1704 |
-| 199 | 197 | RAH | 2025-10-14 10:00 | JAKARTA → SAMARINDA | 0 | 668 |
-| 253 | 251 | RAH | 2025-10-21 06:54 | SEMARANG → JAKARTA | 0 | 1193 |
-| 297 | 295 | RAH | 2025-10-27 12:00 | TANJUNG PRIOK → SAMARINDA | 0 | 871 |
-| 429 | 426 | RET | 2025-11-14 12:42 | SURABAYA → SAMARINDA | 60 | 1596 |
-| 431 | 428 | MAG | 2025-11-15 12:00 | JAKARTA → SURABAYA | 0 | 822 |
-| 485 | 482 | ASG | 2025-11-22 13:36 | SAMARINDA → JAKARTA | 0 | 945 |
-| 489 | 486 | REN | 2025-11-22 21:00 | BANJARMASIN → SURABAYA | 0 | 4212 |
-| 532 | 530 | RUM | 2025-11-29 13:35 | KETAPANG → PONTIANAK | 0 | 1286 |
-| 622 | 619 | RUM | 2025-12-13 12:00 | JAKARTA → PONTIANAK | 0 | 1091 |
-| 625 | 622 | MAG | 2025-12-13 13:18 | KENADRI → SURABAYA | 0 | 677 |
-| 654 | 651 | MAG | 2025-12-18 12:42 | SURABAYA → PALU | 0 | 1331 |
-| 734 | 731 | RAH | 2025-12-30 12:12 | SAMARINDA → SURABAYA | 0 | 225 |
-| 1273 | 1271 | HAY | 2026-01-04 18:30 | MERAUKE → TIMIKA | 0 | 547 |
-| 1896 | 1894 | RAH | 2026-01-07 18:30 | SAMARINDA → SURABAYA | 0 | 2114 |
-| 823 | 820 | RET | 2026-01-13 05:12 | SURABAYA → SAMARINDA | 0 | 7575 |
-| 838 | 835 | REN | 2026-01-14 12:48 | KETAPANG → PONTIANAK | 66 | 445 |
-| 912 | 907 | RET | 2026-01-26 12:48 | SAMARINDA → SURABAYA | 67 | 1908 |
-| 923 | 918 | ASG | 2026-01-29 12:00 | BANJARMASIN → JAKARTA | 0 | 2544 |
-| 2223 | 2220 | HAS | 2026-02-08 17:12 | MAKASSAR → SURABAYA | 0 | 10350 |
-| 1058 | 1056 | RAH | 2026-02-21 11:36 | TIMIKA → SURABAYA | 0 | 708 |
-| 1098 | 1096 | OSA | 2026-02-27 12:36 | JAKARTA → BANJARMASIN | 0 | 304 |
-| 1183 | 1181 | RUM | 2026-03-14 12:00 | PONTIANAK → JAKARTA | 0 | 1993 |
-| 1198 | 1196 | OSA | 2026-03-16 11:54 | JAKARTA → BANJARMASIN | 0 | 591 |
-| 1925 | 1923 | RAH | 2026-04-07 19:30 | SURABAYA → SAMARINDA | 0 | 2106 |
-| 1343 | 1340 | RAH | 2026-04-15 11:30 | SURABAYA → BALIKPAPAN | 0 | 2107 |
-| 1412 | 1409 | OSA | 2026-04-27 12:30 | JAKARTA → BANJARMASIN | 0 | 546 |
-| 1949 | 1947 | KLE | 2026-05-07 19:42 | JAKARTA → BALIKPAPAN | 0 | 750 |
-| 1550 | 1548 | RAH | 2026-05-20 11:48 | SAMARINDA → SURABAYA | 0 | 1515 |
-| 1555 | 1553 | REN | 2026-05-20 12:30 | PONTIANAK → JAKARTA | 0 | 3453 |
-| 1579 | 1577 | ASG | 2026-05-25 13:18 | BANJARMASIN → JAKARTA | 0 | 1902 |
-| 1608 | 1606 | RUM | 2026-05-30 11:54 | JAKARTA → KETAPANG | 0 | 1603 |
-| 1662 | 1660 | RAH | 2026-06-06 15:30 | SURABAYA → SAMARINDA | 0 | 1695 |
-| 2606 | 2604 | TIT | 2026-06-09 23:30 | AMBON → TUAL | 12 | 953 |
-| 1728 | 1726 | RUM | 2026-06-13 10:42 | PONTIANAK → JAKARTA | 0 | 2143 |
-| 1814 | 1812 | BKU | 2026-06-21 18:06 | MAKASSAR → TANGKIANG | 0 | 1463 |
-| 1889 | 1887 | OSA | 2026-06-30 21:24 | SURABAYA → MAKASSAR | 0 | 4550 |
-| 1666 | 1664 | RUM | 2026-07-06 08:18 | JAKARTA → PONTIANAK | 0 | 6203 |
-| 1959 | 1957 | HAS | 2026-07-07 22:42 | SURABAYA → MAKASSAR | 9 | 4170 |
-| 2007 | 2005 | OSA | 2026-07-13 16:00 | KENDARI → SURABAYA | 0 | 1989 |
-| 2009 | 2007 | VEI | 2026-07-14 04:00 | JAYAPURA → BIAK | 0 | 15133 |
-| 2017 | 2015 | RAH | 2026-07-14 09:54 | SAMARINDA → SURABAYA | 0 | 982 |
-| 2047 | 2045 | RUM | 2026-07-17 07:30 | PONTIANAK → JAKARTA | 0 | 9468 |
-| 2046 | 2044 | RAH | 2026-07-17 12:00 | SURABAYA → SAMARINDA | 0 | 1755 |
-| 2090 | 2088 | HAS | 2026-07-21 20:36 | TIMIKA → MERAUKE | 0 | 5711 |
-| 2094 | 2092 | MAG | 2026-07-22 12:42 | MAKASSAR → SAMARINDA | 0 | 540 |
-| 2168 | 2165 | VEI | 2026-07-29 04:00 | JAKARTA → MAKASSAR | 0 | 15631 |
-| 2198 | 2195 | RAH | 2026-07-31 11:30 | SURABAYA → BALIKPAPAN | 0 | 246 |
-| 2364 | 2361 | HAS | 2026-08-14 18:36 | MAKASSAR → TIMIKA | 0 | 4754 |
-| 2362 | 2359 | TIT | 2026-08-14 22:00 | AMBON → KAIMANA | 16 | 981 |
-| 2389 | 2386 | TIT | 2026-08-16 19:48 | KAIMANA → FAK FAK | 6 | 1330 |
-| 2417 | 2414 | PRI | 2026-08-19 14:42 | BERAU → SURABAYA | 0 | 2955 |
-| 2430 | 2427 | TIT | 2026-08-21 02:30 | FAKFAK → AMBON | 11 | 1837 |
-| 2455 | 2452 | ASN | 2026-08-23 09:30 | PALU → SURABAYA | 0 | 1108 |
-| 2488 | 2485 | MAG | 2026-08-26 09:29 | BATULICIN → SURABAYA | 0 | 1003 |
-| 2490 | 2487 | PNN | 2026-08-26 15:12 | BANJARMASIN → JAKARTA | 85 | 1432 |
-| 2540 | 2538 | PRA | 2026-08-30 13:00 | JAKARTA → BATAM | 80 | 496 |
-| 2538 | 2536 | TIT | 2026-08-31 04:00 | FAKFAK → AMBON | 12 | 1813 |
-| 1309 | 1307 | VEI | 2026-09-04 10:30 | NUNUKAN → SURABAYA | 0 | 11748 |
-| 2632 | 2630 | RUM | 2026-09-09 16:24 | PONTIANAK → JAKARTA | 0 | 1778 |
-| 2640 | 2638 | BGI | 2026-09-09 21:30 | JAKARTA → BANJARMASIN | 13 | 311 |
-| 2692 | 2690 | PRI | 2026-09-15 10:42 | BERAU → SURABAYA | 0 | 2351 |
-| 2691 | 2689 | ASN | 2026-09-15 12:30 | SURABAY → BANJARMASIN | 25 | 2322 |
-| 2703 | 2701 | OSA | 2026-09-16 12:24 | SURABAYA → BELAWAN | 0 | 1820 |
-| 2706 | 2704 | RUM | 2026-09-16 14:36 | PONTIANAK → JAKARTA | 0 | 2764 |
-| 2716 | 2714 | OGA | 2026-09-17 07:24 | JAKARTA → SURABAYA | 25 | 1150 |
+| 71 | 70 | RUM | 2025-09-26 13:24:00 | JAKARTA → KETAPANG | 37 | 1704 |
+| 253 | 251 | RAH | 2025-10-21 06:54:00 | SEMARANG → JAKARTA | 0 | 1193 |
+| 297 | 295 | RAH | 2025-10-27 12:00:00 | TANJUNG PRIOK → SAMARINDA | 0 | 871 |
+| 429 | 426 | RET | 2025-11-14 12:42:00 | SURABAYA → SAMARINDA | 60 | 1596 |
+| 431 | 428 | MAG | 2025-11-15 12:00:00 | JAKARTA → SURABAYA | 0 | 822 |
+| 485 | 482 | ASG | 2025-11-22 13:36:00 | SAMARINDA → JAKARTA | 0 | 945 |
+| 489 | 486 | REN | 2025-11-22 21:00:00 | BANJARMASIN → SURABAYA | 0 | 4212 |
+| 532 | 530 | RUM | 2025-11-29 13:35:00 | KETAPANG → PONTIANAK | 0 | 1286 |
+| 654 | 651 | MAG | 2025-12-18 12:42:00 | SURABAYA → PALU | 0 | 1331 |
+| 734 | 731 | RAH | 2025-12-30 12:12:00 | SAMARINDA → SURABAYA | 0 | 225 |
+| 1273 | 1271 | HAY | 2026-01-04 18:30:00 | MERAUKE → TIMIKA | 0 | 547 |
+| 1896 | 1894 | RAH | 2026-01-07 18:30:00 | SAMARINDA → SURABAYA | 0 | 2114 |
+| 838 | 835 | REN | 2026-01-14 12:48:00 | KETAPANG → PONTIANAK | 66 | 445 |
+| 912 | 907 | RET | 2026-01-26 12:48:00 | SAMARINDA → SURABAYA | 67 | 1908 |
+| 923 | 918 | ASG | 2026-01-29 12:00:00 | BANJARMASIN → JAKARTA | 0 | 2544 |
+| 2223 | 2220 | HAS | 2026-02-08 17:12:00 | MAKASSAR → SURABAYA | 0 | 9783 |
+| 1058 | 1056 | RAH | 2026-02-21 11:36:00 | TIMIKA → SURABAYA | 0 | 708 |
+| 1098 | 1096 | OSA | 2026-02-27 12:36:00 | JAKARTA → BANJARMASIN | 0 | 304 |
+| 1198 | 1196 | OSA | 2026-03-16 11:54:00 | JAKARTA → BANJARMASIN | 0 | 591 |
+| 1925 | 1923 | RAH | 2026-04-07 19:30:00 | SURABAYA → SAMARINDA | 0 | 2106 |
+| 1343 | 1340 | RAH | 2026-04-15 11:30:00 | SURABAYA → BALIKPAPAN | 0 | 2107 |
+| 1412 | 1409 | OSA | 2026-04-27 12:30:00 | JAKARTA → BANJARMASIN | 0 | 546 |
+| 1949 | 1947 | KLE | 2026-05-07 19:42:00 | JAKARTA → BALIKPAPAN | 0 | 750 |
+| 1550 | 1548 | RAH | 2026-05-20 11:48:00 | SAMARINDA → SURABAYA | 0 | 1515 |
+| 1555 | 1553 | REN | 2026-05-20 12:30:00 | PONTIANAK → JAKARTA | 0 | 3453 |
+| 1579 | 1577 | ASG | 2026-05-25 13:18:00 | BANJARMASIN → JAKARTA | 0 | 1902 |
+| 1608 | 1606 | RUM | 2026-05-30 11:54:00 | JAKARTA → KETAPANG | 0 | 1603 |
+| 1662 | 1660 | RAH | 2026-06-06 15:30:00 | SURABAYA → SAMARINDA | 0 | 1695 |
+| 2606 | 2604 | TIT | 2026-06-09 23:30:00 | AMBON → TUAL | 12 | 953 |
+| 1728 | 1726 | RUM | 2026-06-13 10:42:00 | PONTIANAK → JAKARTA | 0 | 2143 |
+| 1814 | 1812 | BKU | 2026-06-21 18:06:00 | MAKASSAR → TANGKIANG | 0 | 1463 |
+| 1889 | 1887 | OSA | 2026-06-30 21:24:00 | SURABAYA → MAKASSAR | 0 | 4550 |
+| 1959 | 1957 | HAS | 2026-07-07 22:42:00 | SURABAYA → MAKASSAR | 9 | 4170 |
+| 2007 | 2005 | OSA | 2026-07-13 16:00:00 | KENDARI → SURABAYA | 0 | 1989 |
+| 2009 | 2007 | VEI | 2026-07-14 04:00:00 | JAYAPURA → BIAK | 0 | 15133 |
+| 2017 | 2015 | RAH | 2026-07-14 09:54:00 | SAMARINDA → SURABAYA | 0 | 982 |
+| 2047 | 2045 | RUM | 2026-07-17 07:30:00 | PONTIANAK → JAKARTA | 0 | 9468 |
+| 2046 | 2044 | RAH | 2026-07-17 12:00:00 | SURABAYA → SAMARINDA | 0 | 1755 |
+| 2090 | 2088 | HAS | 2026-07-21 20:36:00 | TIMIKA → MERAUKE | 0 | 5711 |
+| 2094 | 2092 | MAG | 2026-07-22 12:42:00 | MAKASSAR → SAMARINDA | 0 | 540 |
+| 2168 | 2165 | VEI | 2026-07-29 04:00:00 | JAKARTA → MAKASSAR | 0 | 15631 |
+| 2198 | 2195 | RAH | 2026-07-31 11:30:00 | SURABAYA → BALIKPAPAN | 0 | 246 |
+| 2364 | 2361 | HAS | 2026-08-14 18:36:00 | MAKASSAR → TIMIKA | 0 | 4754 |
+| 2362 | 2359 | TIT | 2026-08-14 22:00:00 | AMBON → KAIMANA | 16 | 981 |
+| 2389 | 2386 | TIT | 2026-08-16 19:48:00 | KAIMANA → FAK FAK | 6 | 1330 |
+| 2417 | 2414 | PRI | 2026-08-19 14:42:00 | BERAU → SURABAYA | 0 | 2955 |
+| 2430 | 2427 | TIT | 2026-08-21 02:30:00 | FAKFAK → AMBON | 11 | 1837 |
+| 2455 | 2452 | ASN | 2026-08-23 09:30:00 | PALU → SURABAYA | 0 | 1108 |
+| 2488 | 2485 | MAG | 2026-08-26 09:29:00 | BATULICIN → SURABAYA | 0 | 1003 |
+| 2490 | 2487 | PNN | 2026-08-26 15:12:00 | BANJARMASIN → JAKARTA | 85 | 1432 |
+| 2540 | 2538 | PRA | 2026-08-30 13:00:00 | JAKARTA → BATAM | 80 | 496 |
+| 2538 | 2536 | TIT | 2026-08-31 04:00:00 | FAKFAK → AMBON | 12 | 1813 |
+| 1309 | 1307 | VEI | 2026-09-04 10:30:00 | NUNUKAN → SURABAYA | 0 | 11748 |
+| 2640 | 2638 | BGI | 2026-09-09 21:30:00 | JAKARTA → BANJARMASIN | 13 | 311 |
+| 2692 | 2690 | PRI | 2026-09-15 10:42:00 | BERAU → SURABAYA | 0 | 2351 |
+| 2691 | 2689 | ASN | 2026-09-15 12:30:00 | SURABAY → BANJARMASIN | 25 | 2322 |
+| 2706 | 2704 | RUM | 2026-09-16 14:36:00 | PONTIANAK → JAKARTA | 0 | 2764 |
+| 2716 | 2714 | OGA | 2026-09-17 07:24:00 | JAKARTA → SURABAYA | 25 | 1150 |
+
+## Akar masalah pairing (ditemukan 24 September 2026)
+
+**Satu Departure dipakai banyak Arrival.** `matchingDeparture` lama memilih Departure terbaru ≤ Arrival tanpa menandai terpakai: 292 Departure dipakai >1 Arrival (654 voyage, 362 di antaranya Arrival non-pertama). Contoh: departure RUM KETAPANG 19-09-2026 16:48 dipakai ID 20 (tiba 20-09, 10,6 knot, benar) DAN ID 76 (tiba 27-09, 0,8 knot, salah). Ini menjelaskan mayoritas flag `invalid_speed` — salah kita, bukan human error.
+
+**Perbaikan:** `app/Services/VoyageMatcher.php` (matching kronologis eksklusif, jendela 30 hari) dipakai importer Excel dan sync API. Setelah import ulang: grup dipakai-ulang 292 → 3 (654 → 6 voyage); contoh ID 76 kini jujur tanpa pasangan. `invalid_speed` 317 → 184; sisanya pola serupa (waktu tunggu/operasi atau pasangan tak tersedia) dan tetap di-flag.
+
+**Validasi independen vs DVS:** `php scripts/validate_pairs_dvs.php` → 137/162 voyage Juli 2026 selaras dengan port call DVS (±36 jam, 84,6%, konservatif karena 5 contoh tak selaras berangkat Juni di luar cakupan etd DVS).
+
+**Forensik tanggal:** isi workbook teramati = string `d-m-Y H:i` (1631 Arrival, 1610 Departure), serial Excel numerik (1094/1059), ISO `tanggal` — semuanya ditangani importer; tidak ada kesalahan parse sistematis. Format tanggal-only (`d/m/Y` tanpa jam) ditambahkan sebagai pertahanan. Dugaan "human error format tanggal" massal **tidak terbukti**; yang terbukti human error di data: 193 Arrival masa depan di Excel, 1 salin-ROB, MFO nol yang perlu konfirmasi.
+
+**DVS (`data-dvs-2tahun.xls`, lokal, tidak di-commit):** 1.145 port call (eta/etb/etd `d/m/Y H:i` tegas, from_port kode UN seperti IDBTW, rute kumulatif, nomor voyage `NN/YYYY`, 76 kapal, overlap 60/62 kapal DB). Cakupan aktual ± Juni–Agustus 2026. Kolom VOYAGE workbook Departure campur aduk (`10`, `25/PRA/2025`, `27/2025`, serial `45992`) sehingga pairing nomor-voyage belum dapat diandalkan — pencocokan kronologis eksklusif tetap dipakai.
+
+## Pertanyaan untuk mentor (tertunda verifikasi wifi perusahaan)
+
+1. **Mapping report_id noon**: kode memakai 12=Departure, 13=Arrival (sesuai README dan EAV `reportname` di Excel). Konfirmasi dari sisi API: request `report_id=13` untuk TIT mengembalikan Arrival atau Departure? Mapping kini konfigurabel (`BUNKER_NOON_DEPARTURE_ID`, `BUNKER_NOON_ARRIVAL_ID`, `BUNKER_SEA_REPORT_ID`, `BUNKER_PORT_REPORT_ID`) agar koreksi tak perlu ubah kode.
+2. **Normalisasi nomor voyage**: format DVS `NN/YYYY` vs workbook campur — adakah kanoniknya untuk pairing pasti?
+3. **MFO nol**: nol = tidak pakai, alih HSD, atau tak terisi? (Daftar 58 baris di atas + KLE/VEI/TIT sebagai contoh HSD-dominan.)
+4. **ROB vs konsumsi**: kolom resmi pembelian + cadangan operasional dihitung bagaimana?
+5. **Checklist saat wifi tersedia**: (a) `bunker:sync-daily --date=HARI_INI` dan `--month` + lihat progress di console dan widget "Sinkron API terakhir"; (b) bandingkan 1 kapal (cth TIT) API vs Excel; (c) pastikan `sync_progress` terisi `done`; (d) API hanya untuk tanggal lampau — pastikan tak ada arrival masa depan baru dari API.
+
+Asumsi blind-API yang dipakai (mudah revert bila salah): body noon memakai `tanggal_start/tanggal_end/report_id[/vessel_code]`; `BunkerAnalysisService` memakai base_url config (sebelumnya konstanta mengabaikan env!); payload mentah EAV disimpan utuh di `raw_payload` harian.
 
 ## Cara verifikasi dan tindak lanjut
 
@@ -197,4 +211,4 @@ docker compose exec -T app php artisan test
 docker compose ps
 ```
 
-Saat audit diperbarui, 13 tes Laravel (83 asersi) dan 4 tes Python lulus, Blade berhasil dikompilasi, dan daftar 66 baris MFO cocok persis dengan pelacak workbook. Container aplikasi/forecast/scheduler/nginx sudah direstart dan sehat; percobaan rebuild image berhenti karena unduhan paket Composer terakhir macet di 99%. Kode tetap aktif lewat bind mount dan model terlatih tersimpan di volume Docker. Tindak lanjut: konfirmasi apakah pasangan Departure kandidat memang voyage yang sama; konfirmasi arti nilai nol dan kasus ROB tersalin; cocokkan definisi konsumsi Arrival vs At Sea beserta periode pukul 12; validasi ulang saat data API tersedia per kapal/rute dan cakupan P90. API laporan harian yang lama menyimpan agregat per kapal/tanggal/sesi, tetapi tidak selalu payload mentah sehingga kolom sumber lengkap di penjelajah hanya terjamin untuk impor Excel. Data cuaca/muatan/draft baru berguna bila terkait waktu dan posisi voyage. Sampai semua ini terpenuhi, status **belum layak pembelian otomatis** harus dipertahankan.
+Saat audit diperbarui, 32 tes Laravel (196 asersi) dan 4 tes Python lulus, Blade berhasil dikompilasi, daftar 58 baris MFO cocok dengan pelacak workbook, dan validasi DVS 84,6%. Container aplikasi/forecast/scheduler/nginx sudah direstart dan sehat; percobaan rebuild image berhenti karena unduhan paket Composer terakhir macet di 99%. Kode tetap aktif lewat bind mount dan model terlatih tersimpan di volume Docker. Tindak lanjut: konfirmasi apakah pasangan Departure kandidat memang voyage yang sama; konfirmasi arti nilai nol dan kasus ROB tersalin; cocokkan definisi konsumsi Arrival vs At Sea beserta periode pukul 12; validasi ulang saat data API tersedia per kapal/rute dan cakupan P90. API laporan harian yang lama menyimpan agregat per kapal/tanggal/sesi, tetapi tidak selalu payload mentah sehingga kolom sumber lengkap di penjelajah hanya terjamin untuk impor Excel. Data cuaca/muatan/draft baru berguna bila terkait waktu dan posisi voyage. Sampai semua ini terpenuhi, status **belum layak pembelian otomatis** harus dipertahankan.
