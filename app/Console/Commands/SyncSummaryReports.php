@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\SummaryReportService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -56,6 +57,11 @@ class SyncSummaryReports extends Command
             $this->newLine();
             $this->info("Synchronized {$totalDepartures} departures and {$totalArrivals} arrivals ({$totalSkipped} skipped) over {$days} day(s).");
             return self::SUCCESS;
+        } catch (ConnectionException $connectionException) {
+            report($connectionException);
+            $this->error('API tidak terjangkau. Periksa wifi/VPN perusahaan lalu ulangi.');
+
+            return self::FAILURE;
         } catch (Throwable $exception) {
             report($exception);
             $this->error($exception->getMessage());

@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\BunkerAnalysisService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -74,6 +75,18 @@ class SyncDailyBunkerConsumption extends Command
                 ]], ['sync_type', 'target_date'], ['total', 'done', 'status', 'message', 'updated_at']);
                 try {
                     $result = $bunkerAnalysis->syncForDate($reportDate);
+                } catch (ConnectionException $connectionException) {
+                    report($connectionException);
+                    DB::table('sync_progress')->where('sync_type', 'daily')
+                        ->where('target_date', $reportDate->toDateString())
+                        ->update(['status' => 'failed',
+                            'message' => 'API tidak terjangkau. Periksa wifi/VPN perusahaan lalu ulangi.',
+                            'updated_at' => now()->toDateTimeString()]);
+                    $bar->finish();
+                    $this->newLine();
+                    $this->error('API tidak terjangkau. Periksa wifi/VPN perusahaan lalu ulangi.');
+
+                    return self::FAILURE;
                 } catch (Throwable $dayException) {
                     report($dayException);
                     DB::table('sync_progress')->where('sync_type', 'daily')

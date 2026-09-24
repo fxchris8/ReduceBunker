@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Services\SummaryReportService;
 use Carbon\Carbon;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -105,8 +106,7 @@ class ApiSyncTest extends TestCase
     }
 
     public function test_arrival_rows_missing_key_fields_are_counted_as_skipped(): void
-    {
-        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+    {        config(['services.bunker_api.base_url' => 'http://bunker.test']);
         Http::fake([
             'http://bunker.test/get-summary-noon-report' => Http::response(['data' => [
                 ['vesselid' => 'TST', 'DESTINATION' => 'TUAL', 'ARRIVAL DATE' => '09/06/2026 23:30'],
@@ -120,6 +120,24 @@ class ApiSyncTest extends TestCase
             $this->assertSame(1, $result['arrivals_skipped']);
         } finally {
             DB::table('voyages')->where('vessel_id', 'TST')->delete();
+        }
+    }
+
+    public function test_daily_sync_aborts_fast_when_api_unreachable(): void
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        Http::fake(['http://bunker.test/*' => function () {
+            throw new ConnectionException('Connection timed out');
+        }]);
+        try {
+            $this->artisan('bunker:sync-daily', ['--from' => '2026-08-02', '--to' => '2026-08-05'])
+                ->expectsOutputToContain('tidak terjangkau')
+                ->assertFailed();
+            $this->assertSame(1, DB::table('sync_progress')->where('sync_type', 'daily')
+                ->whereIn('target_date', ['2026-08-02', '2026-08-03', '2026-08-04', '2026-08-05'])->count());
+        } finally {
+            DB::table('sync_progress')->where('sync_type', 'daily')
+                ->whereIn('target_date', ['2026-08-02', '2026-08-03', '2026-08-04', '2026-08-05'])->delete();
         }
     }
 }
