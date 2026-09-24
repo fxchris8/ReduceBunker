@@ -275,16 +275,15 @@ class MaritimeReportService
         }
         $departure = $row->departure_at ? Carbon::parse($row->departure_at) : null;
         $arrival = $row->arrival_at ? Carbon::parse($row->arrival_at) : null;
-        $verified = (bool) ($row->departure_payload && $departure && $arrival && $arrival->gt($departure));
+        $futureArrival = (bool) ($arrival && $arrival->gt(today('Asia/Jakarta')->endOfDay()));
+        $verified = (bool) ($row->departure_payload && $departure && $arrival
+            && $arrival->gt($departure) && !$futureArrival);
         $hours = $verified ? $departure->diffInMinutes($arrival) / 60 : null;
         $distance = (float) $row->distance_nm;
         $speed = $verified && $hours > 0 ? $distance / $hours : null;
         $arrivalPayload = json_decode($row->arrival_payload ?? '', true);
         $departurePayload = json_decode($row->departure_payload ?? '', true);
-        $engine = $this->engineFuel(array_merge(
-            is_array($arrivalPayload) ? $arrivalPayload : [],
-            is_array($departurePayload) ? $departurePayload : []
-        ));
+        $engine = $this->engineFuelTotal($arrivalPayload, $departurePayload);
         $daily = [];
         if ($departure && $arrival) {
             $daily = DB::table('vessel_consumption_daily')->where('vessel_id', $row->vessel_id)
@@ -295,7 +294,7 @@ class MaritimeReportService
         $specs = $this->shipParticulars();
 
         return [
-            'voyage' => $row, 'verified' => $verified,
+            'voyage' => $row, 'verified' => $verified, 'future_arrival' => $futureArrival,
             'vessel_name' => $names[$row->vessel_id] ?? $specs[$row->vessel_id]['name'] ?? $row->vessel_id,
             'hours' => $hours === null ? null : round($hours, 1),
             'speed_knots' => $speed === null ? null : round($speed, 1),
@@ -312,6 +311,7 @@ class MaritimeReportService
             ->whereNotNull('departure_payload')->whereNotNull('departure_at')->whereNotNull('arrival_at')
             ->where('arrival_at', '>=', $start->toDateTimeString())
             ->where('departure_at', '<=', $end->toDateTimeString())
+            ->where('arrival_at', '<=', today('Asia/Jakarta')->endOfDay()->toDateTimeString())
             ->orderBy('departure_at')->get()
             ->filter(fn ($row) => Carbon::parse($row->arrival_at)->gt(Carbon::parse($row->departure_at))
                 && (float) $row->distance_nm > 0)->values();
@@ -455,15 +455,10 @@ class MaritimeReportService
         $ae = 0.0;
         $other = 0.0;
         foreach ($rows as $row) {
-            $payload = json_decode($row->arrival_payload ?? '', true);
-            if (!is_array($payload)) {
-                continue;
-            }
-            $departurePayload = json_decode($row->departure_payload ?? '', true);
-            if (is_array($departurePayload)) {
-                $payload = array_merge($payload, $departurePayload);
-            }
-            $engines = $this->engineFuel($payload);
+            $engines = $this->engineFuelTotal(
+                json_decode($row->arrival_payload ?? '', true),
+                json_decode($row->departure_payload ?? '', true)
+            );
             $me += $engines['me'];
             $ae += $engines['ae'];
             $other += $engines['other'];
@@ -480,18 +475,49 @@ class MaritimeReportService
 
     public function engineFuel(array $payload): array
     {
-        $num = fn ($key) => (float) str_replace(',', '.', (string) ($payload[$key] ?? 0));
-        $me = $num('M/E MFO CONSUMPTION AT SEA') + $num('M/E MFO CONSUMPTION AT MANEUVERING')
-            + $num('M/E HSD CONSUMPTION AT SEA') + $num('M/E HSD AT SEA')
-            + $num('M/E HSD MANEUVERING');
-        $ae = $num('A/E MFO CONSUMPTION AT SEA') + $num('A/E MFO CONSUMPTION AT MANEUVERING')
-            + $num('A/E HSD CONSUMPTION AT SEA') + $num('A/E HSD AT SEA')
-            + $num('A/E HSD MANEUVERING');
-        $other = $num('BOILER MFO CONSUMPTION AT SEA') + $num('BOILER MFO CONSUMPTION AT MANEUVERING')
-            + $num('BOILER HSD CONSUMPTION AT SEA') + $num('BOILER HSD AT SEA')
-            + $num('BOILER HSD MANEUVERING') + $num('GENSET CONSUM HSD');
+        // Kunci persis mengikuti importer (ImportBunkerExcel + SummaryReportService);
+        // angka mengikuti number(): koma→titik hanya bila tanpa titik, selain itu koma dihapus.
+        $num = function ($key) use ($payload) {
+            $value = $payload[$key] ?? null;
+            if ($value === null || $value === '') {
+                return 0.0;
+            }
+            if (is_numeric($value)) {
+                return (float) $value;
+            }
+            $value = trim((string) $value);
+            $value = str_contains($value, ',') && !str_contains($value, '.')
+                ? str_replace(',', '.', $value)
+                : str_replace(',', '', $value);
 
-        return ['me' => round($me, 2), 'ae' => round($ae, 2), 'other' => round($other, 2)];
+            return is_numeric($value) ? (float) $value : 0.0;
+        };
+        $sum = fn (array $keys) => round(array_sum(array_map($num, $keys)), 2);
+
+        return [
+            'me' => $sum(['M/E MFO CONSUMPTION AT SEA', 'M/E MFO CONSUMPTION AT MANEUVERING',
+                'M/E HSD CONSUMPTION AT SEA', 'M/E HSD CONSUMPTION AT MANEUVERING']),
+            'ae' => $sum(['A/E MFO CONSUMPTION AT SEA', 'A/E MFO CONSUMPTION AT MANEUVERING',
+                'A/E HSD CONSUMPTION AT SEA', 'A/E HSD CONSUMPTION AT MANEUVERING']),
+            'other' => $sum(['BOILER MFO CONSUMPTION AT SEA', 'BOILER MFO CONSUMPTION AT MANEUVERING',
+                'BOILER HSD CONSUMPTION AT SEA', 'BOILER HSD CONSUMPTION AT MANEUVERING']),
+        ];
+    }
+
+    public function engineFuelTotal(mixed ...$payloads): array
+    {
+        $total = ['me' => 0.0, 'ae' => 0.0, 'other' => 0.0];
+        foreach ($payloads as $payload) {
+            if (!is_array($payload)) {
+                continue;
+            }
+            $engines = $this->engineFuel($payload);
+            $total['me'] += $engines['me'];
+            $total['ae'] += $engines['ae'];
+            $total['other'] += $engines['other'];
+        }
+
+        return ['me' => round($total['me'], 2), 'ae' => round($total['ae'], 2), 'other' => round($total['other'], 2)];
     }
 
     private function dailySummary(Carbon $start, Carbon $end, ?string $vesselId = null): array

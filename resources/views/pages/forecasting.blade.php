@@ -76,7 +76,7 @@
                     </table></div>
                     @if(($prediction['engine_reference']['samples'] ?? 0) > 0)
                         @php $ref = $prediction['engine_reference']; @endphp
-                        <p class="mt-3 text-sm text-gray-600"><strong>Acuan historis per engine</strong> ({{ $ref['samples'] }} voyage kapal-rute ini, bukan prediksi): ME {{ number_format($ref['me'], 0, ',', '.') }} L · AE {{ number_format($ref['ae'], 0, ',', '.') }} L · boiler+genset {{ number_format($ref['other'], 0, ',', '.') }} L. ME = mesin induk, AE = mesin bantu.</p>
+                        <p class="mt-3 text-sm text-gray-600"><strong>Acuan historis per engine</strong> — rata-rata per voyage dari {{ $ref['samples'] }} voyage kapal-rute ini (maks 200 terbaru, tanpa arrival masa depan; bukan prediksi): ME {{ number_format($ref['me'], 0, ',', '.') }} L · AE {{ number_format($ref['ae'], 0, ',', '.') }} L · boiler+genset {{ number_format($ref['other'], 0, ',', '.') }} L. ME = mesin induk, AE = mesin bantu.</p>
                     @endif
                     @php $validation = $prediction['metadata']; @endphp
                     <div class="mt-4 rounded bg-gray-50 p-3 text-sm">

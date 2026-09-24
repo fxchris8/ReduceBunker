@@ -65,6 +65,68 @@ class ForecastServiceTest extends TestCase
         $this->actingAs($user)->post('/forecasting', [
             'vessel_id' => 'HAY', 'departure_port' => 'MERAUKE', 'destination' => 'TIMIKA',
             'distance_nm' => 500, 'planned_speed' => 12,
+        ])->assertOk()->assertSee('Acuan historis')->assertSee('rata-rata');
+    }
+
+    public function test_forecast_engine_reference_excludes_future_voyages(): void
+    {
+        config(['services.forecast.url' => 'http://forecast:8000']);
+        Http::fake([
+            'http://forecast:8000/predict' => Http::response([
+                'basis' => 'kapal + rute', 'basis_samples' => 5, 'distance_warning' => false,
+                'typical_distance_nm' => 500, 'purchase_ready' => false,
+                'duration_hours' => ['p10' => 20, 'p50' => 24, 'p90' => 30],
+                'total_mfo' => ['p10' => 100, 'p50' => 120, 'p90' => 150],
+                'total_hsd' => ['p10' => 20, 'p50' => 25, 'p90' => 30],
+                'metadata' => [
+                    'validation_rows' => 10, 'validated_from' => '2026-01-01', 'validated_until' => '2026-02-01',
+                    'metrics' => [
+                        'total_mfo' => ['wape' => 50.0, 'p10_p90_coverage' => 80.0, 'p90_upper_coverage' => 85.0],
+                        'total_hsd' => ['wape' => 40.0, 'p10_p90_coverage' => 82.0, 'p90_upper_coverage' => 88.0],
+                        'duration_hours' => ['wape' => 45.0],
+                    ],
+                    'source_counts' => ['excel' => 10],
+                ],
+            ]),
+        ]);
+        $user = new User(['name' => 'Admin Bunker', 'username' => 'adminBunker', 'role' => 'admin']);
+        $user->id = 1;
+
+        // RET BANJARMASIN→SURABAYA: 2 voyage berpayload, 1 di antaranya future → acuan memakai 1.
+        $this->actingAs($user)->post('/forecasting', [
+            'vessel_id' => 'RET', 'departure_port' => 'BANJARMASIN', 'destination' => 'SURABAYA',
+            'distance_nm' => 500, 'planned_speed' => 12,
+        ])->assertOk()->assertSee('1 voyage');
+    }
+
+    public function test_forecast_engine_reference_shown_when_daily_predict_fails(): void
+    {
+        config(['services.forecast.url' => 'http://forecast:8000']);
+        Http::fake([
+            'http://forecast:8000/predict' => Http::response([
+                'basis' => 'kapal + rute', 'basis_samples' => 5, 'distance_warning' => false,
+                'typical_distance_nm' => 500, 'purchase_ready' => false,
+                'duration_hours' => ['p10' => 20, 'p50' => 24, 'p90' => 30],
+                'total_mfo' => ['p10' => 100, 'p50' => 120, 'p90' => 150],
+                'total_hsd' => ['p10' => 20, 'p50' => 25, 'p90' => 30],
+                'metadata' => [
+                    'validation_rows' => 10, 'validated_from' => '2026-01-01', 'validated_until' => '2026-02-01',
+                    'metrics' => [
+                        'total_mfo' => ['wape' => 50.0, 'p10_p90_coverage' => 80.0, 'p90_upper_coverage' => 85.0],
+                        'total_hsd' => ['wape' => 40.0, 'p10_p90_coverage' => 82.0, 'p90_upper_coverage' => 88.0],
+                        'duration_hours' => ['wape' => 45.0],
+                    ],
+                    'source_counts' => ['excel' => 10],
+                ],
+            ]),
+        ]);
+        $user = new User(['name' => 'Admin Bunker', 'username' => 'adminBunker', 'role' => 'admin']);
+        $user->id = 1;
+
+        // predict-daily tidak di-fake (gagal) → referensi historis yang independen tetap tampil.
+        $this->actingAs($user)->post('/forecasting', [
+            'vessel_id' => 'HAY', 'departure_port' => 'MERAUKE', 'destination' => 'TIMIKA',
+            'distance_nm' => 500, 'planned_speed' => 12,
         ])->assertOk()->assertSee('Acuan historis');
     }
 }

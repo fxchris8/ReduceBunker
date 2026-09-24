@@ -193,4 +193,46 @@ class ReportAnalysisTest extends TestCase
             }
         }
     }
+
+    public function test_timeline_and_detail_exclude_future_arrivals(): void
+    {
+        $future = DB::table('voyages')->where('arrival_at', '>', today('Asia/Jakarta')->toDateTimeString())
+            ->whereNotNull('departure_payload')->first();
+        $this->assertNotNull($future);
+        $detail = app(MaritimeReportService::class)->voyageDetail($future->id);
+        $this->assertFalse($detail['verified']);
+        $this->assertTrue($detail['future_arrival']);
+        $timeline = app(MaritimeReportService::class)->shipTimeline(
+            $future->vessel_id, Carbon::parse('2025-01-01'), Carbon::parse('2026-12-31'));
+        $sailIds = array_column(
+            array_filter($timeline['segments'], fn ($s) => $s['kind'] === 'sail'), 'voyage_id');
+        $this->assertNotContains($future->id, $sailIds);
+    }
+
+    public function test_engine_fuel_parses_thousands_like_importer(): void
+    {
+        // Paritas dengan ImportBunkerExcel::number(): koma→titik hanya bila tanpa titik,
+        // selain itu koma dihapus — agar split engine sama dengan total kolom voyage tersimpan.
+        $service = app(MaritimeReportService::class);
+        $this->assertSame(1.51, $service->engineFuel(['M/E MFO CONSUMPTION AT SEA' => '1.508,3'])['me']);
+        $this->assertSame(88.9, $service->engineFuel(['M/E HSD CONSUMPTION AT SEA' => '88.901'])['me']);
+        $this->assertSame(0.0, $service->engineFuel(['M/E HSD AT SEA' => '999'])['me']);
+    }
+
+    public function test_engine_split_matches_voyage_totals(): void
+    {
+        $row = DB::table('voyages')->whereNotNull('departure_payload')->first();
+        $this->assertNotNull($row);
+        $service = app(MaritimeReportService::class);
+        $sum = ['me' => 0.0, 'ae' => 0.0, 'other' => 0.0];
+        foreach ([$row->arrival_payload, $row->departure_payload] as $json) {
+            $engines = $service->engineFuel(json_decode($json, true) ?: []);
+            $sum['me'] += $engines['me'];
+            $sum['ae'] += $engines['ae'];
+            $sum['other'] += $engines['other'];
+        }
+        $this->assertEqualsWithDelta(
+            (float) $row->total_mfo + (float) $row->total_hsd,
+            $sum['me'] + $sum['ae'] + $sum['other'], 1.0);
+    }
 }

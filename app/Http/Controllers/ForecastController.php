@@ -114,22 +114,24 @@ class ForecastController extends Controller
 
     private function engineReference(MaritimeReportService $reports, string $vesselId, string $origin, string $destination): array
     {
-        $me = 0.0;
-        $ae = 0.0;
-        $other = 0.0;
         $history = Voyage::query()->where('vessel_id', $vesselId)->where('departure_port', $origin)
-            ->where('destination', $destination)->whereNotNull('departure_payload')->get();
+            ->where('destination', $destination)->whereNotNull('departure_payload')
+            ->where('arrival_at', '<=', today('Asia/Jakarta')->endOfDay()->toDateTimeString())
+            ->orderByDesc('arrival_at')->limit(200)->get();
+        $total = ['me' => 0.0, 'ae' => 0.0, 'other' => 0.0];
         foreach ($history as $row) {
             $toArray = fn ($value) => is_array($value) ? $value : (json_decode($value ?? '', true) ?: []);
-            $payload = array_merge($toArray($row->arrival_payload), $toArray($row->departure_payload));
-            $engines = $reports->engineFuel($payload);
-            $me += $engines['me'];
-            $ae += $engines['ae'];
-            $other += $engines['other'];
+            $engines = $reports->engineFuelTotal($toArray($row->arrival_payload), $toArray($row->departure_payload));
+            $total['me'] += $engines['me'];
+            $total['ae'] += $engines['ae'];
+            $total['other'] += $engines['other'];
         }
+        $count = $history->count();
 
-        return ['me' => round($me), 'ae' => round($ae), 'other' => round($other),
-            'samples' => $history->count()];
+        return ['me' => $count > 0 ? round($total['me'] / $count) : 0,
+            'ae' => $count > 0 ? round($total['ae'] / $count) : 0,
+            'other' => $count > 0 ? round($total['other'] / $count) : 0,
+            'samples' => $count];
     }
 
     public function train(Request $request, ForecastService $forecast)

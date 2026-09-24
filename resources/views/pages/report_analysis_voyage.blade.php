@@ -14,7 +14,9 @@
         <a href="{{ route('report.analysis') }}" class="mt-3 inline-block rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Kembali ke analisis</a>
     </header>
 
-    @if(!$detail['verified'])
+    @if($detail['future_arrival'])
+        <p class="rounded border border-red-300 bg-red-50 p-4 text-red-800">Arrival <strong>{{ $v->arrival_at }}</strong> berada di masa depan. Data ini di-flag sebagai anomali dan <strong>tidak dihitung</strong> dalam ringkasan maupun model; verifikasi tanggal laporan sumber.</p>
+    @elseif(!$detail['verified'])
         <p class="rounded border border-amber-300 bg-amber-50 p-4 text-amber-800">Waktu voyage <strong>belum terverifikasi</strong> — laporan Departure sumber tidak ditemukan atau Arrival tidak sesudah Departure. Durasi dan speed tidak dihitung; konsumsi di bawah ini apa adanya dari payload.</p>
     @endif
 
@@ -53,7 +55,7 @@
                     <td class="py-2">{{ $d->report_date }}</td>
                     <td class="py-2">{{ $d->session_type === 'sea' ? 'At Sea' : 'In Port' }}</td>
                     <td class="py-2 text-right">{{ $d->steam_dist === null ? '—' : number_format($d->steam_dist, 1, ',', '.') }}</td>
-                    <td class="py-2 text-right">{{ number_format($d->steam_time, 1, ',', '.') }}</td>
+                    <td class="py-2 text-right">{{ $d->steam_time === null ? '—' : number_format($d->steam_time, 1, ',', '.') }}</td>
                     <td class="py-2 text-right">{{ $d->ship_speed === null ? '—' : number_format($d->ship_speed, 1, ',', '.') }}</td>
                     <td class="py-2">{{ $d->position ?? '—' }}</td>
                 </tr>
