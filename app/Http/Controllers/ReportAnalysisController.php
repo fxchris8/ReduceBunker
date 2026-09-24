@@ -25,6 +25,14 @@ class ReportAnalysisController extends Controller
         return view('pages.report_analysis', ['analysis' => $service->analyze($filters)]);
     }
 
+    public function show(int $id, MaritimeReportService $service)
+    {
+        $detail = $service->voyageDetail($id);
+        abort_if($detail === null, 404);
+
+        return view('pages.report_analysis_voyage', ['detail' => $detail]);
+    }
+
     public function data(Request $request, MaritimeReportService $service)
     {
         $filters = $request->validate([

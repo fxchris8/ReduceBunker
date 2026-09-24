@@ -151,4 +151,26 @@ class ReportAnalysisTest extends TestCase
         $this->assertSame(0.0, $result['ae']);
         $this->assertSame(0.0, $result['other']);
     }
+
+    public function test_voyage_detail_page_loads(): void
+    {
+        $voyage = DB::table('voyages')->first();
+        $this->assertNotNull($voyage);
+        $this->actingAs($this->user())->get(route('report.analysis.voyage', $voyage->id))
+            ->assertOk()->assertSee($voyage->vessel_id);
+    }
+
+    public function test_voyage_detail_without_departure_says_not_verified(): void
+    {
+        $voyage = DB::table('voyages')->whereNull('departure_payload')->first();
+        $this->assertNotNull($voyage);
+        $this->actingAs($this->user())->get(route('report.analysis.voyage', $voyage->id))
+            ->assertOk()->assertSee('belum terverifikasi');
+    }
+
+    public function test_route_scope_shows_vessels_with_engine_split_and_assessment(): void
+    {
+        $this->actingAs($this->user())->get('/report-analysis?scope=route&route_key=MAKASSAR%7CTIMIKA')
+            ->assertOk()->assertSee('ME (L)')->assertSee('AE (L)')->assertSee('Pola belum dinilai');
+    }
 }

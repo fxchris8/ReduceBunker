@@ -257,6 +257,45 @@ class MaritimeReportService
         ];
     }
 
+    public function voyageDetail(int $id): ?array
+    {
+        $row = DB::table('voyages')->where('id', $id)->first();
+        if (!$row) {
+            return null;
+        }
+        $departure = $row->departure_at ? Carbon::parse($row->departure_at) : null;
+        $arrival = $row->arrival_at ? Carbon::parse($row->arrival_at) : null;
+        $verified = (bool) ($row->departure_payload && $departure && $arrival && $arrival->gt($departure));
+        $hours = $verified ? $departure->diffInMinutes($arrival) / 60 : null;
+        $distance = (float) $row->distance_nm;
+        $speed = $verified && $hours > 0 ? $distance / $hours : null;
+        $arrivalPayload = json_decode($row->arrival_payload ?? '', true);
+        $departurePayload = json_decode($row->departure_payload ?? '', true);
+        $engine = $this->engineFuel(array_merge(
+            is_array($arrivalPayload) ? $arrivalPayload : [],
+            is_array($departurePayload) ? $departurePayload : []
+        ));
+        $daily = [];
+        if ($departure && $arrival) {
+            $daily = DB::table('vessel_consumption_daily')->where('vessel_id', $row->vessel_id)
+                ->whereBetween('report_date', [$departure->toDateString(), $arrival->toDateString()])
+                ->orderBy('report_date')->orderBy('session_type')->get()->all();
+        }
+        $names = DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all();
+        $specs = $this->shipParticulars();
+
+        return [
+            'voyage' => $row, 'verified' => $verified,
+            'vessel_name' => $names[$row->vessel_id] ?? $specs[$row->vessel_id]['name'] ?? $row->vessel_id,
+            'hours' => $hours === null ? null : round($hours, 1),
+            'speed_knots' => $speed === null ? null : round($speed, 1),
+            'engine' => $engine,
+            'arrival_payload' => is_array($arrivalPayload) ? $arrivalPayload : [],
+            'departure_payload' => is_array($departurePayload) ? $departurePayload : [],
+            'daily' => $daily,
+        ];
+    }
+
     private function anomaly(object $row, string $type, string $reason, ?float $speed = null, ?float $hours = null): array
     {
         return [
