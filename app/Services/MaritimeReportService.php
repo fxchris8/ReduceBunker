@@ -346,11 +346,16 @@ class MaritimeReportService
             $dep = Carbon::parse($row->departure_at);
             $arr = Carbon::parse($row->arrival_at);
             $hours = $dep->diffInMinutes($arr) / 60;
+            $distance = (float) $row->distance_nm;
+            $fuel = (float) $row->total_mfo + (float) $row->total_hsd;
             $events[] = ['kind' => 'sail', 'start' => $dep, 'end' => $arr,
                 'label' => $row->departure_port.' → '.$row->destination,
-                'detail' => number_format((float) $row->distance_nm, 0, ',', '.').' NM dalam '
+                'detail' => number_format($distance, 0, ',', '.').' NM dalam '
                     .number_format($hours, 1, ',', '.').' jam ('
-                    .number_format($hours > 0 ? (float) $row->distance_nm / $hours : 0, 1, ',', '.').' knot)',
+                    .number_format($hours > 0 ? $distance / $hours : 0, 1, ',', '.').' knot)'
+                    .' · MFO '.number_format((float) $row->total_mfo, 0, ',', '.').' L, HSD '
+                    .number_format((float) $row->total_hsd, 0, ',', '.').' L'
+                    .($distance > 0 ? ' ('.number_format($fuel / $distance, 1, ',', '.').' L/NM)' : ''),
                 'voyage_id' => $row->id];
         }
         foreach ($stays as $stay) {

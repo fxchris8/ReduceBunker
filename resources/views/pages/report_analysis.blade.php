@@ -106,6 +106,11 @@
                 @endforeach
             </div>
             @if($scope === 'overall')<p class="mt-3 text-xs text-gray-600">Perubahan komposisi kapal dan rute bisa mengubah rata-rata armada; jangan mengartikan tren ini sebagai efisiensi kapal tertentu.</p>@endif
+            @php
+                $fullMonths = array_values(array_filter($analysis['monthly'], fn ($m) => !$m['partial_period'] && $m['voyages'] >= 5));
+                usort($fullMonths, fn ($a, $b) => $b['liters_per_nm'] <=> $a['liters_per_nm']);
+            @endphp
+            @if($fullMonths)<p class="mt-2 text-sm">Bulan lengkap paling boros: <strong>{{ $fullMonths[0]['month'] }}</strong> ({{ number_format($fullMonths[0]['liters_per_nm'], 1, ',', '.') }} L/NM, {{ $fullMonths[0]['voyages'] }} voyage). Ini deskripsi, bukan vonis efisiensi.</p>@endif
         </section>
     @endif
 
@@ -123,6 +128,7 @@
                     </div>
                 @endforeach
             </div>
+            <p class="mt-3 text-sm">Rute tersibuk: <strong>{{ $topRoutes[0]['origin'] }} → {{ $topRoutes[0]['destination'] }}</strong> ({{ $topRoutes[0]['voyages'] }} voyage, {{ number_format($topRoutes[0]['liters_per_nm'], 1, ',', '.') }} L/NM). Klik nama rute pada tabel rincian untuk melihat kapal apa saja yang melewatinya.</p>
         </section>
     @endif
 
@@ -340,10 +346,11 @@
     <details class="rounded border border-gray-200 bg-white p-5">
         <summary class="cursor-pointer text-lg font-bold">Buka 50 voyage terbaru dalam pilihan</summary>
         <div class="mt-3 max-h-[32rem] overflow-auto"><table class="w-full min-w-[850px] text-left text-sm">
-            <thead class="sticky top-0 border-b bg-gray-50"><tr><th class="p-3">Tiba</th><th class="p-3">Kapal</th><th class="p-3">Rute</th><th class="p-3 text-right">NM</th><th class="p-3 text-right">Jam</th><th class="p-3 text-right">Knot</th><th class="p-3 text-right">MFO (L)</th><th class="p-3 text-right">HSD (L)</th><th class="p-3">Detail</th></tr></thead>
+            <thead class="sticky top-0 border-b bg-gray-50"><tr><th class="p-3">Tiba</th><th class="p-3">Kapal</th><th class="p-3">Rute</th><th class="p-3 text-right">NM</th><th class="p-3 text-right">Jam</th><th class="p-3 text-right">Knot</th><th class="p-3 text-right">MFO (L)</th><th class="p-3 text-right">HSD (L)</th><th class="p-3 text-right">L/NM</th><th class="p-3">Detail</th></tr></thead>
             <tbody>@forelse($analysis['voyages'] as $v)
-                <tr class="border-b"><td class="p-3">{{ \Carbon\Carbon::parse($v->arrival_at)->format('d/m/Y') }}</td><td class="p-3">{{ $v->vessel_id }}</td><td class="p-3">{{ $v->departure_port }} → {{ $v->destination }}</td><td class="p-3 text-right">{{ number_format($v->distance_nm, 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v->duration_hours, 1, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v->average_speed_knots, 1, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v->total_mfo, 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v->total_hsd, 0, ',', '.') }}</td><td class="p-3"><a href="{{ route('report.analysis.voyage', $v->id) }}" class="font-semibold text-red-700 hover:underline">Buka</a></td></tr>
-            @empty<tr><td colspan="9" class="p-4 text-center text-gray-600">Tidak ada voyage lengkap.</td></tr>@endforelse</tbody>
+                @php $vRate = $v->distance_nm > 0 ? ((float) $v->total_mfo + (float) $v->total_hsd) / $v->distance_nm : null; @endphp
+                <tr class="border-b"><td class="p-3">{{ \Carbon\Carbon::parse($v->arrival_at)->format('d/m/Y') }}</td><td class="p-3">{{ $v->vessel_id }}</td><td class="p-3">{{ $v->departure_port }} → {{ $v->destination }}</td><td class="p-3 text-right">{{ number_format($v->distance_nm, 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v->duration_hours, 1, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v->average_speed_knots, 1, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v->total_mfo, 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v->total_hsd, 0, ',', '.') }}</td><td class="p-3 text-right">{{ $vRate === null ? '—' : number_format($vRate, 1, ',', '.') }}</td><td class="p-3"><a href="{{ route('report.analysis.voyage', $v->id) }}" class="font-semibold text-red-700 hover:underline">Buka</a></td></tr>
+            @empty<tr><td colspan="10" class="p-4 text-center text-gray-600">Tidak ada voyage lengkap.</td></tr>@endforelse</tbody>
         </table></div>
         <p class="mt-2 text-xs text-gray-600">Menampilkan hingga 50 voyage terbaru; angka ringkasan menggunakan seluruh voyage yang lolos filter.</p>
     </details>

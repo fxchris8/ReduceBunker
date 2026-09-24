@@ -180,6 +180,15 @@ class ReportAnalysisTest extends TestCase
             ->assertOk()->assertSee('Alur perjalanan')->assertSee('Lokasi terkini');
     }
 
+    public function test_timeline_sail_segments_show_fuel_and_rate(): void
+    {
+        $timeline = app(MaritimeReportService::class)->shipTimeline(
+            'RET', Carbon::parse('2025-01-01'), Carbon::parse('2026-09-24'));
+        $sails = array_values(array_filter($timeline['segments'], fn ($s) => $s['kind'] === 'sail'));
+        $this->assertNotEmpty($sails);
+        $this->assertStringContainsString('L/NM', $sails[0]['detail']);
+    }
+
     public function test_hsd_only_vessels_are_listed_and_never_flagged_low_mfo(): void
     {
         $analysis = app(MaritimeReportService::class)->analyze([
