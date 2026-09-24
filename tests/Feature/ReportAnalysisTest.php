@@ -127,4 +127,28 @@ class ReportAnalysisTest extends TestCase
         $this->assertNotContains($candidate->id, array_map(fn ($row) => $row->id, $analysis['voyages']));
         $this->assertContains($candidate->id, array_column($analysis['anomalies'], 'id'));
     }
+
+    public function test_engine_fuel_groups_me_ae_other(): void
+    {
+        $service = app(MaritimeReportService::class);
+        $result = $service->engineFuel([
+            'M/E MFO CONSUMPTION AT SEA' => '1000',
+            'M/E HSD CONSUMPTION AT SEA' => '200',
+            'A/E MFO CONSUMPTION AT SEA' => '300',
+            'BOILER HSD CONSUMPTION AT SEA' => '50',
+            'ROB HSD' => '8888',
+        ]);
+        $this->assertSame(1200.0, $result['me']);
+        $this->assertSame(300.0, $result['ae']);
+        $this->assertSame(50.0, $result['other']);
+    }
+
+    public function test_engine_fuel_tolerates_comma_decimals_and_missing_keys(): void
+    {
+        $service = app(MaritimeReportService::class);
+        $result = $service->engineFuel(['M/E MFO CONSUMPTION AT SEA' => '1508,3']);
+        $this->assertSame(1508.3, $result['me']);
+        $this->assertSame(0.0, $result['ae']);
+        $this->assertSame(0.0, $result['other']);
+    }
 }

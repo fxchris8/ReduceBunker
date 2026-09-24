@@ -307,13 +307,47 @@ class MaritimeReportService
         $hours = (float) $rows->sum('duration_hours');
         $mfo = (float) $rows->sum('total_mfo');
         $hsd = (float) $rows->sum('total_hsd');
+        $me = 0.0;
+        $ae = 0.0;
+        $other = 0.0;
+        foreach ($rows as $row) {
+            $payload = json_decode($row->arrival_payload ?? '', true);
+            if (!is_array($payload)) {
+                continue;
+            }
+            $departurePayload = json_decode($row->departure_payload ?? '', true);
+            if (is_array($departurePayload)) {
+                $payload = array_merge($payload, $departurePayload);
+            }
+            $engines = $this->engineFuel($payload);
+            $me += $engines['me'];
+            $ae += $engines['ae'];
+            $other += $engines['other'];
+        }
 
         return [
             'voyages' => $rows->count(), 'distance_nm' => round($distance, 1),
             'duration_hours' => round($hours, 1), 'mfo_l' => round($mfo), 'hsd_l' => round($hsd),
+            'me_l' => round($me), 'ae_l' => round($ae), 'other_l' => round($other),
             'speed_knots' => $hours > 0 ? round($distance / $hours, 1) : null,
             'liters_per_nm' => $distance > 0 ? round(($mfo + $hsd) / $distance, 2) : null,
         ];
+    }
+
+    public function engineFuel(array $payload): array
+    {
+        $num = fn ($key) => (float) str_replace(',', '.', (string) ($payload[$key] ?? 0));
+        $me = $num('M/E MFO CONSUMPTION AT SEA') + $num('M/E MFO CONSUMPTION AT MANEUVERING')
+            + $num('M/E HSD CONSUMPTION AT SEA') + $num('M/E HSD AT SEA')
+            + $num('M/E HSD MANEUVERING');
+        $ae = $num('A/E MFO CONSUMPTION AT SEA') + $num('A/E MFO CONSUMPTION AT MANEUVERING')
+            + $num('A/E HSD CONSUMPTION AT SEA') + $num('A/E HSD AT SEA')
+            + $num('A/E HSD MANEUVERING');
+        $other = $num('BOILER MFO CONSUMPTION AT SEA') + $num('BOILER MFO CONSUMPTION AT MANEUVERING')
+            + $num('BOILER HSD CONSUMPTION AT SEA') + $num('BOILER HSD AT SEA')
+            + $num('BOILER HSD MANEUVERING') + $num('GENSET CONSUM HSD');
+
+        return ['me' => round($me, 2), 'ae' => round($ae, 2), 'other' => round($other, 2)];
     }
 
     private function dailySummary(Carbon $start, Carbon $end, ?string $vesselId = null): array
