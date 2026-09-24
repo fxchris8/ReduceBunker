@@ -4,12 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Voyage;
 use App\Services\ForecastService;
+use App\Services\MaritimeReportService;
 use Illuminate\Http\Request;
 use Throwable;
 
 class ForecastController extends Controller
 {
-    public function index(Request $request, ForecastService $forecast)
+    public function index(Request $request, ForecastService $forecast, MaritimeReportService $reports)
     {
         $prediction = null;
         $dailyPrediction = null;
@@ -78,6 +79,12 @@ class ForecastController extends Controller
                         'mfo_p90' => round($seaDay['mfo']['p90'] * $seaDays),
                         'hsd_p90' => round($seaDay['hsd']['p90'] * $seaDays),
                     ];
+                $prediction['engine_reference'] = $this->engineReference(
+                    $reports,
+                    strtoupper(trim($input['vessel_id'])),
+                    strtoupper(trim($input['departure_port'])),
+                    strtoupper(trim($input['destination']))
+                );
                 } catch (Throwable $exception) {
                     report($exception);
                 }
@@ -103,6 +110,26 @@ class ForecastController extends Controller
             'routes' => $routes,
             'vessels' => Voyage::query()->distinct()->orderBy('vessel_id')->pluck('vessel_id'),
         ]);
+    }
+
+    private function engineReference(MaritimeReportService $reports, string $vesselId, string $origin, string $destination): array
+    {
+        $me = 0.0;
+        $ae = 0.0;
+        $other = 0.0;
+        $history = Voyage::query()->where('vessel_id', $vesselId)->where('departure_port', $origin)
+            ->where('destination', $destination)->whereNotNull('departure_payload')->get();
+        foreach ($history as $row) {
+            $toArray = fn ($value) => is_array($value) ? $value : (json_decode($value ?? '', true) ?: []);
+            $payload = array_merge($toArray($row->arrival_payload), $toArray($row->departure_payload));
+            $engines = $reports->engineFuel($payload);
+            $me += $engines['me'];
+            $ae += $engines['ae'];
+            $other += $engines['other'];
+        }
+
+        return ['me' => round($me), 'ae' => round($ae), 'other' => round($other),
+            'samples' => $history->count()];
     }
 
     public function train(Request $request, ForecastService $forecast)

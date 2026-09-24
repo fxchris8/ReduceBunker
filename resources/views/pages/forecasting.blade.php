@@ -74,6 +74,10 @@
                             <tr class="border-b"><td class="p-3">HSD (L)</td><td class="p-3 text-right">{{ number_format($prediction['total_hsd']['p10'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($prediction['total_hsd']['p50'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($prediction['total_hsd']['p90'], 0, ',', '.') }}</td></tr>
                         </tbody>
                     </table></div>
+                    @if(($prediction['engine_reference']['samples'] ?? 0) > 0)
+                        @php $ref = $prediction['engine_reference']; @endphp
+                        <p class="mt-3 text-sm text-gray-600"><strong>Acuan historis per engine</strong> ({{ $ref['samples'] }} voyage kapal-rute ini, bukan prediksi): ME {{ number_format($ref['me'], 0, ',', '.') }} L · AE {{ number_format($ref['ae'], 0, ',', '.') }} L · boiler+genset {{ number_format($ref['other'], 0, ',', '.') }} L. ME = mesin induk, AE = mesin bantu.</p>
+                    @endif
                     @php $validation = $prediction['metadata']; @endphp
                     <div class="mt-4 rounded bg-gray-50 p-3 text-sm">
                         <p class="font-semibold">Bukti validasi pada {{ $validation['validation_rows'] }} voyage berikutnya ({{ $validation['validated_from'] }} sampai {{ substr($validation['validated_until'], 0, 10) }})</p>

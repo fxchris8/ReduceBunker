@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Services\ForecastService;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -31,5 +32,39 @@ class ForecastServiceTest extends TestCase
         Http::assertSent(fn ($request) => $request->url() === 'http://forecast:8000/predict'
             && $request['departure_port'] === 'MAKASSAR'
             && $request['destination'] === 'TIMIKA');
+    }
+
+    public function test_forecast_result_shows_historical_engine_reference(): void
+    {
+        config(['services.forecast.url' => 'http://forecast:8000']);
+        Http::fake([
+            'http://forecast:8000/predict' => Http::response([
+                'basis' => 'kapal + rute', 'basis_samples' => 5, 'distance_warning' => false,
+                'typical_distance_nm' => 500, 'purchase_ready' => false,
+                'duration_hours' => ['p10' => 20, 'p50' => 24, 'p90' => 30],
+                'total_mfo' => ['p10' => 100, 'p50' => 120, 'p90' => 150],
+                'total_hsd' => ['p10' => 20, 'p50' => 25, 'p90' => 30],
+                'metadata' => [
+                    'validation_rows' => 10, 'validated_from' => '2026-01-01', 'validated_until' => '2026-02-01',
+                    'metrics' => [
+                        'total_mfo' => ['wape' => 50.0, 'p10_p90_coverage' => 80.0, 'p90_upper_coverage' => 85.0],
+                        'total_hsd' => ['wape' => 40.0, 'p10_p90_coverage' => 82.0, 'p90_upper_coverage' => 88.0],
+                        'duration_hours' => ['wape' => 45.0],
+                    ],
+                    'source_counts' => ['excel' => 10],
+                ],
+            ]),
+            'http://forecast:8000/predict-daily' => Http::response([
+                'mfo' => ['p10' => 1, 'p50' => 2, 'p90' => 3],
+                'hsd' => ['p10' => 1, 'p50' => 2, 'p90' => 3],
+            ]),
+        ]);
+        $user = new User(['name' => 'Admin Bunker', 'username' => 'adminBunker', 'role' => 'admin']);
+        $user->id = 1;
+
+        $this->actingAs($user)->post('/forecasting', [
+            'vessel_id' => 'HAY', 'departure_port' => 'MERAUKE', 'destination' => 'TIMIKA',
+            'distance_nm' => 500, 'planned_speed' => 12,
+        ])->assertOk()->assertSee('Acuan historis');
     }
 }
