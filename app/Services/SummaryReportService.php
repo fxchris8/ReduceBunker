@@ -12,22 +12,27 @@ class SummaryReportService
 {
     public function syncForDate(Carbon $date): array
     {
-        $departures = $this->fetch($date, 12);
-        $arrivals = $this->fetch($date, 13);
+        $departures = $this->fetch($date, $date, (int) config('services.bunker_api.noon_departure_id', 12));
+        $arrivals = $this->fetch($date, $date, (int) config('services.bunker_api.noon_arrival_id', 13));
         $this->storeDepartures($departures);
 
         return ['departures' => count($departures), 'arrivals' => $this->storeArrivals($arrivals)];
     }
 
-    private function fetch(Carbon $date, int $reportId): array
+    private function fetch(Carbon $from, Carbon $to, int $reportId, ?string $vesselCode = null): array
     {
+        $body = [
+            'tanggal_start' => $from->format('d/m/Y'),
+            'tanggal_end' => $to->format('d/m/Y'),
+            'report_id' => (string) $reportId,
+        ];
+        if ($vesselCode !== null && $vesselCode !== '') {
+            $body['vessel_code'] = $vesselCode;
+        }
         $response = Http::connectTimeout(10)
             ->timeout(120)
             ->acceptJson()
-            ->withBody(json_encode([
-                'tanggal' => $date->format('d/m/Y'),
-                'report_id' => (string) $reportId,
-            ], JSON_THROW_ON_ERROR), 'application/json')
+            ->withBody(json_encode($body, JSON_THROW_ON_ERROR), 'application/json')
             ->get(config('services.bunker_api.base_url').'/get-summary-noon-report');
 
         if (! $response->successful() || ! is_array($response->json('data'))) {

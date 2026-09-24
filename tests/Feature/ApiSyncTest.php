@@ -1,0 +1,47 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\SummaryReportService;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class ApiSyncTest extends TestCase
+{
+    public function test_noon_fetch_uses_configured_ids_and_range_payload(): void
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test',
+            'services.bunker_api.noon_departure_id' => 12, 'services.bunker_api.noon_arrival_id' => 13]);
+        Http::fake([
+            'http://bunker.test/get-summary-noon-report' => Http::response(['data' => []]),
+        ]);
+        app(SummaryReportService::class)->syncForDate(Carbon::parse('2026-08-01', 'Asia/Jakarta'));
+        Http::assertSentCount(2, 'http://bunker.test/get-summary-noon-report');
+        Http::assertSent(fn ($request) => $request['report_id'] === '12'
+            && $request['tanggal_start'] === '01/08/2026' && $request['tanggal_end'] === '01/08/2026');
+    }
+
+    public function test_sync_writes_progress_and_preserves_eav_payload(): void
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        Http::fake([
+            'http://bunker.test/get-summary-noon-report' => Http::response(['data' => []]),
+            'http://bunker.test/get-bunker-analysis' => Http::response(['data' => [
+                ['vesselid' => 'TIT', 'me_mfo' => 5, 'CUACA' => 'CERAH'],
+            ]]),
+        ]);
+        $this->artisan('bunker:sync-daily', ['--date' => '2026-08-01'])->assertSuccessful();
+        $progress = DB::table('sync_progress')->where('sync_type', 'daily')
+            ->where('target_date', '2026-08-01')->first();
+        $this->assertNotNull($progress);
+        $this->assertSame('done', $progress->status);
+        $stored = DB::table('vessel_consumption_daily')->where('vessel_id', 'TIT')
+            ->where('report_date', '2026-08-01')->first();
+        $this->assertNotNull($stored);
+        $this->assertStringContainsString('CUACA', (string) $stored->raw_payload);
+        DB::table('vessel_consumption_daily')->where('vessel_id', 'TIT')->where('report_date', '2026-08-01')->delete();
+        DB::table('sync_progress')->where('sync_type', 'daily')->where('target_date', '2026-08-01')->delete();
+    }
+}

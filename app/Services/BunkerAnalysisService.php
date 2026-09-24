@@ -10,13 +10,6 @@ use RuntimeException;
 
 class BunkerAnalysisService
 {
-    private const ENDPOINT = 'http://nanika.spil.co.id:3021/get-bunker-analysis';
-
-    private const REPORT_SESSIONS = [
-        14 => 'port',
-        16 => 'sea',
-    ];
-
     private const CONSUMPTION_COLUMNS = [
         'me_mfo',
         'me_hsd',
@@ -47,7 +40,7 @@ class BunkerAnalysisService
         $syncedAt = Carbon::now();
         $result = [];
 
-        foreach (self::REPORT_SESSIONS as $reportId => $sessionType) {
+        foreach ($this->reportSessions() as $reportId => $sessionType) {
             $reports = $this->fetchReport($reportDate, $reportId);
             $snapshots = $this->aggregateSnapshots($reports, $reportDate, $sessionType, $syncedAt);
 
@@ -58,7 +51,7 @@ class BunkerAnalysisService
                     array_merge(
                         self::CONSUMPTION_COLUMNS,
                         self::TEXT_COLUMNS,
-                        ['synced_at', 'updated_at']
+                        ['raw_payload', 'synced_at', 'updated_at']
                     )
                 );
             }
@@ -77,6 +70,17 @@ class BunkerAnalysisService
     }
 
     /**
+     * @return array<int, string> report_id => session_type
+     */
+    private function reportSessions(): array
+    {
+        return [
+            (int) config('services.bunker_api.port_report_id', 14) => 'port',
+            (int) config('services.bunker_api.sea_report_id', 16) => 'sea',
+        ];
+    }
+
+    /**
      * @return array<int, array<string, mixed>>
      */
     private function fetchReport(Carbon $reportDate, int $reportId): array
@@ -89,7 +93,7 @@ class BunkerAnalysisService
         $response = Http::timeout(120)
             ->acceptJson()
             ->withBody(json_encode($payload, JSON_THROW_ON_ERROR), 'application/json')
-            ->get(self::ENDPOINT);
+            ->get(rtrim((string) config('services.bunker_api.base_url'), '/').'/get-bunker-analysis');
 
         if (! $response->successful()) {
             throw new RuntimeException(sprintf(
@@ -138,7 +142,8 @@ class BunkerAnalysisService
             if (! isset($aggregated[$vesselId])) {
                 $aggregated[$vesselId] = array_merge(
                     array_fill_keys(self::CONSUMPTION_COLUMNS, 0.0),
-                    array_fill_keys(self::TEXT_COLUMNS, null)
+                    array_fill_keys(self::TEXT_COLUMNS, null),
+                    ['raw_payload' => json_encode($report, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]
                 );
             }
 

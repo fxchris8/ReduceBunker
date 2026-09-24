@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\BunkerAnalysisService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class SyncDailyBunkerConsumption extends Command
@@ -43,13 +44,38 @@ class SyncDailyBunkerConsumption extends Command
         ];
 
         try {
-            for ($reportDate = $periodStart->copy(); 
-            $reportDate->lte($periodEnd); 
-            $reportDate->addDay()) 
+            $days = $periodStart->diffInDays($periodEnd) + 1;
+            $bar = $this->output->createProgressBar($days);
+            $bar->start();
+            for ($reportDate = $periodStart->copy();
+            $reportDate->lte($periodEnd);
+            $reportDate->addDay())
             {
-                $result = $bunkerAnalysis->syncForDate($reportDate);
+                DB::table('sync_progress')->upsert([[
+                    'sync_type' => 'daily', 'target_date' => $reportDate->toDateString(),
+                    'total' => 2, 'done' => 0, 'status' => 'running', 'message' => null,
+                    'created_at' => now()->toDateTimeString(), 'updated_at' => now()->toDateTimeString(),
+                ]], ['sync_type', 'target_date'], ['total', 'done', 'status', 'message', 'updated_at']);
+                try {
+                    $result = $bunkerAnalysis->syncForDate($reportDate);
+                } catch (Throwable $dayException) {
+                    report($dayException);
+                    DB::table('sync_progress')->where('sync_type', 'daily')
+                        ->where('target_date', $reportDate->toDateString())
+                        ->update(['status' => 'failed',
+                            'message' => mb_substr($dayException->getMessage(), 0, 500),
+                            'updated_at' => now()->toDateTimeString()]);
+                    $bar->advance();
+                    continue;
+                }
                 $total['port'] += $result['port'] ?? 0;
                 $total['sea'] += $result['sea'] ?? 0;
+                DB::table('sync_progress')->where('sync_type', 'daily')
+                    ->where('target_date', $reportDate->toDateString())
+                    ->update(['done' => 2, 'status' => 'done',
+                        'message' => sprintf('%d vessel Port, %d vessel Sea.',
+                            $result['port'] ?? 0, $result['sea'] ?? 0),
+                        'updated_at' => now()->toDateTimeString()]);
 
                 $this->line(sprintf(
                     '%s: %d vessel Port, %d vessel Sea.',
@@ -57,7 +83,10 @@ class SyncDailyBunkerConsumption extends Command
                     $result['port'] ?? 0,
                     $result['sea'] ?? 0,
                 ));
+                $bar->advance();
             }
+            $bar->finish();
+            $this->newLine();
         } catch (Throwable $exception) {
             report($exception);
             $this->error($exception->getMessage());

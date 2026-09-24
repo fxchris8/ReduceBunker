@@ -13,6 +13,13 @@
         <h1 class="text-2xl font-bold text-gray-900">Analisis Laporan Maritim</h1>
         <p class="mt-1 text-sm text-gray-600">Voyage dari Arrival yang punya kandidat Departure sumber (kapal, tujuan, waktu ≤30 hari). Pasangan belum bisa diverifikasi dengan nomor voyage karena Arrival tidak menyimpannya; catatan tanpa Departure sumber dikecualikan. At Sea dan In Port ditampilkan terpisah agar konsumsi tidak terhitung dua kali.</p>
         <a href="{{ route('report.analysis.data') }}" class="mt-3 inline-block rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Lihat semua data dan flag anomali</a>
+        @if(isset($syncStatus) && count($syncStatus))
+            <p class="mt-2 text-xs text-gray-600">Sinkron API terakhir:
+                @foreach($syncStatus as $sync)
+                    {{ $sync->sync_type === 'daily' ? 'Harian' : 'Noon' }} {{ $sync->target_date }}: {{ $sync->status }}{{ $sync->message ? ' ('.$sync->message.')' : '' }}{{ $loop->last ? '.' : ';' }}
+                @endforeach
+            </p>
+        @endif
     </header>
 
     <nav class="flex flex-wrap gap-2" aria-label="Jenis analisis">

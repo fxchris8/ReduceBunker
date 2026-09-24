@@ -22,7 +22,10 @@ class ReportAnalysisController extends Controller
             throw ValidationException::withMessages(['start_date' => 'Tanggal mulai harus sebelum tanggal selesai.']);
         }
 
-        return view('pages.report_analysis', ['analysis' => $service->analyze($filters)]);
+        return view('pages.report_analysis', [
+            'analysis' => $service->analyze($filters),
+            'syncStatus' => DB::table('sync_progress')->orderByDesc('updated_at')->limit(4)->get(),
+        ]);
     }
 
     public function show(int $id, MaritimeReportService $service)
