@@ -173,4 +173,10 @@ class ReportAnalysisTest extends TestCase
         $this->actingAs($this->user())->get('/report-analysis?scope=route&route_key=MAKASSAR%7CTIMIKA')
             ->assertOk()->assertSee('ME (L)')->assertSee('AE (L)')->assertSee('Pola belum dinilai');
     }
+
+    public function test_vessel_scope_shows_ship_timeline(): void
+    {
+        $this->actingAs($this->user())->get('/report-analysis?scope=vessel&vessel_id=RET')
+            ->assertOk()->assertSee('Alur perjalanan')->assertSee('Lokasi terkini');
+    }
 }

@@ -230,6 +230,34 @@
         </section>
     @endif
 
+    @if($scope === 'vessel' && $analysis['timeline'])
+        @php $t = $analysis['timeline']; @endphp
+        <section class="rounded border border-gray-200 bg-white p-5">
+            <h2 class="text-lg font-bold">Alur perjalanan</h2>
+            <p class="mt-1 text-sm text-gray-600">Total berlayar <strong>{{ number_format($t['at_sea_hours'], 0, ',', '.') }} jam</strong> · total hari laporan In Port <strong>{{ $t['at_port_days'] }} hari</strong>. Segmen tanpa laporan tidak disimpulkan.</p>
+            @isset($t['current'])
+                <p class="mt-2 rounded border border-gray-200 bg-gray-50 p-3 text-sm"><strong>Lokasi terkini</strong> (per {{ $t['current']['date'] }}): {{ $t['current']['label'] }}{{ $t['current']['ship_speed'] === null ? '' : ' · speed tersimpan '.number_format($t['current']['ship_speed'], 1, ',', '.').' knot' }}.</p>
+            @endisset
+            <ol class="mt-3 space-y-2">
+                @forelse($t['segments'] as $seg)
+                    <li class="flex gap-3 text-sm">
+                        <span class="mt-1 inline-block h-3 w-3 shrink-0 rounded-full {{ $seg['kind'] === 'sail' ? 'bg-red-700' : ($seg['kind'] === 'port' ? 'bg-gray-400' : 'bg-amber-400') }}"></span>
+                        <div>
+                            <p class="font-semibold">{{ $seg['kind'] === 'sail' ? 'Berlayar' : ($seg['kind'] === 'port' ? 'Di pelabuhan' : 'Tidak ada laporan') }}: {{ $seg['label'] }}</p>
+                            <p class="text-gray-600">{{ $seg['detail'] }}</p>
+                            <p class="text-xs text-gray-500">{{ $seg['from'] }} → {{ $seg['to'] }}
+                                @if($seg['voyage_id']) · <a href="{{ route('report.analysis.voyage', $seg['voyage_id']) }}" class="font-semibold text-red-700 hover:underline">Buka detail voyage</a>@endif
+                            </p>
+                        </div>
+                    </li>
+                @empty
+                    <li class="text-sm text-gray-600">Belum ada voyage maupun laporan harian kapal dalam periode ini.</li>
+                @endforelse
+            </ol>
+            @if($t['truncated'])<p class="mt-2 text-xs text-gray-600">Menampilkan 60 segmen terakhir.</p>@endif
+        </section>
+    @endif
+
     @if($analysis['daily'] !== null)
         <section class="rounded border border-gray-200 bg-white p-5">
             <h2 class="text-lg font-bold">Laporan kondisi harian</h2>

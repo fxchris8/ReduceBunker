@@ -207,6 +207,7 @@ class MaritimeReportService
 
         $latest = null;
         $daily = null;
+        $timeline = null;
         if ($scope === 'vessel' && $vesselId) {
             $last = $valid->sortByDesc('arrival_at')->first();
             $latestReportDate = DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId)
@@ -227,6 +228,7 @@ class MaritimeReportService
                     ->orderByDesc('report_date')->first(['report_date', 'ship_speed', 'steam_dist', 'steam_time']),
             ];
             $daily = $this->dailySummary($start, $end, $vesselId);
+            $timeline = $this->shipTimeline($vesselId, $start, $end);
         } elseif ($scope === 'overall') {
             $daily = $this->dailySummary($start, $end);
         }
@@ -250,7 +252,7 @@ class MaritimeReportService
             'fuel_assessment' => $fuelAssessment,
             'quality' => $quality, 'anomalies' => $anomalies,
             'voyages' => $valid->sortByDesc('arrival_at')->take(50)->values()->all(),
-            'daily' => $daily, 'latest' => $latest,
+            'daily' => $daily, 'latest' => $latest, 'timeline' => $timeline,
             'similar_ships' => $scope === 'vessel' && $vesselId
                 ? $this->similarShips($vesselId, $valid, $specs, $start, $end) : [],
             'ship_spec' => $vesselId ? ($specs[$vesselId] ?? null) : null,
@@ -294,6 +296,101 @@ class MaritimeReportService
             'departure_payload' => is_array($departurePayload) ? $departurePayload : [],
             'daily' => $daily,
         ];
+    }
+
+    public function shipTimeline(string $vesselId, Carbon $start, Carbon $end): array
+    {
+        $voyages = DB::table('voyages')->where('vessel_id', $vesselId)
+            ->whereNotNull('departure_payload')->whereNotNull('departure_at')->whereNotNull('arrival_at')
+            ->where('arrival_at', '>=', $start->toDateTimeString())
+            ->where('departure_at', '<=', $end->toDateTimeString())
+            ->orderBy('departure_at')->get()
+            ->filter(fn ($row) => Carbon::parse($row->arrival_at)->gt(Carbon::parse($row->departure_at))
+                && (float) $row->distance_nm > 0)->values();
+
+        $daily = DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId)
+            ->whereBetween('report_date', [$start->toDateString(), $end->toDateString()])
+            ->orderBy('report_date')->get();
+
+        $portDates = $daily->where('session_type', 'port')->pluck('report_date')
+            ->map(fn ($d) => substr((string) $d, 0, 10))->unique()->sort()->values();
+        $stays = [];
+        $run = [];
+        $prev = null;
+        foreach ($portDates as $date) {
+            if ($prev !== null && Carbon::parse($date)->diffInDays(Carbon::parse($prev)) === 1) {
+                $run[] = $date;
+            } else {
+                if ($run !== []) {
+                    $stays[] = $run;
+                }
+                $run = [$date];
+            }
+            $prev = $date;
+        }
+        if ($run !== []) {
+            $stays[] = $run;
+        }
+
+        $events = [];
+        foreach ($voyages as $row) {
+            $dep = Carbon::parse($row->departure_at);
+            $arr = Carbon::parse($row->arrival_at);
+            $hours = $dep->diffInMinutes($arr) / 60;
+            $events[] = ['kind' => 'sail', 'start' => $dep, 'end' => $arr,
+                'label' => $row->departure_port.' → '.$row->destination,
+                'detail' => number_format((float) $row->distance_nm, 0, ',', '.').' NM dalam '
+                    .number_format($hours, 1, ',', '.').' jam ('
+                    .number_format($hours > 0 ? (float) $row->distance_nm / $hours : 0, 1, ',', '.').' knot)',
+                'voyage_id' => $row->id];
+        }
+        foreach ($stays as $stay) {
+            $events[] = ['kind' => 'port', 'start' => Carbon::parse($stay[0])->startOfDay(),
+                'end' => Carbon::parse($stay[count($stay) - 1])->endOfDay(),
+                'label' => 'Di pelabuhan ('.count($stay).' hari laporan)',
+                'detail' => $stay[0].' s/d '.$stay[count($stay) - 1], 'voyage_id' => null];
+        }
+        usort($events, fn ($a, $b) => $a['start']->lt($b['start']) ? -1 : 1);
+
+        $segments = [];
+        $cursor = $start->copy()->startOfDay();
+        foreach ($events as $event) {
+            if ($event['start']->gt($cursor) && $cursor->diffInHours($event['start']) > 26) {
+                $segments[] = ['kind' => 'unknown', 'label' => 'Tidak ada laporan',
+                    'detail' => 'Tidak disimpulkan — tidak ada voyage maupun laporan harian tercatat.',
+                    'from' => $cursor->toDateTimeString(), 'to' => $event['start']->toDateTimeString(),
+                    'voyage_id' => null];
+            }
+            $segments[] = ['kind' => $event['kind'], 'label' => $event['label'], 'detail' => $event['detail'],
+                'from' => $event['start']->toDateTimeString(), 'to' => $event['end']->toDateTimeString(),
+                'voyage_id' => $event['voyage_id']];
+            if ($event['end']->gt($cursor)) {
+                $cursor = $event['end']->copy();
+            }
+        }
+
+        $atSeaHours = 0.0;
+        foreach ($voyages as $row) {
+            $atSeaHours += Carbon::parse($row->departure_at)->diffInMinutes(Carbon::parse($row->arrival_at)) / 60;
+        }
+        $lastDaily = $daily->sortByDesc('report_date')->first();
+        $lastVoyage = $voyages->sortByDesc('arrival_at')->first();
+        $current = null;
+        if ($lastDaily) {
+            $current = ['date' => substr((string) $lastDaily->report_date, 0, 10),
+                'label' => ($lastDaily->session_type === 'sea' ? 'At Sea' : 'In Port')
+                    .($lastDaily->position ? ' — '.$lastDaily->position : ''),
+                'ship_speed' => $lastDaily->ship_speed === null ? null : round((float) $lastDaily->ship_speed, 1)];
+        }
+        if ($lastVoyage && (!$lastDaily || Carbon::parse($lastVoyage->arrival_at)->toDateString() > substr((string) $lastDaily->report_date, 0, 10))) {
+            $current = ['date' => Carbon::parse($lastVoyage->arrival_at)->toDateString(),
+                'label' => 'Tiba di '.$lastVoyage->destination.' (voyage '.$lastVoyage->departure_port.' → '.$lastVoyage->destination.')',
+                'ship_speed' => null];
+        }
+
+        return ['segments' => array_slice($segments, -60), 'truncated' => count($segments) > 60,
+            'at_sea_hours' => round($atSeaHours, 1), 'at_port_days' => $portDates->count(),
+            'current' => $current];
     }
 
     private function anomaly(object $row, string $type, string $reason, ?float $speed = null, ?float $hours = null): array
