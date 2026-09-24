@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use Carbon\Carbon;
+use App\Services\VoyageMatcher;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -152,7 +153,7 @@ class ImportBunkerExcel extends Command
         $now = now()->toDateTimeString();
         $records = [];
 
-        foreach ($arrivals as $arrival) {
+        foreach ($arrivals as $index => $arrival) {
             $vessel = $this->text($arrival['vesselid'] ?? null);
             $origin = $this->port($arrival['DEPARTURE PORT'] ?? null);
             $destination = $this->port($arrival['DESTINATION'] ?? null);
@@ -162,7 +163,39 @@ class ImportBunkerExcel extends Command
                 continue;
             }
 
-            $departure = $this->matchingDeparture($departures[$vessel][$destination] ?? [], $arrivalAt);
+            $prepared[] = ['index' => $index, 'arrival' => $arrival, 'vessel' => $vessel,
+                'origin' => $origin, 'destination' => $destination, 'arrivalAt' => $arrivalAt];
+        }
+
+        $matched = [];
+        foreach (collect($prepared)->groupBy(fn ($item) => $item['vessel'].'|'.$item['destination']) as $groupKey => $group) {
+            [$vessel, $destination] = explode('|', $groupKey, 2);
+            $candidates = $departures[$vessel][$destination] ?? [];
+            $depItems = [];
+            foreach ($candidates as $di => $candidate) {
+                $depItems[] = ['key' => (string) $di, 'at' => $candidate['_departure_at']];
+            }
+            $arrItems = [];
+            foreach ($group as $item) {
+                if ($item['arrivalAt']) {
+                    $arrItems[] = ['key' => (string) $item['index'], 'at' => $item['arrivalAt']];
+                }
+            }
+            foreach (VoyageMatcher::matchExclusive($depItems, $arrItems) as $arrivalKey => $depKey) {
+                if ($depKey !== null) {
+                    $matched[$arrivalKey] = $candidates[(int) $depKey];
+                }
+            }
+        }
+
+        foreach ($prepared as $item) {
+            $arrival = $item['arrival'];
+            $vessel = $item['vessel'];
+            $origin = $item['origin'];
+            $destination = $item['destination'];
+            $arrivalAt = $item['arrivalAt'];
+
+            $departure = $matched[(string) $item['index']] ?? null;
             $departureAt = $departure['_departure_at'] ?? null;
             $duration = $departureAt && $arrivalAt ? $departureAt->diffInMinutes($arrivalAt) / 60 : null;
             $distance = $this->number($arrival['TOTAL STEAM. DIST.'] ?? null);
@@ -278,24 +311,6 @@ class ImportBunkerExcel extends Command
         return $count;
     }
 
-    private function matchingDeparture(array $candidates, ?Carbon $arrivalAt): ?array
-    {
-        if (! $arrivalAt) {
-            return null;
-        }
-
-        foreach (array_reverse($candidates) as $candidate) {
-            $departedAt = $candidate['_departure_at'];
-            $hours = $departedAt->diffInMinutes($arrivalAt, false) / 60;
-
-            if ($hours >= 0 && $hours <= 30 * 24) {
-                return $candidate;
-            }
-        }
-
-        return null;
-    }
-
     private function date(mixed $value): ?Carbon
     {
         if ($value === null || $value === '') {
@@ -307,7 +322,7 @@ class ImportBunkerExcel extends Command
                 ->timezone('Asia/Jakarta');
         }
 
-        foreach (['d-m-Y H:i', 'd/m/Y H:i', 'Y-m-d H:i:s', 'Y-m-d'] as $format) {
+        foreach (['d-m-Y H:i', 'd/m/Y H:i', 'd-m-Y', 'd/m/Y', 'Y-m-d H:i:s', 'Y-m-d'] as $format) {
             try {
                 return Carbon::createFromFormat($format, trim((string) $value), 'Asia/Jakarta');
             } catch (Throwable) {

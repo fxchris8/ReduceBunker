@@ -72,7 +72,8 @@ class SummaryReportService
         $now = now()->toDateTimeString();
         $records = [];
 
-        foreach ($rows as $row) {
+        $prepared = [];
+        foreach ($rows as $index => $row) {
             $vessel = $this->text($this->value($row, 'vesselid'));
             $origin = $this->port($this->value($row, 'DEPARTURE PORT', 'departure'));
             $destination = $this->port($this->value($row, 'DESTINATION'));
@@ -82,12 +83,52 @@ class SummaryReportService
                 continue;
             }
 
-            $departure = DB::table('voyage_departure_reports')
+            $prepared[] = ['index' => $index, 'row' => $row, 'vessel' => $vessel,
+                'origin' => $origin, 'destination' => $destination, 'arrivalAt' => $arrivalAt];
+        }
+
+        $matched = [];
+        foreach (collect($prepared)->groupBy(fn ($item) => $item['vessel'].'|'.$item['destination']) as $groupKey => $group) {
+            [$vessel, $destination] = explode('|', $groupKey, 2);
+            $minArrival = $group->min('arrivalAt');
+            $maxArrival = $group->max('arrivalAt');
+            $windowStart = $minArrival->copy()->subDays(30)->toDateTimeString();
+            $departures = DB::table('voyage_departure_reports')
                 ->where('vessel_id', $vessel)
                 ->where('destination', $destination)
-                ->whereBetween('departed_at', [$arrivalAt->copy()->subDays(30), $arrivalAt])
-                ->latest('departed_at')
-                ->first();
+                ->whereBetween('departed_at', [$windowStart, $maxArrival->toDateTimeString()])
+                ->orderBy('departed_at')->get();
+            $paired = DB::table('voyages')->where('vessel_id', $vessel)->whereNotNull('departure_at')
+                ->whereBetween('departure_at', [$windowStart, $maxArrival->toDateTimeString()])
+                ->pluck('departure_at')->all();
+            $used = array_fill_keys($paired, true);
+            $depByKey = [];
+            $depItems = [];
+            foreach ($departures as $dep) {
+                if (isset($used[$dep->departed_at])) {
+                    continue;
+                }
+                $depByKey[$dep->departed_at] = $dep;
+                $depItems[] = ['key' => $dep->departed_at, 'at' => Carbon::parse($dep->departed_at)];
+            }
+            $arrItems = [];
+            foreach ($group as $item) {
+                $arrItems[] = ['key' => (string) $item['index'], 'at' => $item['arrivalAt']];
+            }
+            foreach (VoyageMatcher::matchExclusive($depItems, $arrItems) as $arrivalKey => $depKey) {
+                if ($depKey !== null) {
+                    $matched[$arrivalKey] = $depByKey[$depKey];
+                }
+            }
+        }
+
+        foreach ($prepared as $item) {
+            $row = $item['row'];
+            $vessel = $item['vessel'];
+            $origin = $item['origin'];
+            $destination = $item['destination'];
+            $arrivalAt = $item['arrivalAt'];
+            $departure = $matched[(string) $item['index']] ?? null;
             $departureAt = $departure ? Carbon::parse($departure->departed_at) : null;
             $departurePayload = $departure ? (json_decode($departure->payload, true) ?: []) : [];
             $duration = $departureAt ? $departureAt->diffInMinutes($arrivalAt) / 60 : null;

@@ -40,7 +40,8 @@ class MaritimeReportService
                 $query->where('departure_at', '<=', $end->toDateTimeString())
                     ->orWhere(function ($query) use ($start, $end) {
                         $query->whereNull('departure_at')->whereBetween('arrival_at', [$start, $end]);
-                    });
+                    })
+                    ->orWhere('arrival_at', '>', $end->toDateTimeString());
             });
         if ($vesselId) {
             $query->where('vessel_id', $vesselId);

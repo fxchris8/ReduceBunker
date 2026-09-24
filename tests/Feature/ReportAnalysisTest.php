@@ -195,8 +195,7 @@ class ReportAnalysisTest extends TestCase
     }
 
     public function test_timeline_and_detail_exclude_future_arrivals(): void
-    {
-        $future = DB::table('voyages')->where('arrival_at', '>', today('Asia/Jakarta')->toDateTimeString())
+    {    $future = DB::table('voyages')->where('arrival_at', '>', today('Asia/Jakarta')->toDateTimeString())
             ->whereNotNull('departure_payload')->first();
         $this->assertNotNull($future);
         $detail = app(MaritimeReportService::class)->voyageDetail($future->id);
@@ -224,15 +223,22 @@ class ReportAnalysisTest extends TestCase
         $row = DB::table('voyages')->whereNotNull('departure_payload')->first();
         $this->assertNotNull($row);
         $service = app(MaritimeReportService::class);
-        $sum = ['me' => 0.0, 'ae' => 0.0, 'other' => 0.0];
-        foreach ([$row->arrival_payload, $row->departure_payload] as $json) {
-            $engines = $service->engineFuel(json_decode($json, true) ?: []);
-            $sum['me'] += $engines['me'];
-            $sum['ae'] += $engines['ae'];
-            $sum['other'] += $engines['other'];
-        }
+        $sum = $service->engineFuelTotal(
+            json_decode($row->arrival_payload, true),
+            json_decode($row->departure_payload, true)
+        );
         $this->assertEqualsWithDelta(
             (float) $row->total_mfo + (float) $row->total_hsd,
             $sum['me'] + $sum['ae'] + $sum['other'], 1.0);
+    }
+
+    public function test_future_arrivals_counted_regardless_of_departure(): void
+    {
+        $start = today('Asia/Jakarta')->subYear()->addDay()->startOfDay();
+        $expected = DB::table('voyages')->where('arrival_at', '>=', $start->toDateTimeString())
+            ->where('arrival_at', '>', today('Asia/Jakarta')->endOfDay()->toDateTimeString())->count();
+        $this->assertGreaterThan(0, $expected);
+        $analysis = app(MaritimeReportService::class)->analyze();
+        $this->assertSame($expected, $analysis['quality']['future_arrival']);
     }
 }
