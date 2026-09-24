@@ -27,7 +27,7 @@
     @endif
 
     @can('admin-access')
-        <details class="rounded border border-gray-200 bg-white p-5">
+        <details class="rounded border border-gray-200 bg-white p-5" open>
             <summary class="cursor-pointer text-lg font-bold">Sinkron data API</summary>
             <p class="mt-1 text-sm text-gray-600">Satu tanggal per klik (butuh wifi perusahaan). Untuk sebulan penuh jalankan <code>bunker:sync-daily --month=YYYY-MM</code> di console agar terlihat progress bar-nya. Status tiap tanggal tercatat di bawah.</p>
             <div class="mt-3 grid gap-3 md:grid-cols-2">
