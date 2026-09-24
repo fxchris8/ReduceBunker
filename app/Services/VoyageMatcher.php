@@ -6,8 +6,12 @@ class VoyageMatcher
 {
     /**
      * Pasangkan departures ke arrivals secara kronologis dan eksklusif:
-     * satu departure hanya dipakai satu arrival (yang tiba paling awal
-     * dalam jendela). Jendela 0–720 jam (30 hari) seperti aturan lama.
+     * satu departure hanya dipakai satu arrival. Tiap arrival memakai
+     * departure terbaru dalam jendela (paling plausibel = pelayaran
+     * terakhir sebelum tiba); arrival kemudian yang kehabisan pasangan
+     * tetap null (jujur). Jendela 0–720 jam (30 hari) seperti aturan lama.
+     * Keterbatasan: tanpa nomor voyage, kasus ambigu (satu departure jadi
+     * satu-satunya opsi arrival kemudian) tak dapat diputuskan sempurna.
      *
      * @param  array<int, array{key: string, at: \Carbon\Carbon}>  $departures
      * @param  array<int, array{key: string, at: \Carbon\Carbon}>  $arrivals
