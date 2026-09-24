@@ -22,6 +22,33 @@
         @endif
     </header>
 
+    @if(session('success'))
+        <p class="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">{{ session('success') }}</p>
+    @endif
+
+    @can('admin-access')
+        <details class="rounded border border-gray-200 bg-white p-5">
+            <summary class="cursor-pointer text-lg font-bold">Sinkron data API</summary>
+            <p class="mt-1 text-sm text-gray-600">Satu tanggal per klik (butuh wifi perusahaan). Untuk sebulan penuh jalankan <code>bunker:sync-daily --month=YYYY-MM</code> di console agar terlihat progress bar-nya. Status tiap tanggal tercatat di bawah.</p>
+            <div class="mt-3 grid gap-3 md:grid-cols-2">
+                <form method="POST" action="{{ route('report.analysis.sync-summary') }}" class="flex flex-wrap items-end gap-2">
+                    @csrf
+                    <label class="block text-sm font-semibold">Tanggal Noon
+                        <input type="date" name="date" value="{{ today('Asia/Jakarta')->toDateString() }}" required class="mt-1 rounded border border-gray-300 px-3 py-2 text-base">
+                    </label>
+                    <button class="rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Sync Arrival/Departure</button>
+                </form>
+                <form method="POST" action="{{ route('report.analysis.sync-daily') }}" class="flex flex-wrap items-end gap-2">
+                    @csrf
+                    <label class="block text-sm font-semibold">Tanggal harian
+                        <input type="date" name="date" value="{{ today('Asia/Jakarta')->toDateString() }}" required class="mt-1 rounded border border-gray-300 px-3 py-2 text-base">
+                    </label>
+                    <button class="rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Sync At Sea/In Port</button>
+                </form>
+            </div>
+        </details>
+    @endcan
+
     <nav class="flex flex-wrap gap-2" aria-label="Jenis analisis">
         @foreach(['overall' => 'Keseluruhan', 'vessel' => 'Per kapal', 'route' => 'Per rute'] as $key => $label)
             <a href="{{ route('report.analysis', ['scope' => $key, 'start_date' => $analysis['start_date'], 'end_date' => $analysis['end_date']]) }}"

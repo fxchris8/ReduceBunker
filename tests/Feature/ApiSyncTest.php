@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Services\SummaryReportService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,36 @@ class ApiSyncTest extends TestCase
         } finally {
             DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')->where('report_date', '2026-08-01')->delete();
             DB::table('sync_progress')->where('sync_type', 'daily')->where('target_date', '2026-08-01')->delete();
+        }
+    }
+
+    public function test_admin_can_trigger_api_sync_buttons(): void
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        Http::fake([
+            'http://bunker.test/get-summary-noon-report' => Http::response(['data' => []]),
+            'http://bunker.test/get-bunker-analysis' => Http::response(['data' => []]),
+        ]);
+        $admin = new User(['name' => 'Admin Bunker', 'username' => 'adminBunker', 'role' => 'admin']);
+        $admin->id = 1;
+        $regular = new User(['name' => 'Bunker User', 'username' => 'bunker.user', 'role' => 'user']);
+        $regular->id = 2;
+
+        try {
+            $this->actingAs($admin)->post(route('report.analysis.sync-summary'), ['date' => '2026-08-02'])
+                ->assertRedirect();
+            $this->assertSame('done', DB::table('sync_progress')->where('sync_type', 'summary')
+                ->where('target_date', '2026-08-02')->value('status'));
+            $this->actingAs($admin)->post(route('report.analysis.sync-daily'), ['date' => '2026-08-02'])
+                ->assertRedirect();
+            $this->assertSame('done', DB::table('sync_progress')->where('sync_type', 'daily')
+                ->where('target_date', '2026-08-02')->value('status'));
+            $this->actingAs($regular)->post(route('report.analysis.sync-summary'), ['date' => '2026-08-02'])
+                ->assertForbidden();
+            $this->actingAs($regular)->post(route('report.analysis.sync-daily'), ['date' => '2026-08-02'])
+                ->assertForbidden();
+        } finally {
+            DB::table('sync_progress')->where('target_date', '2026-08-02')->delete();
         }
     }
 

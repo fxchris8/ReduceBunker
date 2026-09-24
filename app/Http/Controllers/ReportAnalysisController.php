@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\MaritimeReportService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -34,6 +35,32 @@ class ReportAnalysisController extends Controller
         abort_if($detail === null, 404);
 
         return view('pages.report_analysis_voyage', ['detail' => $detail]);
+    }
+
+    public function syncSummary(Request $request)
+    {
+        $data = $request->validate([
+            'date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+        ]);
+        $date = $data['date'] ?? today('Asia/Jakarta')->toDateString();
+        $code = Artisan::call('bunker:sync-summary', ['date' => $date]);
+
+        return $code === 0
+            ? back()->with('success', "Sinkron Noon (Arrival/Departure) {$date} selesai.")
+            : back()->withErrors(['sync' => "Sinkron Noon {$date} gagal."]);
+    }
+
+    public function syncDaily(Request $request)
+    {
+        $data = $request->validate([
+            'date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+        ]);
+        $date = $data['date'] ?? today('Asia/Jakarta')->toDateString();
+        $code = Artisan::call('bunker:sync-daily', ['--date' => $date]);
+
+        return $code === 0
+            ? back()->with('success', "Sinkron harian (At Sea/In Port) {$date} selesai.")
+            : back()->withErrors(['sync' => "Sinkron harian {$date} gagal."]);
     }
 
     public function data(Request $request, MaritimeReportService $service)

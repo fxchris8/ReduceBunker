@@ -75,5 +75,7 @@ Route::middleware(['auth', EnsureSsoSessionIsFresh::class])->group(function () {
         Route::post('/dashboard/daily-detail/update', [SummaryController::class, 'updateDailyDetail'])->name('dashboard.daily-detail.update');
         Route::post('/dashboard/sync-date', [SummaryController::class, 'syncDate'])->name('dashboard.sync-date');
         Route::post('/forecasting/train', [ForecastController::class, 'train'])->name('forecast.train');
+        Route::post('/report-analysis/sync-summary', [ReportAnalysisController::class, 'syncSummary'])->name('report.analysis.sync-summary');
+        Route::post('/report-analysis/sync-daily', [ReportAnalysisController::class, 'syncDaily'])->name('report.analysis.sync-daily');
     });
 });
