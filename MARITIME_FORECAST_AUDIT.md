@@ -203,7 +203,8 @@ Contoh `report_id=13` → `reportname: "ARRIVAL REPORT"` — dengan ini mapping 
 
 - Satu laporan logis = banyak baris dengan `(vesselid, tanggal, reportname)` sama; `tanggal` = waktu submit (`2026-09-18T01:50:04Z`), bukan tanggal kejadian.
 - Nama field sama dengan header Excel (`DEPARTURE PORT`, `ARRIVAL DATE`, `ROB HSD`...), plus field baru (sounding, TOTAL WBT).
-- Duplikat atribut ada (`ARRIVAL DATE` 3× nilai sama).
+- Duplikat atribut ada (`ARRIVAL DATE` 3× nilai sama; `FULL AWAY` 3×).
+- Nama field API bisa berekor spasi (`"DATE "`, `"M/E HSD CONSUMPTION AT MANEUVERING "`) — dipangkas saat pivot agar BBM manuver ikut terhitung; tanpa ini total HSD voyage dari API kekurangan.
 - `App\Services\Eav::pivot()` melipatnya menjadi record datar per laporan (duplikat: nilai terakhir menang; alias huruf-kecil ditambahkan agar lolos ke agregat harian); baris non-EAV diteruskan apa adanya. Dipakai kedua endpoint (noon + bunker-analysis).
 - Kasus 14:32 "238 fetched, 0 stored": respons berisi atribut terpisah sehingga parser lama (mencari kolom datar) membuang semua; setelah pivot, bentuk yang sama tersimpan 1 voyage per laporan (dibuktikan test `test_eav_noon_response_stores_single_arrival`).
 
