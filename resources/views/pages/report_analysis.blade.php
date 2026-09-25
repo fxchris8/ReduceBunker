@@ -104,6 +104,27 @@
         <p class="mt-3 text-sm text-gray-600">Semua temuan dapat ditelusuri ke daftar voyage di bawah. Pola konsumsi bukan diagnosis penyebab operasional.</p>
     </section>
 
+    @if(!empty($reconciliation))
+    <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="reconciliation-title">
+        <h2 id="reconciliation-title" class="text-lg font-bold">Rekonsiliasi voyage vs harian</h2>
+        <div class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <div><p class="text-sm text-gray-600">Voyage dibandingkan</p><p class="text-2xl font-bold">{{ number_format($reconciliation['compared'], 0, ',', '.') }}</p></div>
+            <div><p class="text-sm text-gray-600">Selaras</p><p class="text-2xl font-bold">{{ number_format($reconciliation['selaras'], 0, ',', '.') }}</p></div>
+            <div><p class="text-sm text-gray-600">Perlu ditinjau</p><p class="text-2xl font-bold">{{ number_format($reconciliation['ditinjau'], 0, ',', '.') }}</p></div>
+            <div><p class="text-sm text-gray-600">Tanpa data harian</p><p class="text-2xl font-bold">{{ number_format($reconciliation['tanpa_data'], 0, ',', '.') }}</p></div>
+            <div><p class="text-sm text-gray-600">Speed tak wajar</p><p class="text-2xl font-bold">{{ number_format($reconciliation['tidak_dinilai'], 0, ',', '.') }}</p></div>
+        </div>
+        <p class="mt-3 text-sm text-gray-600">{{ $reconciliation['note'] }}</p>
+        @if(count($reconciliation['examples']))
+            <ul class="mt-2 space-y-1 text-sm">
+                @foreach(array_slice($reconciliation['examples'], 0, 3) as $ex)
+                    <li><a href="{{ route('report.analysis.voyage', $ex['id']) }}" class="font-semibold text-red-700 hover:underline">Voyage #{{ $ex['id'] }}</a> · {{ $ex['vessel'] }} · {{ $ex['route'] }} · selisih {{ number_format($ex['selisih_pct'], 1, ',', '.') }}%</li>
+                @endforeach
+            </ul>
+        @endif
+    </section>
+    @endif
+
     <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="summary-title">
         <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
             <h2 id="summary-title" class="text-lg font-bold">Ringkasan {{ ['overall' => 'armada', 'vessel' => 'kapal', 'route' => 'rute'][$scope] }}</h2>
