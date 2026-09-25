@@ -15,14 +15,17 @@ class SummaryReportService
     {
         $departures = $this->fetch($date, $date, (int) config('services.bunker_api.noon_departure_id', 12));
         $arrivals = $this->fetch($date, $date, (int) config('services.bunker_api.noon_arrival_id', 13));
-        $this->storeDepartures($departures);
+        $depResult = $this->storeDepartures($departures);
         $stored = $this->storeArrivals($arrivals);
         Log::info('Summary noon synchronized.', ['date' => $date->toDateString(),
-            'departures_fetched' => count($departures), 'arrivals_fetched' => count($arrivals),
-            'arrivals_stored' => $stored['stored'], 'arrivals_skipped' => $stored['skipped']]);
+            'departures_fetched' => count($departures), 'departures_new' => $depResult['new'],
+            'arrivals_fetched' => count($arrivals),
+            'arrivals_stored' => $stored['stored'], 'arrivals_skipped' => $stored['skipped'],
+            'arrivals_new' => $stored['new']]);
 
-        return ['departures' => count($departures), 'arrivals' => $stored['stored'],
-            'arrivals_skipped' => $stored['skipped']];
+        return ['departures' => count($departures), 'departures_new' => $depResult['new'],
+            'arrivals' => $stored['stored'], 'arrivals_skipped' => $stored['skipped'],
+            'arrivals_new' => $stored['new']];
     }
 
     private function fetch(Carbon $from, Carbon $to, int $reportId, ?string $vesselCode = null): array
@@ -48,7 +51,10 @@ class SummaryReportService
         return Eav::pivot($response->json('data'));
     }
 
-    private function storeDepartures(array $rows): void
+    /**
+     * @return array{stored: int, new: int}
+     */
+    private function storeDepartures(array $rows): array
     {
         $now = now()->toDateTimeString();
         $records = [];
@@ -73,13 +79,19 @@ class SummaryReportService
             ];
         }
 
+        $new = 0;
         if ($records !== []) {
+            $keys = array_column($records, 'source_key');
+            $existing = DB::table('voyage_departure_reports')->whereIn('source_key', $keys)->count();
             DB::table('voyage_departure_reports')->upsert($records, ['source_key'], ['payload', 'updated_at']);
+            $new = count($records) - $existing;
         }
+
+        return ['stored' => count($records), 'new' => $new];
     }
 
     /**
-     * @return array{stored: int, skipped: int}
+     * @return array{stored: int, skipped: int, new: int}
      */
     private function storeArrivals(array $rows): array
     {
@@ -175,14 +187,18 @@ class SummaryReportService
             ];
         }
 
+        $new = 0;
         if ($records !== []) {
+            $keys = array_column($records, 'source_key');
+            $existing = DB::table('voyages')->whereIn('source_key', $keys)->count();
             DB::table('voyages')->upsert($records, ['source_key'], [
                 'departure_at', 'duration_hours', 'distance_nm', 'average_speed_knots', 'total_mfo',
                 'total_hsd', 'rob_mfo', 'rob_hsd', 'arrival_payload', 'departure_payload', 'updated_at',
             ]);
+            $new = count($records) - $existing;
         }
 
-        return ['stored' => count($records), 'skipped' => $skipped];
+        return ['stored' => count($records), 'skipped' => $skipped, 'new' => $new];
     }
 
     private function value(array $row, string ...$names): mixed

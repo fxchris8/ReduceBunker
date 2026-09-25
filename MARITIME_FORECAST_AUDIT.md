@@ -207,6 +207,8 @@ Contoh `report_id=13` → `reportname: "ARRIVAL REPORT"` — dengan ini mapping 
 - Nama field API bisa berekor spasi (`"DATE "`, `"M/E HSD CONSUMPTION AT MANEUVERING "`) — dipangkas saat pivot agar BBM manuver ikut terhitung; tanpa ini total HSD voyage dari API kekurangan.
 - `App\Services\Eav::pivot()` melipatnya menjadi record datar per laporan (duplikat: nilai terakhir menang; alias huruf-kecil ditambahkan agar lolos ke agregat harian); baris non-EAV diteruskan apa adanya. Dipakai kedua endpoint (noon + bunker-analysis).
 - Kasus 14:32 "238 fetched, 0 stored": respons berisi atribut terpisah sehingga parser lama (mencari kolom datar) membuang semua; setelah pivot, bentuk yang sama tersimpan 1 voyage per laporan (dibuktikan test `test_eav_noon_response_stores_single_arrival`).
+- Endpoint harian (`get-bunker-analysis`, file `bunker14/16.json` 01/08/2026): record DATAR (bukan EAV), kunci huruf-kecil persis kolom DB (`me_mfo`, `steam_dist`, `ship_speed`...), 36 sea (35 kapal) + 30 port (29 kapal); kapal ganda dijumlahkan agregat. `ship_speed` terisi di sea (terukur, cth 142,4/23,5=6,06 ✓) dan kosong di port (wajar). Kelebihan kolom (load mesin, rpm, reefer, crane, excess, baseline) tersimpan di `raw_payload`.
+- Uji end-to-end file asli: noon 10 departures (4 baru) + 7 arrivals (1 baru); daily 29 port + 35 sea (1 baru) — sisanya menimpa baris Excel yang sama (konsisten). Voyage API pertama (THT KETAPANG→JAKARTA) jujur ter-flag speed dan tampil di anomali + penjelajah.
 
 ## Cara verifikasi dan tindak lanjut
 

@@ -40,12 +40,14 @@ class SyncSummaryReports extends Command
             $totalDepartures = 0;
             $totalArrivals = 0;
             $totalSkipped = 0;
+            $totalNew = 0;
             for ($date = $from->copy(); $date->lte($to); $date->addDay()) {
                 $result = $service->syncForDate($date);
                 $totalDepartures += $result['departures'];
                 $totalArrivals += $result['arrivals'];
                 $totalSkipped += $result['arrivals_skipped'] ?? 0;
-                $message = "Synchronized {$result['departures']} departures and {$result['arrivals']} arrivals ({$result['arrivals_skipped']} skipped).";
+                $totalNew += ($result['departures_new'] ?? 0) + ($result['arrivals_new'] ?? 0);
+                $message = "Synchronized {$result['departures']} departures and {$result['arrivals']} arrivals ({$result['arrivals_skipped']} skipped, " . (($result['departures_new'] ?? 0) + ($result['arrivals_new'] ?? 0)) . ' baru).';
                 DB::table('sync_progress')->upsert([[
                     'sync_type' => 'summary', 'target_date' => $date->toDateString(),
                     'total' => 2, 'done' => 2, 'status' => 'done', 'message' => $message,
@@ -55,7 +57,7 @@ class SyncSummaryReports extends Command
             }
             $bar->finish();
             $this->newLine();
-            $this->info("Synchronized {$totalDepartures} departures and {$totalArrivals} arrivals ({$totalSkipped} skipped) over {$days} day(s).");
+            $this->info("Synchronized {$totalDepartures} departures and {$totalArrivals} arrivals ({$totalSkipped} skipped, {$totalNew} baru) over {$days} day(s).");
             return self::SUCCESS;
         } catch (ConnectionException $connectionException) {
             report($connectionException);

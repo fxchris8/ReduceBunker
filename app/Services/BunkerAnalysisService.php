@@ -39,12 +39,18 @@ class BunkerAnalysisService
     {
         $syncedAt = Carbon::now();
         $result = [];
+        $new = 0;
 
         foreach ($this->reportSessions() as $reportId => $sessionType) {
             $reports = $this->fetchReport($reportDate, $reportId);
             $snapshots = $this->aggregateSnapshots($reports, $reportDate, $sessionType, $syncedAt);
 
             if ($snapshots !== []) {
+                $existingVessels = DB::table('vessel_consumption_daily')
+                    ->where('report_date', $reportDate->toDateString())
+                    ->where('session_type', $sessionType)
+                    ->pluck('vessel_id')->all();
+                $new += count(array_diff(array_column($snapshots, 'vessel_id'), $existingVessels));
                 DB::table('vessel_consumption_daily')->upsert(
                     $snapshots,
                     ['report_date', 'vessel_id', 'session_type'],
@@ -65,6 +71,8 @@ class BunkerAnalysisService
                 'vessel_count' => count($snapshots),
             ]);
         }
+
+        $result['new'] = $new;
 
         return $result;
     }

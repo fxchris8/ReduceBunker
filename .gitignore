@@ -17,6 +17,8 @@ yarn-error.log
 /AGENT.md
 /summary_report_ALL_FIELDS_Arrival.xlsx
 /summary_report_ALL_FIELDS_departure.xlsx
+/bunker*.json
+/noon*.json
 /vessel_consumption_*.xlsx
 /test_exel.xlsx
 /test_exel.csv

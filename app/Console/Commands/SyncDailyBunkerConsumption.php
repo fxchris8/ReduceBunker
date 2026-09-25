@@ -99,18 +99,20 @@ class SyncDailyBunkerConsumption extends Command
                 }
                 $total['port'] += $result['port'] ?? 0;
                 $total['sea'] += $result['sea'] ?? 0;
+                $total['new'] = ($total['new'] ?? 0) + ($result['new'] ?? 0);
                 DB::table('sync_progress')->where('sync_type', 'daily')
                     ->where('target_date', $reportDate->toDateString())
                     ->update(['done' => 2, 'status' => 'done',
-                        'message' => sprintf('%d vessel Port, %d vessel Sea.',
-                            $result['port'] ?? 0, $result['sea'] ?? 0),
+                        'message' => sprintf('%d vessel Port, %d vessel Sea, %d baru.',
+                            $result['port'] ?? 0, $result['sea'] ?? 0, $result['new'] ?? 0),
                         'updated_at' => now()->toDateTimeString()]);
 
                 $this->line(sprintf(
-                    '%s: %d vessel Port, %d vessel Sea.',
+                    '%s: %d vessel Port, %d vessel Sea, %d baru.',
                     $reportDate->format('Y-m-d'),
                     $result['port'] ?? 0,
                     $result['sea'] ?? 0,
+                    $result['new'] ?? 0,
                 ));
                 $bar->advance();
             }
@@ -124,9 +126,10 @@ class SyncDailyBunkerConsumption extends Command
         }
 
         $this->info(sprintf(
-            'Sinkronisasi selesai: %d vessel Port, %d vessel Sea.',
+            'Sinkronisasi selesai: %d vessel Port, %d vessel Sea, %d baru.',
             $total['port'],
             $total['sea'],
+            $total['new'] ?? 0,
         ));
 
         return self::SUCCESS;

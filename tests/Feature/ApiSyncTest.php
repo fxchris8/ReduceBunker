@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\BunkerAnalysisService;
 use App\Services\SummaryReportService;
 use Carbon\Carbon;
 use Illuminate\Http\Client\ConnectionException;
@@ -124,9 +125,8 @@ class ApiSyncTest extends TestCase
         }
     }
 
-    public function test_daily_sync_aborts_fast_when_api_unreachable(): void
-    {
-        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        public function test_daily_sync_aborts_fast_when_api_unreachable(): void
+    {        config(['services.bunker_api.base_url' => 'http://bunker.test']);
         Http::fake(['http://bunker.test/*' => function () {
             throw new ConnectionException('Connection timed out');
         }]);
@@ -172,6 +172,40 @@ class ApiSyncTest extends TestCase
             $this->assertEqualsWithDelta(51828.0, (float) $stored[0]->rob_mfo, 0.01);
         } finally {
             DB::table('voyages')->where('vessel_id', 'TST')->delete();
+        }
+    }
+
+    public function test_sync_reports_fetched_updated_and_new_counts(): void
+    {
+        $attr = fn ($field, $value) => ['fieldname' => $field, 'value' => $value,
+            'reportname' => 'ARRIVAL REPORT', 'tanggal' => '2026-09-18T01:50:04Z', 'vesselid' => 'TST'];
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        Http::fake([
+            'http://bunker.test/get-summary-noon-report' => Http::response(['data' => [
+                $attr('DEPARTURE PORT', 'Ambon'),
+                $attr('DESTINATION', 'Tual'),
+                $attr('ARRIVAL DATE', '17-09-2026 23:48'),
+                $attr('TOTAL STEAM. DIST.', '300'),
+            ]]),
+            'http://bunker.test/get-bunker-analysis' => Http::response(['data' => [
+                ['vesselid' => 'TST', 'me_mfo' => 5],
+            ]]),
+        ]);
+        try {
+            $date = Carbon::parse('2026-09-18', 'Asia/Jakarta');
+            $first = app(SummaryReportService::class)->syncForDate($date);
+            $this->assertSame(1, $first['arrivals_new']);
+            $second = app(SummaryReportService::class)->syncForDate($date);
+            $this->assertSame(0, $second['arrivals_new']);
+            $this->assertSame(1, $second['arrivals']);
+
+            $daily = app(BunkerAnalysisService::class)->syncForDate($date);
+            $this->assertSame(2, $daily['new']);
+            $dailyAgain = app(BunkerAnalysisService::class)->syncForDate($date);
+            $this->assertSame(0, $dailyAgain['new']);
+        } finally {
+            DB::table('voyages')->where('vessel_id', 'TST')->delete();
+            DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')->delete();
         }
     }
 }
