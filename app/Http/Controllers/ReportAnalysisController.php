@@ -28,9 +28,14 @@ class ReportAnalysisController extends Controller
         }
 
         $analysis = $service->analyze($filters);
-        $insights = app(\App\Services\BusinessInsights::class)->fleet(\Carbon\Carbon::parse($analysis['start_date'], 'Asia/Jakarta'), \Carbon\Carbon::parse($analysis['end_date'], 'Asia/Jakarta'));
+        $vesselId = ($filters['scope'] ?? 'overall') === 'vessel' ? ($filters['vessel_id'] ?? null) : null;
+        $insights = app(\App\Services\BusinessInsights::class)->fleet(
+            \Carbon\Carbon::parse($analysis['start_date'], 'Asia/Jakarta'),
+            \Carbon\Carbon::parse($analysis['end_date'], 'Asia/Jakarta'),
+            $vesselId
+        );
         $management = app(\App\Services\ManagementInsights::class)->scope(
-            ($filters['scope'] ?? 'overall') === 'vessel' ? ($filters['vessel_id'] ?? null) : null,
+            $vesselId,
             \Carbon\Carbon::parse($analysis['start_date'], 'Asia/Jakarta'),
             \Carbon\Carbon::parse($analysis['end_date'], 'Asia/Jakarta')
         );

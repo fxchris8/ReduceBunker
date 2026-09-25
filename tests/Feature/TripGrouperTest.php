@@ -68,6 +68,64 @@ class TripGrouperTest extends TestCase
         $this->assertSame(1, DB::table('trips')->where('vessel_id', 'BBB')->count());
     }
 
+    public function test_leg_without_departure_does_not_become_a_trip(): void
+    {
+        // Kedatangan tanpa laporan keberangkatan, Ports-nya tidak nyambung ke
+        // leg lain, sehingga tidak boleh membentuk trip sendiri.
+        $this->voyage('TST', 'JAKARTA', 'SURABAYA', '2026-09-05 08:00', '2026-09-06 20:00', 300);
+        DB::table('voyages')->insert([
+            'source_key' => 'TST-orphan', 'vessel_id' => 'TST', 'departure_port' => 'AMBON',
+            'destination' => 'TUAL', 'departure_at' => null, 'arrival_at' => '2026-09-09 10:00',
+            'distance_nm' => 500, 'total_mfo' => 1000, 'total_hsd' => 500, 'source' => 'api',
+            'arrival_payload' => '{}', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $stats = app(TripGrouper::class)->rebuild();
+
+        $this->assertSame(1, $stats['trips'], 'Hanya leg terverifikasi yang jadi trip');
+        $this->assertSame(1, $stats['unverified']);
+        $trip = DB::table('trips')->where('vessel_id', 'TST')->first();
+        $this->assertNotNull($trip);
+        $this->assertSame('2026-09-05 08:00:00', $trip->started_at);
+        $this->assertNotSame($trip->started_at, $trip->ended_at, 'Trip tidak boleh dimulai dan berakhir di detik yang sama');
+        $this->assertSame(0, DB::table('voyages')->where('source_key', 'TST-orphan')->whereNotNull('trip_id')->count());
+    }
+
+    public function test_orphan_leg_joins_a_chain_when_port_and_timing_match(): void
+    {
+        // Ports nyambung dan jaraknya masih di dalam jeda pelabuhan, jadi leg
+        // ini bagian dari trip yang sama meski laporan keberangkatannya hilang.
+        $this->voyage('TST', 'JAKARTA', 'SURABAYA', '2026-09-05 08:00', '2026-09-06 20:00', 300);
+        DB::table('voyages')->insert([
+            'source_key' => 'TST-continuation', 'vessel_id' => 'TST', 'departure_port' => 'SURABAYA',
+            'destination' => 'BALIKPAPAN', 'departure_at' => null, 'arrival_at' => '2026-09-07 10:00',
+            'distance_nm' => 500, 'total_mfo' => 1000, 'total_hsd' => 500, 'source' => 'api',
+            'arrival_payload' => '{}', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        app(TripGrouper::class)->rebuild();
+
+        $this->assertSame(1, DB::table('trips')->where('vessel_id', 'TST')->count());
+        $this->assertSame(
+            'JAKARTA → SURABAYA → BALIKPAPAN',
+            DB::table('trips')->where('vessel_id', 'TST')->value('route_chain')
+        );
+    }
+
+    public function test_repeated_port_in_route_chain_is_preserved(): void
+    {
+        $this->voyage('TST', 'JAKARTA', 'SURABAYA', '2026-09-01 08:00', '2026-09-02 08:00', 300);
+        $this->voyage('TST', 'SURABAYA', 'JAKARTA', '2026-09-03 08:00', '2026-09-04 08:00', 300);
+
+        app(TripGrouper::class)->rebuild();
+
+        $this->assertSame(
+            'JAKARTA → SURABAYA → JAKARTA',
+            DB::table('trips')->where('vessel_id', 'TST')->value('route_chain'),
+            'Rute bolak-balik A→B→A harus tetap menampilkan A dua kali'
+        );
+    }
+
     public function test_rebuild_is_idempotent(): void
     {
         $this->voyage('TST', 'JAKARTA', 'SURABAYA', '2026-09-01 08:00', '2026-09-02 20:00', 300);

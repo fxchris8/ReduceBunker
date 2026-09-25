@@ -73,6 +73,29 @@ class BusinessInsightsTest extends TestCase
         ]);
     }
 
+    public function test_vessel_scope_never_returns_fleet_numbers(): void
+    {
+        for ($i = 0; $i < 5; $i++) {
+            $d = Carbon::parse('2026-08-01 08:00')->addDays($i * 3);
+            $this->voyage('AAA', 'JAKARTA', 'SURABAYA', $d->toDateTimeString(), $d->copy()->addHours(30)->toDateTimeString(), 300, 6000, 3000);
+            $this->voyage('BBB', 'SURABAYA', 'BALIKPAPAN', $d->toDateTimeString(), $d->copy()->addHours(40)->toDateTimeString(), 800, 12000, 6000);
+        }
+
+        $from = Carbon::parse('2026-08-01');
+        $to = Carbon::parse('2026-08-31');
+        $fleet = app(BusinessInsights::class)->fleet($from, $to);
+        $aaa = app(BusinessInsights::class)->fleet($from, $to, 'AAA');
+
+        $this->assertSame('fleet', $fleet['scope']['type']);
+        $this->assertSame('vessel', $aaa['scope']['type']);
+        $this->assertSame('AAA', $aaa['scope']['vessel_id']);
+        $this->assertSame(5, $aaa['headline']['voyages'], 'Hanya perjalanan AAA yang boleh dihitung');
+        $this->assertSame(1500.0, $aaa['headline']['total_nm']);
+        $this->assertSame(45000.0, $aaa['headline']['total_fuel_l']);
+        $this->assertSame([], $aaa['efficiency'], 'Ranking armada tidak relevan saat scope satu kapal');
+        $this->assertCount(1, $aaa['routes'], 'Rute milik BBB tidak boleh muncul');
+    }
+
     public function test_returns_all_business_sections(): void
     {
         $this->seedFleet();

@@ -101,7 +101,7 @@
 
     <form method="GET" action="{{ route('report.analysis') }}" class="grid gap-4 rounded border border-gray-200 bg-white p-5 md:grid-cols-4">
         <input type="hidden" name="scope" value="{{ $scope }}">
-        @if($scope === 'vessel')
+        @if($scope === 'vessel' && ($analysis['latest'] ?? null))
             <label class="block text-sm font-semibold">Kapal
                 <select name="vessel_id" class="mt-1 w-full rounded border border-gray-300 px-3 py-2 text-base">
                     @foreach($analysis['vessels'] as $v)
@@ -142,9 +142,7 @@
         $fuelAtSea = (array) ($fuelSplit['at_sea'] ?? []);
         $fuelInPort = (array) ($fuelSplit['in_port'] ?? []);
         $fuelGrandTotal = (float) ($fuelAtSea['total'] ?? 0) + (float) ($fuelInPort['total'] ?? 0);
-        $seaFuelPct = $fuelGrandTotal > 0 && ($fuelAtSea['total'] ?? null) !== null
-            ? (float) $fuelAtSea['total'] / $fuelGrandTotal * 100
-            : null;
+        $seaFuelPct = $insights['fuel_split']['sea_pct'] ?? null;
         $timeAtSeaPct = $timeSplit['voyage_pct'] ?? null;
         $voyageCount = $headline['voyages'] ?? null;
         $changePct = $trend['change_pct'] ?? null;
@@ -220,10 +218,19 @@
 
     <section class="rounded border border-gray-200 bg-white p-6" aria-labelledby="management-summary-title">
         <h2 id="management-summary-title" class="text-lg font-bold">Ringkasan untuk Manajemen</h2>
+        <p class="mt-1 text-sm text-gray-600">
+            Cakupan:
+            <strong>{{ ($insights['scope']['type'] ?? 'fleet') === 'vessel' ? 'Kapal '.$insights['scope']['vessel_id'] : 'Seluruh armada' }}</strong>
+            — {{ $scope === 'route' ? 'difilter rute '.$scope : 'tanpa filter rute' }}.
+        </p>
         <div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             <div class="rounded border border-gray-200 bg-white p-5">
-                <p class="text-sm text-gray-600">Total Perjalanan</p>
+                <p class="text-sm text-gray-600">Total Leg</p>
                 <p class="mt-2 text-3xl font-bold">{{ $fmt($voyageCount, 0) }}</p>
+                <p class="text-xs text-gray-600">
+                    API memberi satu laporan per leg. Satu trip bisa beberapa leg —
+                    lihat bagian "Trip terbaru".
+                </p>
             </div>
             <div class="rounded border border-gray-200 bg-white p-5">
                 <p class="text-sm text-gray-600">Total Jarak (ribu NM)</p>
@@ -253,7 +260,8 @@
             @if($seaFuelPct === null)
                 Belum ada data bahan bakar untuk membandingkan kegiatan di laut dan di pelabuhan.
             @else
-                {{ $fmt($seaFuelPct, 1) }}% bahan bakar dibakar di laut; sisanya dibakar di pelabuhan.
+                {{ $fmt($seaFuelPct, 1) }}% bahan bakar dibakar di laut; sisanya dibakar di pelabuhan
+                (dari {{ number_format(($fuelAtSea['reports'] ?? 0) + ($fuelInPort['reports'] ?? 0), 0, ',', '.') }} laporan harian).
             @endif
         </p>
         <div class="mt-5 rounded border border-gray-200 bg-gray-50 p-5">
@@ -325,11 +333,25 @@
     <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="wastage-title">
         <h2 id="wastage-title" class="text-lg font-bold">Bahan bakar yang bisa dihemat</h2>
         <p class="mt-1 text-sm text-gray-600">Bagian terbesar dari pemakaian biasanya bukan di laut, tetapi di pelabuhan.</p>
-        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div class="rounded border border-gray-200 p-3">
                 <p class="text-sm text-gray-600">Mesin utama nyala di pelabuhan</p>
                 <p class="mt-1 text-2xl font-bold">{{ $fmt($management['wastage']['me_in_port_pct'], 1) }}%</p>
-                <p class="text-xs text-gray-600">{{ number_format($management['wastage']['me_in_port_l'], 0, ',', '.') }} L dari total {{ number_format($management['wastage']['port_fuel_l'], 0, ',', '.') }} L ({{ number_format($management['wastage']['idle_port_days'], 0, ',', '.') }} hari mesin menganggur).</p>
+                <p class="text-xs text-gray-600">
+                    {{ number_format($management['wastage']['me_in_port_l'], 0, ',', '.') }} L dari total
+                    {{ number_format($management['wastage']['port_fuel_l'], 0, ',', '.') }} L konsumsi pelabuhan.
+                    API tidak punya kolom status mesin, jadi "menganggur" hanya indikasi: pada
+                    {{ number_format($management['wastage']['idle_port_days'], 0, ',', '.') }} hari powerhouse
+                    mesin utama menyala dengan konsumsi di bawah 20% rata-rata hari laut.
+                </p>
+            </div>
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm text-gray-600">Excess (API)</p>
+                <p class="mt-1 text-2xl font-bold">{{ number_format($management['wastage']['excess_l'], 0, ',', '.') }}</p>
+                <p class="text-xs text-gray-600">
+                    Total excess MFO + HSD auxiliary + MFO. Negatif berarti surplus.
+                    Konvensi tanda belum dikonfirmasi pemilik data — jangan dipakai untuk keputusan sebelum itu.
+                </p>
             </div>
             <div class="rounded border border-gray-200 p-3">
                 <p class="text-sm text-gray-600">Genset, bukan listrik darat</p>
@@ -342,17 +364,22 @@
                 <p class="text-xs text-gray-600">liter di {{ number_format($management['wastage']['manoeuvre_days'], 0, ',', '.') }} hari. Manuver memang tak bisa dihapus, tapi bisa dipangkas.</p>
             </div>
             <div class="rounded border border-gray-200 p-3">
-                <p class="text-sm text-gray-600">Selisih pembukuan</p>
+                <p class="text-sm text-gray-600">Selisih pembukuan (selisih)</p>
                 <p class="mt-1 text-2xl font-bold">{{ number_format($management['wastage']['selisih_l'], 0, ',', '.') }}</p>
-                <p class="text-xs text-gray-600">liter tidak cocok antara laporan dan sounding. Excess total {{ number_format($management['wastage']['excess_l'], 0, ',', '.') }} L.</p>
+                <p class="text-xs text-gray-600">
+                    Diisi API. Pada seluruh data sekarang, nilainya sama dengan
+                    <em>bl_me_hsd − me_manuev_consum</em>, jadi ini <strong>bukan</strong> selisih antara sounding dan
+                    pembukuan. Rekonsiliasi inventaris belum bisa dihitung karena ROB harian tidak tersimpan sebagai kolom.
+                </p>
             </div>
         </div>
         @if (($management['pareto']['top10_pct'] ?? null) !== null)
             <p class="mt-4 rounded border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
                 <strong>{{ $management['pareto']['top10_pct'] }}%</strong> dari seluruh bahan bakar
                 ({{ number_format($management['pareto']['top10_l'], 0, ',', '.') }} L) diserap oleh
-                <strong>{{ number_format($management['pareto']['top10_days'], 0, ',', '.') }} hari terburuk</strong>
-                dari {{ number_format($management['pareto']['days'], 0, ',', '.') }} hari. Memperbaiki 10% hari terburuk
+                <strong>{{ number_format($management['pareto']['top10_days'], 0, ',', '.') }} laporan terburuk</strong>
+                dari {{ number_format($management['pareto']['days'], 0, ',', '.') }} laporan harian
+                (setiap laporan adalah satu kapal satu hari). Memperbaiki 10% terburuk
                 memberi dampak paling besar dibanding membenahi sisanya.
             </p>
         @endif
@@ -457,22 +484,30 @@
             <div>
                 <p class="text-sm font-semibold">Tren konsumsi per mil laut</p>
                 <p class="text-xs text-gray-600">Tren bulanan, dihitung dari laporan yang lolos validasi.</p>
-                <canvas id="chartMonthlyLnm" height="220"></canvas>
+                <div class="relative mt-2 h-48 w-full">
+                    <canvas id="chartMonthlyLnm"></canvas>
+                </div>
             </div>
             <div>
                 <p class="text-sm font-semibold">Kecepatan vs bahan bakar per hari laut</p>
                 <p class="text-xs text-gray-600">Rata-rata bulanan. Kapal lebih lambat biasanya memakai lebih banyak L/NM.</p>
-                <canvas id="chartSpeedFuel" height="220"></canvas>
+                <div class="relative mt-2 h-48 w-full">
+                    <canvas id="chartSpeedFuel"></canvas>
+                </div>
             </div>
             <div>
                 <p class="text-sm font-semibold">Konsumsi menurut daya mesin</p>
                 <p class="text-xs text-gray-600">L/NM naik seiring ukuran kapal — inilah alasan ranking harus dinormalkan.</p>
-                <canvas id="chartPowerBands" height="220"></canvas>
+                <div class="relative mt-2 h-48 w-full">
+                    <canvas id="chartPowerBands"></canvas>
+                </div>
             </div>
             <div>
                 <p class="text-sm font-semibold">Bahan bakar menurut tujuan</p>
-                <p class="text-xs text-gray-600">Berlayar vs manuver vs pemakaian saat berlabuh.</p>
-                <canvas id="chartFuelPurpose" height="220"></canvas>
+                <p class="text-xs text-gray-600">Berlayar vs manuver vs pemakaian saat berlabuh. Laporan noon dan laporan harian adalah sumber berbeda, jadi grafik ini tidak dijumlahkan menjadi angka headline.</p>
+                <div class="relative mt-2 h-64 w-full">
+                    <canvas id="chartFuelPurpose"></canvas>
+                </div>
             </div>
         </div>
     </section>
@@ -762,7 +797,7 @@
         </details>
     </section>
 
-    @if($scope === 'vessel')
+    @if($scope === 'vessel' && ($analysis['latest'] ?? null))
         @if(in_array($analysis['vessel_id'], array_column($analysis['hsd_only'], 'id')))
             <p class="rounded border border-gray-300 bg-gray-50 p-4 text-sm text-gray-700"><strong>Kapal HSD-only.</strong> Jenis kapal ini tidak memakai MFO — konsumsi MFO ≈ 0 L di sini bukan anomali melainkan karakteristik kapal. Penilaian konsumsi memakai total per engine (ME/AE).</p>
         @endif
@@ -892,7 +927,7 @@
         </details>
     @endif
 
-    @if($scope === 'vessel')
+    @if($scope === 'vessel' && ($analysis['latest'] ?? null))
         <section class="rounded border border-gray-200 bg-white p-5">
             <h2 class="text-lg font-bold">Perbandingan kapal sebanding</h2>
             <p class="mt-1 text-sm text-gray-600">Hanya kapal dengan tipe sama, GT dan daya mesin dalam ±20%, serta minimal dua voyage pada rute yang sama. L/NM pembanding ditimbang mengikuti jarak kapal terpilih pada tiap rute bersama. Selisih konsumsi merupakan pengamatan, bukan diagnosis kerusakan.</p>
@@ -1023,7 +1058,8 @@
             type: 'doughnut',
             data: {
                 labels: chartData.fuel_by_purpose.labels,
-                datasets: [{ data: numList(chartData.fuel_by_purpose.values), backgroundColor: ['#1d4ed8', '#f59e0b', '#94a3b8'] }]
+                datasets: [{ data: numList(chartData.fuel_by_purpose.values),
+                    backgroundColor: ['#1d4ed8', '#f59e0b', '#94a3b8', '#cbd5e1'] }]
             },
             options: {
                 responsive: true, maintainAspectRatio: false,

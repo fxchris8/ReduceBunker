@@ -15,36 +15,49 @@ class BusinessInsights
     private const MAX_PORT_STAY_HOURS = 24 * 60;
     private const MIN_VOYAGES_FOR_EFFICIENCY = 5;
 
-    public function fleet(Carbon $start, Carbon $end): array
+    /**
+     * @param  string|null  $vesselId  Batasi ke satu kapal. Kalau halaman sedang
+     *                                menampilkan scope kapal, ringkasan tidak boleh
+     *                                diam-diam presenting angka seluruh armada.
+     * @return array<string, mixed>
+     */
+    public function fleet(Carbon $start, Carbon $end, ?string $vesselId = null): array
     {
-        $voyages = $this->validVoyages($start, $end);
-        $previous = $this->validVoyages($start->copy()->subDays($start->diffInDays($end) + 1), $start->copy()->subDay());
+        $voyages = $this->validVoyages($start, $end, $vesselId);
+        $previous = $this->validVoyages($start->copy()->subDays($start->diffInDays($end) + 1), $start->copy()->subDay(), $vesselId);
 
         return [
+            'scope' => $vesselId ? ['type' => 'vessel', 'vessel_id' => $vesselId] : ['type' => 'fleet'],
             'headline' => $this->headline($voyages),
             'routes' => $this->routes($voyages),
             'vessel_routes' => $this->vesselRoutes($voyages),
             'ports' => $this->portStays($voyages),
-            'fuel_split' => $this->fuelSplit($start, $end),
-            'efficiency' => $this->efficiency($voyages),
+            'fuel_split' => $this->fuelSplit($start, $end, $vesselId),
+            'efficiency' => $vesselId === null ? $this->efficiency($voyages) : [],
             'time_split' => $this->timeSplit($voyages),
             'trend' => $this->trend($voyages, $previous),
         ];
     }
 
-    /** @return \Illuminate\Support\Collection<int, object> */
-    private function validVoyages(Carbon $start, Carbon $end)
+    /**
+     * @return \Illuminate\Support\Collection<int, object>
+     */
+    private function validVoyages(Carbon $start, Carbon $end, ?string $vesselId = null)
     {
         $end = min($end->copy()->endOfDay(), now());
 
-        return DB::table('voyages')
+        $query = DB::table('voyages')
             ->whereNotNull('departure_at')->whereNotNull('arrival_at')->whereNotNull('departure_payload')
             ->where('distance_nm', '>', 0)
-            ->where('departure_at', '>=', $start->copy()->startOfDay()->toDateTimeString())
             ->where('arrival_at', '>=', $start->copy()->startOfDay()->toDateTimeString())
             ->where('arrival_at', '<=', $end->toDateTimeString())
-            ->orderBy('vessel_id')->orderBy('arrival_at')
-            ->get()
+            ->orderBy('vessel_id')->orderBy('arrival_at');
+
+        if ($vesselId) {
+            $query->where('vessel_id', $vesselId);
+        }
+
+        return $query->get()
             ->filter(function ($row) {
                 $hours = (strtotime($row->arrival_at) - strtotime($row->departure_at)) / 3600;
                 if ($hours <= 0) {
@@ -159,24 +172,36 @@ class BusinessInsights
         })->sortByDesc('calls')->values()->all();
     }
 
-    private function fuelSplit(Carbon $start, Carbon $end): array
+    private function fuelSplit(Carbon $start, Carbon $end, ?string $vesselId = null): array
     {
-        $sum = fn (string $session) => DB::table('vessel_consumption_daily')
-            ->where('session_type', $session)
-            ->whereBetween('report_date', [$start->toDateString(), $end->toDateString()])
-            ->selectRaw('COALESCE(SUM(me_mfo+ae_mfo+boiler_mfo),0) mfo,
+        $sum = function (string $session) use ($start, $end, $vesselId) {
+            $query = DB::table('vessel_consumption_daily')
+                ->where('session_type', $session)
+                ->whereBetween('report_date', [$start->toDateString(), $end->toDateString()]);
+            if ($vesselId) {
+                $query->where('vessel_id', $vesselId);
+            }
+
+            return $query->selectRaw('COALESCE(SUM(me_mfo+ae_mfo+boiler_mfo),0) mfo,
                 COALESCE(SUM(me_hsd+ae_hsd+boiler_hsd+genset_consum_hsd),0) hsd,
-                COUNT(*) reports')
-            ->first();
+                COUNT(*) reports')->first();
+        };
 
         $sea = $sum('sea');
         $port = $sum('port');
+        // Persentase tanpa laporan sama sekali berarti "tidak ada data", bukan nol.
+        $pct = fn (float $part, float $whole, int $reports): ?float => $reports > 0 && $whole > 0
+            ? round($part / $whole * 100, 1) : null;
+
+        $seaTotal = (float) $sea->mfo + (float) $sea->hsd;
+        $portTotal = (float) $port->mfo + (float) $port->hsd;
 
         return [
             'at_sea' => ['mfo' => round((float) $sea->mfo), 'hsd' => round((float) $sea->hsd),
-                'total' => round((float) $sea->mfo + (float) $sea->hsd), 'reports' => (int) $sea->reports],
+                'total' => round($seaTotal), 'reports' => (int) $sea->reports],
             'in_port' => ['mfo' => round((float) $port->mfo), 'hsd' => round((float) $port->hsd),
-                'total' => round((float) $port->mfo + (float) $port->hsd), 'reports' => (int) $port->reports],
+                'total' => round($portTotal), 'reports' => (int) $port->reports],
+            'sea_pct' => $pct($seaTotal, $seaTotal + $portTotal, (int) $sea->reports + (int) $port->reports),
         ];
     }
 

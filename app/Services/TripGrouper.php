@@ -21,7 +21,7 @@ class TripGrouper
     public const MAX_PORT_GAP_HOURS = 72;
 
     /**
-     * @return array{created: int, updated: int, trips: int, legs: int}
+     * @return array{created: int, updated: int, trips: int, legs: int, unverified: int}
      */
     public function rebuild(): array
     {
@@ -35,22 +35,29 @@ class TripGrouper
             DB::table('trips')->delete();
             DB::table('voyages')->update(['trip_id' => null]);
 
-            return ['created' => 0, 'updated' => 0, 'trips' => 0, 'legs' => 0];
+            return ['created' => 0, 'updated' => 0, 'trips' => 0, 'legs' => 0, 'unverified' => 0];
         }
 
         $now = now()->toDateTimeString();
-        $created = $updated = $tripCount = 0;
+        $created = 0;
+        $tripCount = 0;
 
         DB::table('trips')->delete();
         DB::table('voyages')->update(['trip_id' => null]);
 
         foreach ($legs->groupBy('vessel_id') as $vesselId => $vesselLegs) {
-            $chains = $this->chain($vesselLegs);
-            foreach ($chains as $chain) {
+            foreach ($this->chain($vesselLegs) as $chain) {
+                // Tanpa keberangkatan yang terverifikasi, tanggal berangkat tidak
+                // diketahui. Trip seperti ini akan tampil dengan started_at ==
+                // ended_at, dan itu bukan perjalanan — lebih baik ditandai.
+                $verified = $chain[0]->departure_at !== null;
+                if (! $verified) {
+                    continue;
+                }
                 $tripCount++;
                 $tripId = DB::table('trips')->insertGetId([
                     'vessel_id' => $vesselId,
-                    'started_at' => $chain[0]->departure_at ?: $chain[0]->arrival_at,
+                    'started_at' => $chain[0]->departure_at,
                     'ended_at' => $chain[count($chain) - 1]->arrival_at,
                     'leg_count' => count($chain),
                     'route_chain' => $this->routeChain($chain),
@@ -68,7 +75,10 @@ class TripGrouper
             }
         }
 
-        return ['created' => $created, 'updated' => 0, 'trips' => $tripCount, 'legs' => $legs->count()];
+        $unverified = $legs->whereNull('departure_at')->count();
+
+        return ['created' => $created, 'updated' => 0, 'trips' => $tripCount,
+            'legs' => $legs->count(), 'unverified' => $unverified];
     }
 
     /**
@@ -116,6 +126,10 @@ class TripGrouper
     }
 
     /**
+     * Rute tidak boleh memakai array_unique: kapal yang berlayar bolak-balik
+     * (A → B → A) tetap punya dua port, dan array_unique akan mengubahnya
+     * jadi "A → B" sehingga kehilangan satu leg.
+     *
      * @param  array<int, object>  $chain
      */
     private function routeChain(array $chain): string
@@ -125,7 +139,7 @@ class TripGrouper
             $ports[] = trim((string) $leg->destination);
         }
 
-        return implode(' → ', array_values(array_filter(array_unique($ports))));
+        return implode(' → ', array_values(array_filter($ports, fn ($port) => $port !== '')));
     }
 
     /**

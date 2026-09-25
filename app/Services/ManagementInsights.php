@@ -302,6 +302,7 @@ class ManagementInsights
             'top10_days' => $cut,
             'top10_pct' => round($topL / $total * 100, 1),
             'top10_l' => round($topL),
+            'label' => 'hari laporan',
             'worst_days' => $topDays,
         ];
     }
@@ -462,16 +463,35 @@ class ManagementInsights
     /** @return array<string, array<int, float|int>> */
     private function fuelByPurpose(?string $vesselId, Carbon $start, Carbon $end): array
     {
+        // Semua komponen yang membentuk total_mfo + total_hsd harus ikut, kalau
+        // tidak grafik tidak pernah bisa cocok dengan angka headline. COALESCE
+        // per-field karena satu NULL akan membatalkan seluruh baris.
         $leg = $this->legQuery($start, $end, $vesselId)
             ->whereRaw(self::VALID_LEG, [now()->toDateTimeString()])
-            ->selectRaw('COALESCE(SUM(v.mfo_at_sea + v.hsd_at_sea),0) sea,
-                COALESCE(SUM(v.mfo_at_manoeuvring + v.hsd_at_manoeuvring),0) manoeuvre')->first();
+            ->selectRaw('
+                COALESCE(SUM(COALESCE(v.mfo_at_sea,0) + COALESCE(v.hsd_at_sea,0)
+                    + COALESCE(v.ae_mfo_at_sea,0) + COALESCE(v.ae_hsd_at_sea,0)
+                    + COALESCE(v.boiler_mfo_at_sea,0) + COALESCE(v.boiler_hsd_at_sea,0)),0) sea,
+                COALESCE(SUM(COALESCE(v.mfo_at_manoeuvring,0) + COALESCE(v.hsd_at_manoeuvring,0)
+                    + COALESCE(v.ae_mfo_at_manoeuvring,0) + COALESCE(v.ae_hsd_at_manoeuvring,0)
+                    + COALESCE(v.boiler_mfo_at_manoeuvring,0) + COALESCE(v.boiler_hsd_at_manoeuvring,0)),0) manoeuvre,
+                COALESCE(SUM(COALESCE(v.total_mfo,0) + COALESCE(v.total_hsd,0)),0) total')
+            ->first();
         $port = (float) $this->dailyQuery($start, $end, $vesselId)
             ->where('d.session_type', 'port')->sum(DB::raw(self::DAILY_FUEL));
 
+        $sea = (float) $leg->sea;
+        $manoeuvre = (float) $leg->manoeuvre;
+        $total = (float) $leg->total;
+        // Sisanya adalah konsumsi yang tidak terpecah pada laporan noon
+        // (mis. HSD harian yang tidak tercatat per leg).
+        $unassigned = max(0.0, $total - $sea - $manoeuvre);
+
         return [
-            'labels' => ['Berlayar', 'Manuver', 'Di pelabuhan'],
-            'values' => [round((float) $leg->sea), round((float) $leg->manoeuvre), round($port)],
+            'labels' => ['Berlayar', 'Manuver', 'Di pelabuhan', 'Tidak terkategori'],
+            'values' => [round($sea), round($manoeuvre), round($port), round($unassigned)],
+            'note' => 'Total leg '.$total.' L, harian pelabuhan '.$port.' L. Keduanya universes berbeda '
+                .'(laporan noon vs laporan harian), jadi tidak dijumlahkan menjadi satu angka.',
         ];
     }
 

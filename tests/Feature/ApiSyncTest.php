@@ -159,6 +159,49 @@ class ApiSyncTest extends TestCase
         }
     }
 
+    public function test_scheduled_daily_sync_updates_the_new_api_columns(): void
+    {
+        // Jalur scheduler (syncForDate) sebelumnya menduplikasi upsert tanpa
+        // mappedReportColumns(), jadi selisih/excess/rpm/slip tidak pernah
+        // berubah walau API mengirim nilai revisi.
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        $row = fn (array $extra) => array_merge([
+            'vesselid' => 'TST', 'me_mfo' => 1000, 'me_hsd' => 0, 'ae_mfo' => 0, 'ae_hsd' => 0,
+            'boiler_mfo' => 0, 'boiler_hsd' => 0, 'genset_consum_hsd' => 0,
+        ], $extra);
+        $revision = 0;
+        $payload = fn (int $rev) => ['selisih' => $rev * 10, 'excess_mefo' => $rev * 3,
+            'me_rpm' => 600 + $rev * 40, 'prop_slip' => 4.1 + $rev * 2.1, 'me_manuev_consum' => 7 + $rev * 4];
+
+        // syncForDate memanggil endpoint dua kali (port lalu sea), jadi
+        // revision bumped setelah dua panggilan, bukan satu.
+        Http::fake(function () use ($row, $payload, &$revision) {
+            $revision++;
+
+            return Http::response(['data' => [$row($payload($revision <= 2 ? 1 : 2))]]);
+        });
+
+        try {
+            $service = app(BunkerAnalysisService::class);
+            $service->syncForDate(Carbon::parse('2026-08-02', 'Asia/Jakarta'));
+            $before = DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')
+                ->where('report_date', '2026-08-02')->where('session_type', 'sea')->first();
+            $this->assertEqualsWithDelta(10, (float) $before->selisih, 0.001);
+
+            $service->syncForDate(Carbon::parse('2026-08-02', 'Asia/Jakarta'));
+            $after = DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')
+                ->where('report_date', '2026-08-02')->where('session_type', 'sea')->first();
+
+            $this->assertEqualsWithDelta(20, (float) $after->selisih, 0.001, 'selisih harus ter-update');
+            $this->assertEqualsWithDelta(6, (float) $after->excess_mefo, 0.001, 'excess_mefo harus ter-update');
+            $this->assertEqualsWithDelta(680, (float) $after->me_rpm, 0.001, 'me_rpm harus ter-update');
+            $this->assertEqualsWithDelta(8.3, (float) $after->prop_slip, 0.001, 'prop_slip harus ter-update');
+            $this->assertEqualsWithDelta(15, (float) $after->me_manuev_consum, 0.001, 'me_manuev_consum harus ter-update');
+        } finally {
+            DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')->delete();
+        }
+    }
+
     public function test_eav_noon_response_stores_single_arrival(): void
     {
         $attr = fn ($field, $value) => ['baseline' => null, 'fieldid' => '1', 'fieldname' => $field,

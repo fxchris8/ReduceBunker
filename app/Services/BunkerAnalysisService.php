@@ -139,40 +139,30 @@ class BunkerAnalysisService
         return $stats;
     }
 
+    /**
+     * Jalur yang dipakai scheduler `bunker:sync-daily`. Semua pekerjaan
+     * disimpan lewat ingestDocument() supaya daftar kolom yang di-update sama
+     * dengan sync manual — sebelumnya jalur ini menduplikasi upsert tanpa
+     * mappedReportColumns(), sehingga selisih/excess/rpm/slip tidak pernah
+     * ikut ter-update oleh penjadwalan.
+     *
+     * @return array<string, int>
+     */
     public function syncForDate(Carbon $reportDate): array
     {
-        $syncedAt = Carbon::now();
         $result = [];
         $new = 0;
 
         foreach ($this->reportSessions() as $reportId => $sessionType) {
-            $reports = $this->fetchReport($reportDate, $reportId);
-            $snapshots = $this->aggregateSnapshots($reports, $reportDate, $sessionType, $syncedAt);
-
-            if ($snapshots !== []) {
-                $existingVessels = DB::table('vessel_consumption_daily')
-                    ->where('report_date', $reportDate->toDateString())
-                    ->where('session_type', $sessionType)
-                    ->pluck('vessel_id')->all();
-                $new += count(array_diff(array_column($snapshots, 'vessel_id'), $existingVessels));
-                DB::table('vessel_consumption_daily')->upsert(
-                    $snapshots,
-                    ['report_date', 'vessel_id', 'session_type'],
-                    array_merge(
-                        self::CONSUMPTION_COLUMNS,
-                        self::TEXT_COLUMNS,
-                        ['ship_speed', 'position', 'raw_payload', 'synced_at', 'updated_at']
-                    )
-                );
-            }
-
-            $result[$sessionType] = count($snapshots);
+            $stats = $this->ingestDocument($this->fetchReport($reportDate, $reportId), $reportDate, $reportId);
+            $new += $stats['new'];
+            $result[$sessionType] = $stats['vessels'];
 
             Log::info('Bunker consumption snapshot synchronized.', [
                 'report_date' => $reportDate->toDateString(),
                 'report_id' => $reportId,
                 'session_type' => $sessionType,
-                'vessel_count' => count($snapshots),
+                'vessel_count' => $stats['vessels'],
             ]);
         }
 
