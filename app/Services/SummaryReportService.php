@@ -48,6 +48,11 @@ class SummaryReportService
         'voyage_no' => ['VOYAGE'],
     ];
 
+    public function __construct(
+        private IntervalVoyageMatcher $matcher,
+        private VoyageNumber $voyageNumber,
+    ) {}
+
     public function syncForDate(Carbon $date): array
     {
         $departures = $this->fetch($date, $date, (int) config('services.bunker_api.noon_departure_id', 12));
@@ -229,41 +234,33 @@ class SummaryReportService
                 'distance' => $distance];
         }
 
+        if ($prepared === []) {
+            return ['stored' => 0, 'skipped' => $skipped, 'new' => 0, 'updated' => 0, 'unchanged' => 0];
+        }
+
+        // Penyatuan memakai aturan selang waktu: untuk satu kapal, kedatangan
+        // pasti milik keberangkatan terakhir sebelum dirinya, selama keberangkatan
+        // berikutnya belum terjadi. Tidak ada lagi pencarian dengan jendela waktu
+        // dan pencocokan tujuan, yang dulu membuat kapal berlayar 2 jam
+        // dipasangkan dengan keberangkatan 25 hari lalu.
+        $earliest = collect($prepared)->min('arrivalAt');
+        $departures = DB::table('voyage_departure_reports')
+            ->where('departed_at', '>=', $earliest->copy()->subYear()->toDateTimeString())
+            ->orderBy('departed_at')->get();
+
+        $arrivalRows = [];
+        foreach ($prepared as $item) {
+            $arrivalRows[] = (object) [
+                'id' => (int) $item['index'],
+                'vessel_id' => $item['vessel'],
+                'arrival_at' => $item['arrivalAt']->toDateTimeString(),
+                'at_sea_hours' => $this->number($this->value($item['row'], 'DURATION AT SEA (HOURS)')),
+            ];
+        }
+        $matchResult = $this->matcher->match($departures->all(), $arrivalRows);
         $matched = [];
-        foreach (collect($prepared)->groupBy(fn ($item) => $item['vessel'].'|'.$item['destination']) as $groupKey => $group) {
-            [$vessel, $destination] = explode('|', $groupKey, 2);
-            $minArrival = $group->min('arrivalAt');
-            $maxArrival = $group->max('arrivalAt');
-            $windowStart = $minArrival->copy()->subDays(45)->toDateTimeString();
-            $departures = DB::table('voyage_departure_reports')
-                ->where('vessel_id', $vessel)
-                ->where('destination', $destination)
-                ->whereBetween('departed_at', [$windowStart, $maxArrival->toDateTimeString()])
-                ->orderBy('departed_at')->get();
-            $paired = DB::table('voyages')->where('vessel_id', $vessel)->where('destination', $destination)
-                ->whereNotNull('departure_at')
-                ->whereBetween('departure_at', [$windowStart, $maxArrival->toDateTimeString()])
-                ->pluck('departure_at')->all();
-            $used = array_fill_keys($paired, true);
-            $depByKey = [];
-            $depItems = [];
-            foreach ($departures as $dep) {
-                if (isset($used[$dep->departed_at])) {
-                    continue;
-                }
-                $depByKey[$dep->departed_at] = $dep;
-                $depItems[] = ['key' => $dep->departed_at, 'at' => Carbon::parse($dep->departed_at)];
-            }
-            $arrItems = [];
-            foreach ($group as $item) {
-                $arrItems[] = ['key' => (string) $item['index'], 'at' => $item['arrivalAt'],
-                    'atSeaHours' => $this->number($this->value($item['row'], 'DURATION AT SEA (HOURS)'))];
-            }
-            foreach (VoyageMatcher::matchExclusive($depItems, $arrItems) as $arrivalKey => $depKey) {
-                if ($depKey !== null) {
-                    $matched[$arrivalKey] = $depByKey[$depKey];
-                }
-            }
+        foreach ($matchResult as $index => $assignment) {
+            $matched[(string) $index] = $assignment;
         }
 
         foreach ($prepared as $item) {
@@ -272,7 +269,8 @@ class SummaryReportService
             $origin = $item['origin'];
             $destination = $item['destination'];
             $arrivalAt = $item['arrivalAt'];
-            $departure = $matched[(string) $item['index']] ?? null;
+            $assignment = $matched[(string) $item['index']] ?? null;
+            $departure = $assignment['departure'] ?? null;
             $departureAt = $departure ? Carbon::parse($departure->departed_at) : null;
             $departurePayload = $departure ? (json_decode($departure->payload, true) ?: []) : [];
             $duration = $departureAt ? $departureAt->diffInMinutes($arrivalAt) / 60 : null;
@@ -305,7 +303,6 @@ class SummaryReportService
                 'created_at' => $now,
                 'updated_at' => $now,
             ];
-
             foreach (self::ARRIVAL_FIELDS as $column => [$field]) {
                 if (in_array($column, ['remarks', 'remarks_duration', 'voyage_no'], true)) {
                     $record[$column] = $this->textValue($this->value($row, $field)) ?: null;
@@ -321,6 +318,12 @@ class SummaryReportService
                     ? ($this->textValue($value) ?: null)
                     : (($this->number($value) ?? 0) + (float) ($record[$column] ?? 0));
             }
+
+            $voyageNo = $this->voyageNumber->parse($record['voyage_no'] ?? null, $departureAt ?? $arrivalAt);
+            $record['voyage_seq'] = $voyageNo['seq'];
+            $record['voyage_year'] = $voyageNo['year'];
+            $record['pairing_status'] = $assignment['status'] ?? IntervalVoyageMatcher::UNASSIGNED;
+            $record['pairing_note'] = $assignment['note'] ?? 'Belum ada laporan keberangkatan yang bisa dipasangkan.';
 
             $records[] = $record;
         }
@@ -342,6 +345,7 @@ class SummaryReportService
             DB::table('voyages')->upsert($records, ['source_key'], array_merge([
                 'departure_at', 'duration_hours', 'distance_nm', 'average_speed_knots', 'total_mfo',
                 'total_hsd', 'rob_mfo', 'rob_hsd', 'arrival_payload', 'departure_payload', 'updated_at',
+                'pairing_status', 'pairing_note', 'voyage_seq', 'voyage_year',
             ], array_keys(self::ARRIVAL_FIELDS), array_keys(self::DEPARTURE_FIELDS)));
         }
 

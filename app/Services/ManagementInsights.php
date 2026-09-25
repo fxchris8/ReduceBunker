@@ -35,6 +35,7 @@ class ManagementInsights
             'period' => ['start' => $start->toDateString(), 'end' => $end->toDateString()],
             'headline' => $this->headline($vesselId, $start, $end),
             'quality' => $this->quality($vesselId, $start, $end),
+            'pairing' => $this->pairing($vesselId, $start, $end),
             'efficiency' => $this->efficiency($start, $end),
             'wastage' => $this->wastage($vesselId, $start, $end),
             'operations' => $this->operations($vesselId, $start, $end),
@@ -73,6 +74,58 @@ class ManagementInsights
     }
 
     /** @return array<string, mixed> */
+    /**
+     * Ringkasan status penyatuan leg, memakai kolom pairing_status yang diisi
+     * IntervalVoyageMatcher. Ini yang membedakan "sudah dipastikan benar" dari
+     * "belum bisa dipastikan" — VoyageMatcher lama tidak bisa membedakannya dan
+     * tetap menulis tebakannya.
+     *
+     * @return array<string, mixed>
+     */
+    private function pairing(?string $vesselId, Carbon $start, Carbon $end): array
+    {
+        $rows = $this->legQuery($start, $end, $vesselId)
+            ->get(['pairing_status', 'pairing_note', 'voyage_no', 'voyage_seq', 'voyage_year']);
+
+        $labels = [
+            IntervalVoyageMatcher::PAIRED => 'Terverifikasi',
+            IntervalVoyageMatcher::PAIRED_SUSPICIOUS => 'Perlu ditinjau',
+            IntervalVoyageMatcher::NO_DEPARTURE_RECORDED => 'Belum ada laporan keberangkatan',
+            IntervalVoyageMatcher::NO_DEPARTURE_YET => 'Keberangkatan berikutnya belum tercatat',
+            IntervalVoyageMatcher::ARRIVAL_BEFORE_DEPARTURE => 'Kedatangan lebih awal dari keberangkatan',
+            IntervalVoyageMatcher::DUPLICATE_ARRIVAL => 'Kedatangan ganda',
+            IntervalVoyageMatcher::UNASSIGNED => 'Belum dipasangkan',
+        ];
+
+        $grouped = $rows->groupBy(fn ($r) => $r->pairing_status ?: IntervalVoyageMatcher::UNASSIGNED)
+            ->map(fn ($items, $status) => [
+                'status' => $status,
+                'label' => $labels[$status] ?? $status,
+                'count' => $items->count(),
+                'note' => $items->firstWhere(fn ($i) => $i->pairing_note)?->pairing_note,
+            ])->sortByDesc('count')->values()->all();
+
+        $voyageNumbers = $rows->filter(fn ($r) => $r->voyage_no !== null && trim((string) $r->voyage_no) !== '')
+            ->map(fn ($r) => [
+                'raw' => $r->voyage_no,
+                'seq' => $r->voyage_seq === null ? null : (int) $r->voyage_seq,
+                'year' => $r->voyage_year === null ? null : (int) $r->voyage_year,
+            ])->unique('raw')->values()->all();
+
+        return [
+            'groups' => $grouped,
+            'verified' => (int) $rows->where('pairing_status', IntervalVoyageMatcher::PAIRED)->count(),
+            'total' => $rows->count(),
+            'voyage_numbers' => $voyageNumbers,
+            'voyage_number_note' => 'Nomor voyage adalah penghitung berjalan per kapal dan berulang tiap tahun, '
+                .'jadi tidak bisa dibandingkan antar kapal. Bentuknya sudah dinormalisasi, tetapi angka aslinya '
+                .'disimpan apa adanya supaya mudah ditelusuri.',
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     private function headline(?string $vesselId, Carbon $start, Carbon $end): array
     {
         $row = $this->legQuery($start, $end, $vesselId)

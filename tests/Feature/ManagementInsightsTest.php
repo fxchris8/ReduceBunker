@@ -243,6 +243,22 @@ class ManagementInsightsTest extends TestCase
         $this->assertSame(0, $ops['ton_mile']['voyages_with_tonnage']);
     }
 
+    public function test_pairing_panel_separates_verified_from_unverifiable(): void
+    {
+        $this->leg('MNA', 'JAKARTA', 'SURABAYA', '2026-08-01 08:00', '2026-08-02 08:00', 300, 6000, 3000, 24);
+        DB::table('voyages')->where('vessel_id', 'MNA')->update(['pairing_status' => 'terverifikasi']);
+        $this->leg('MNB', 'AMBON', 'TUAL', '2026-08-03 08:00', '2026-08-04 08:00', 200, 3000, 1000, 24);
+        DB::table('voyages')->where('vessel_id', 'MNB')->update(['pairing_status' => 'belum_ada_keberangkatan']);
+
+        $pairing = $this->scope()['pairing'];
+
+        $this->assertSame(2, $pairing['total']);
+        $this->assertSame(1, $pairing['verified']);
+        $labels = array_column($pairing['groups'], 'label');
+        $this->assertContains('Terverifikasi', $labels);
+        $this->assertContains('Belum ada laporan keberangkatan', $labels);
+    }
+
     private function scope(?string $vesselId = null, ?Carbon $start = null, ?Carbon $end = null): array
     {
         return app(ManagementInsights::class)->scope(

@@ -341,6 +341,59 @@
         </section>
     @endif
 
+    <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="pairing-title">
+        <h2 id="pairing-title" class="text-lg font-bold">Penyatuan laporan</h2>
+        <p class="mt-1 text-sm text-gray-600">
+            Laporan Kedatangan (13) dipasangkan dengan laporan Keberangkatan (12) memakai aturan selang waktu:
+            kedatangan pasti milik keberangkatan terakhir sebelum dirinya, selama keberangkatan berikutnya belum
+            terjadi. Tidak ada tebakan. Leg yang belum bisa dipastikan ditandai, bukan dipaksakan jadi angka.
+        </p>
+
+        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            @foreach ($management['pairing']['groups'] as $group)
+                <div class="rounded border p-3 {{ $group['status'] === 'terverifikasi' ? 'border-green-300 bg-green-50' : ($group['status'] === 'perlu_ditinjau' ? 'border-amber-300 bg-amber-50' : 'border-gray-200') }}">
+                    <p class="text-sm text-gray-600">{{ $group['label'] }}</p>
+                    <p class="mt-1 text-2xl font-bold">{{ number_format($group['count'], 0, ',', '.') }}</p>
+                    @if ($group['note'] && $group['status'] !== 'terverifikasi')
+                        <p class="mt-1 text-xs text-gray-600">{{ $group['note'] }}</p>
+                    @endif
+                </div>
+            @endforeach
+        </div>
+
+        <p class="mt-3 text-sm text-gray-700">
+            <strong>{{ $management['pairing']['verified'] }}</strong> dari
+            {{ number_format($management['pairing']['total'], 0, ',', '.') }} leg sudah terverifikasi.
+        </p>
+
+        @if ($management['pairing']['voyage_numbers'] !== [])
+            <details class="mt-3">
+                <summary class="cursor-pointer text-sm font-semibold text-gray-700">
+                    Nomor voyage yang terbaca ({{ count($management['pairing']['voyage_numbers']) }})
+                </summary>
+                <table class="mt-2 min-w-full text-sm">
+                    <thead>
+                        <tr class="border-b text-left">
+                            <th class="py-2 pr-3">Seb di API</th>
+                            <th class="py-2 pr-3">Urutan</th>
+                            <th class="py-2">Tahun</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($management['pairing']['voyage_numbers'] as $vn)
+                            <tr class="border-b">
+                                <td class="py-2 pr-3 font-mono">{{ $vn['raw'] }}</td>
+                                <td class="py-2 pr-3">{{ $vn['seq'] ?? '—' }}</td>
+                                <td class="py-2">{{ $vn['year'] ?? '—' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+                <p class="mt-2 text-xs text-gray-600">{{ $management['pairing']['voyage_number_note'] }}</p>
+            </details>
+        @endif
+    </section>
+
     <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="daily-anomaly-title">
         <h2 id="daily-anomaly-title" class="text-lg font-bold">Pemeriksaan dokumen harian</h2>
         <p class="mt-1 text-sm text-gray-600">
