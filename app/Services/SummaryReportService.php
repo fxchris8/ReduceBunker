@@ -11,6 +11,43 @@ use Throwable;
 
 class SummaryReportService
 {
+    /**
+     * Pemetaan field noon report 13 ke kolom voyages. Nilai diambil dari baris
+     * Arrival; kolom "AT MANEUVERING" juga menyumbang angka dari baris
+     * Departure karena manuver keberangkatan terjadi sebelum kapal berlayar.
+     *
+     * @var array<string, array{0: string, 1?: string}>
+     */
+    private const ARRIVAL_FIELDS = [
+        'at_sea_hours' => ['DURATION AT SEA (HOURS)'],
+        'mfo_at_sea' => ['M/E MFO CONSUMPTION AT SEA'],
+        'mfo_at_manoeuvring' => ['M/E MFO CONSUMPTION AT MANEUVERING'],
+        'hsd_at_sea' => ['M/E HSD CONSUMPTION AT SEA'],
+        'hsd_at_manoeuvring' => ['M/E HSD CONSUMPTION AT MANEUVERING'],
+        'ae_mfo_at_sea' => ['A/E MFO CONSUMPTION AT SEA'],
+        'ae_hsd_at_sea' => ['A/E HSD CONSUMPTION AT SEA'],
+        'boiler_mfo_at_sea' => ['BOILER MFO CONSUMPTION AT SEA'],
+        'boiler_hsd_at_sea' => ['BOILER HSD CONSUMPTION AT SEA'],
+        'ae_mfo_at_manoeuvring' => ['A/E MFO CONSUMPTION AT MANEUVERING'],
+        'boiler_mfo_at_manoeuvring' => ['BOILER MFO CONSUMPTION AT MANEUVERING'],
+        'total_wbt' => ['TOTAL WBT'],
+        'fresh_water' => ['FRESH WATER'],
+        'me_sump_cm' => ['SOUNDINGAN M/E SUMPTANK (CM)'],
+        'me_sump_liter' => ['SOUNDINGAN M/E SUMPTANK (LITER)'],
+        'rob_ae_lo' => ['ROB A/E LO'],
+        'rob_me_lo' => ['ROB M/E LO'],
+        'rob_cyl_oil' => ['ROB M/E CYLINDER OIL'],
+        'rob_hydraulic_lo' => ['ROB LO HYDROLIC'],
+        'remarks' => ['REMARKS'],
+        'remarks_duration' => ['REMARKS (DURATION)'],
+    ];
+
+    private const DEPARTURE_FIELDS = [
+        'mfo_at_manoeuvring' => ['M/E MFO CONSUMPTION AT MANEUVERING'],
+        'hsd_at_manoeuvring' => ['M/E HSD CONSUMPTION AT MANEUVERING'],
+        'voyage_no' => ['VOYAGE'],
+    ];
+
     public function syncForDate(Carbon $date): array
     {
         $departures = $this->fetch($date, $date, (int) config('services.bunker_api.noon_departure_id', 12));
@@ -35,8 +72,18 @@ class SummaryReportService
      */
     public function syncDocumentForDate(Carbon $date, int $reportId): array
     {
-        $rows = $this->fetch($date, $date, $reportId);
+        return $this->ingestDocument($this->fetch($date, $date, $reportId), $reportId);
+    }
 
+    /**
+     * Simpan baris noon report yang sudah di-pivot. Dipakai oleh sync API dan
+     * oleh import file JSON, sehingga kedua jalur memakai validasi yang sama.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array{fetched: int, new: int, updated: int, unchanged: int, skipped: int}
+     */
+    public function ingestDocument(array $rows, int $reportId): array
+    {
         if ($reportId === (int) config('services.bunker_api.noon_arrival_id', 13)) {
             $result = $this->storeArrivals($rows);
 
@@ -171,8 +218,15 @@ class SummaryReportService
                 continue;
             }
 
+            $distance = $this->number($this->value($row, 'TOTAL STEAM. DIST.', 'steam_dist'));
+            if (! $this->passesGuard($arrivalAt, $distance)) {
+                $skipped++;
+                continue;
+            }
+
             $prepared[] = ['index' => $index, 'row' => $row, 'vessel' => $vessel,
-                'origin' => $origin, 'destination' => $destination, 'arrivalAt' => $arrivalAt];
+                'origin' => $origin, 'destination' => $destination, 'arrivalAt' => $arrivalAt,
+                'distance' => $distance];
         }
 
         $matched = [];
@@ -180,7 +234,7 @@ class SummaryReportService
             [$vessel, $destination] = explode('|', $groupKey, 2);
             $minArrival = $group->min('arrivalAt');
             $maxArrival = $group->max('arrivalAt');
-            $windowStart = $minArrival->copy()->subDays(30)->toDateTimeString();
+            $windowStart = $minArrival->copy()->subDays(45)->toDateTimeString();
             $departures = DB::table('voyage_departure_reports')
                 ->where('vessel_id', $vessel)
                 ->where('destination', $destination)
@@ -202,7 +256,8 @@ class SummaryReportService
             }
             $arrItems = [];
             foreach ($group as $item) {
-                $arrItems[] = ['key' => (string) $item['index'], 'at' => $item['arrivalAt']];
+                $arrItems[] = ['key' => (string) $item['index'], 'at' => $item['arrivalAt'],
+                    'atSeaHours' => $this->number($this->value($item['row'], 'DURATION AT SEA (HOURS)'))];
             }
             foreach (VoyageMatcher::matchExclusive($depItems, $arrItems) as $arrivalKey => $depKey) {
                 if ($depKey !== null) {
@@ -221,9 +276,14 @@ class SummaryReportService
             $departureAt = $departure ? Carbon::parse($departure->departed_at) : null;
             $departurePayload = $departure ? (json_decode($departure->payload, true) ?: []) : [];
             $duration = $departureAt ? $departureAt->diffInMinutes($arrivalAt) / 60 : null;
-            $distance = $this->number($this->value($row, 'TOTAL STEAM. DIST.', 'steam_dist'));
+            $distance = $item['distance'];
+            $atSeaHours = $this->number($this->value($row, 'DURATION AT SEA (HOURS)'));
+            // Kecepatan memakai waktu di laut, bukan kalender. Durasi kalender
+            // mencakup menunggu jangkar, pilot, dan antre, sehingga
+            // kecepatan turunan dari kalender bisa 0,3 knot sampai 200 knot.
+            $speedHours = $atSeaHours && $atSeaHours > 0 ? $atSeaHours : $duration;
 
-            $records[] = [
+            $record = [
                 'source_key' => hash('sha256', "{$vessel}|{$origin}|{$destination}|{$arrivalAt->toIso8601String()}"),
                 'vessel_id' => $vessel,
                 'departure_port' => $origin,
@@ -232,7 +292,7 @@ class SummaryReportService
                 'arrival_at' => $arrivalAt->toDateTimeString(),
                 'duration_hours' => $duration ? round($duration, 2) : null,
                 'distance_nm' => $distance,
-                'average_speed_knots' => $duration && $distance ? round($distance / $duration, 2) : null,
+                'average_speed_knots' => $speedHours && $distance ? round($distance / $speedHours, 2) : null,
                 'total_mfo' => $this->sum($row, ['M/E MFO CONSUMPTION AT SEA', 'M/E MFO CONSUMPTION AT MANEUVERING', 'A/E MFO CONSUMPTION AT SEA', 'A/E MFO CONSUMPTION AT MANEUVERING', 'BOILER MFO CONSUMPTION AT SEA', 'BOILER MFO CONSUMPTION AT MANEUVERING'])
                     + $this->sum($departurePayload, ['M/E MFO CONSUMPTION AT MANEUVERING', 'A/E MFO CONSUMPTION AT MANEUVERING', 'BOILER MFO CONSUMPTION AT MANEUVERING']),
                 'total_hsd' => $this->sum($row, ['M/E HSD CONSUMPTION AT SEA', 'A/E HSD CONSUMPTION AT SEA', 'A/E HSD CONSUMPTION AT MANEUVERING', 'BOILER HSD CONSUMPTION AT SEA', 'BOILER HSD CONSUMPTION AT MANEUVERING'])
@@ -245,6 +305,24 @@ class SummaryReportService
                 'created_at' => $now,
                 'updated_at' => $now,
             ];
+
+            foreach (self::ARRIVAL_FIELDS as $column => [$field]) {
+                if (in_array($column, ['remarks', 'remarks_duration', 'voyage_no'], true)) {
+                    $record[$column] = $this->textValue($this->value($row, $field)) ?: null;
+
+                    continue;
+                }
+                $record[$column] = $this->number($this->value($row, $field));
+            }
+
+            foreach (self::DEPARTURE_FIELDS as $column => [$field]) {
+                $value = $this->value($departurePayload, $field);
+                $record[$column] = $column === 'voyage_no'
+                    ? ($this->textValue($value) ?: null)
+                    : (($this->number($value) ?? 0) + (float) ($record[$column] ?? 0));
+            }
+
+            $records[] = $record;
         }
 
         $new = $updated = $unchanged = 0;
@@ -261,14 +339,34 @@ class SummaryReportService
                     $unchanged++;
                 }
             }
-            DB::table('voyages')->upsert($records, ['source_key'], [
+            DB::table('voyages')->upsert($records, ['source_key'], array_merge([
                 'departure_at', 'duration_hours', 'distance_nm', 'average_speed_knots', 'total_mfo',
                 'total_hsd', 'rob_mfo', 'rob_hsd', 'arrival_payload', 'departure_payload', 'updated_at',
-            ]);
+            ], array_keys(self::ARRIVAL_FIELDS), array_keys(self::DEPARTURE_FIELDS)));
         }
 
         return ['stored' => count($records), 'skipped' => $skipped, 'new' => $new,
             'updated' => $updated, 'unchanged' => $unchanged];
+    }
+
+    /**
+     * Saring nilai yang tidak mungkin terjadi secara fisik. Inioformasi dari
+     * API, jadi bukan error parsing — lebih aman dilewati daripada dipakai
+     * menghitung L/NM dan membuat seluruh rata-rata armada menyimpang.
+     */
+    private function passesGuard(Carbon $arrivalAt, ?float $distance): bool
+    {
+        if ($arrivalAt->gt(today('Asia/Jakarta')->endOfDay())) {
+            return false;
+        }
+        if ($arrivalAt->lt(Carbon::parse('2015-01-01', 'Asia/Jakarta'))) {
+            return false;
+        }
+        if ($distance !== null && ($distance <= 0 || $distance > 5000)) {
+            return false;
+        }
+
+        return true;
     }
 
     private function value(array $row, string ...$names): mixed
@@ -308,6 +406,11 @@ class SummaryReportService
     private function text(mixed $value): string
     {
         return strtoupper(trim((string) $value));
+    }
+
+    private function textValue(mixed $value): string
+    {
+        return trim((string) $value);
     }
 
     private function port(mixed $value): string

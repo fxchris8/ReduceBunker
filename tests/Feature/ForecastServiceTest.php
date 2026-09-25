@@ -5,10 +5,80 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Services\ForecastService;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\SeedsMaritimeFixture;
 use Tests\TestCase;
 
 class ForecastServiceTest extends TestCase
 {
+    use SeedsMaritimeFixture;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->clearMaritimeFixtures();
+        $this->seedForecastFixtures();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->clearMaritimeFixtures();
+        parent::tearDown();
+    }
+
+    private function seedForecastFixtures(): void
+    {
+
+        foreach ([
+            ['2026-01-10', '2026-01-12', 'HAY-forecast-jan'],
+            ['2026-03-10', '2026-03-12', 'HAY-forecast-mar'],
+            ['2026-05-10', '2026-05-12', 'HAY-forecast-may'],
+        ] as [$departed, $arrived, $sourceKey]) {
+            $this->fixtureVoyage([
+                'source_key' => $sourceKey,
+                'vessel_id' => 'HAY',
+                'departure_port' => 'MERAUKE',
+                'destination' => 'TIMIKA',
+                'departure_at' => $departed.' 08:00:00',
+                'arrival_at' => $arrived.' 08:00:00',
+                'arrival_payload' => [
+                    'M/E MFO CONSUMPTION AT SEA' => '700',
+                    'A/E MFO CONSUMPTION AT SEA' => '300',
+                    'BOILER HSD CONSUMPTION AT SEA' => '500',
+                ],
+                'departure_payload' => [],
+            ]);
+        }
+
+        $this->fixtureVoyage([
+            'source_key' => 'RET-forecast-past',
+            'vessel_id' => 'RET',
+            'departure_port' => 'BANJARMASIN',
+            'destination' => 'SURABAYA',
+            'departure_at' => '2026-02-01 08:00:00',
+            'arrival_at' => '2026-02-03 08:00:00',
+            'arrival_payload' => [
+                'M/E MFO CONSUMPTION AT SEA' => '700',
+                'A/E MFO CONSUMPTION AT SEA' => '300',
+                'BOILER HSD CONSUMPTION AT SEA' => '500',
+            ],
+            'departure_payload' => [],
+        ]);
+        // Tanggal relatif: voyage ini hanya boleh terbuang selama masih di masa depan.
+        $this->fixtureVoyage([
+            'source_key' => 'RET-forecast-future',
+            'vessel_id' => 'RET',
+            'departure_port' => 'BANJARMASIN',
+            'destination' => 'SURABAYA',
+            'departure_at' => now()->addDay()->toDateTimeString(),
+            'arrival_at' => now()->addDays(3)->toDateTimeString(),
+            'arrival_payload' => [
+                'M/E MFO CONSUMPTION AT SEA' => '700',
+                'A/E MFO CONSUMPTION AT SEA' => '300',
+                'BOILER HSD CONSUMPTION AT SEA' => '500',
+            ],
+            'departure_payload' => [],
+        ]);
+    }
     public function test_it_sends_normalized_prediction_payload_to_forecast_service(): void
     {
         config(['services.forecast.url' => 'http://forecast:8000']);

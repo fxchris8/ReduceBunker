@@ -31,6 +31,40 @@ class BunkerAnalysisService
     ];
 
     /**
+     * Field harian 14/16 yang belum punya kolom. Semuanya dijumlahkan per kapal
+     * dan per tanggal, mengikuti perilaku REPORT_COLUMNS yang sudah ada.
+     *
+     * @var array<int, string>
+     */
+    private const REPORT_COLUMNS = [
+        'selisih', 'excess_ae_hsd', 'excess_ae_mfo', 'excess_mefo', 'me_rpm', 'prop_slip',
+        'daya_me_kw', 'daya_ae_1_kw', 'load_ae_1', 'load_ae_2', 'load_ae_3', 'load_ae_4',
+        'ae', 'reefer20', 'reefer40', 'total_rf', 'l_ae_rf', 'l_ae_rf_h',
+        'jml_crane', 'crane_duration', 'total_crane', 'me_manuev_consum',
+        'bl_ae', 'bl_me_hsd', 'emg', 'distance_to_go',
+    ];
+
+    private const REPORT_TEXT_COLUMNS = [
+        'departure',
+        'destination',
+    ];
+
+    private const COLUMN_ALIASES = [
+        'ae' => 'ae_count',
+    ];
+
+    /**
+     * @return array<int, string>
+     */
+    private static function mappedReportColumns(): array
+    {
+        return array_map(
+            fn (string $column): string => self::COLUMN_ALIASES[$column] ?? $column,
+            self::REPORT_COLUMNS
+        );
+    }
+
+    /**
      * Fetches both daily reports and saves one snapshot per vessel and session.
      *
      * @return array<string, int>
@@ -42,8 +76,19 @@ class BunkerAnalysisService
      */
     public function syncDocumentForDate(Carbon $reportDate, int $reportId): array
     {
+        return $this->ingestDocument($this->fetchReport($reportDate, $reportId), $reportDate, $reportId);
+    }
+
+    /**
+     * Simpan baris laporan harian yang sudah di-pivot. Dipakai oleh sync API dan
+     * import file JSON agar keduanya memakai pemetaan kolom yang sama.
+     *
+     * @param  array<int, array<string, mixed>>  $reports
+     * @return array{fetched: int, new: int, updated: int, unchanged: int, skipped: int, vessels: int}
+     */
+    public function ingestDocument(array $reports, Carbon $reportDate, int $reportId): array
+    {
         $sessionType = $reportId === (int) config('services.bunker_api.sea_report_id', 16) ? 'sea' : 'port';
-        $reports = $this->fetchReport($reportDate, $reportId);
         $snapshots = $this->aggregateSnapshots($reports, $reportDate, $sessionType, Carbon::now());
 
         $stats = ['fetched' => count($reports), 'new' => 0, 'updated' => 0, 'unchanged' => 0,
@@ -59,7 +104,7 @@ class BunkerAnalysisService
                 ->keyBy('vessel_id');
             $fingerprint = function (array $row): string {
                 $parts = [];
-                foreach (array_merge(self::CONSUMPTION_COLUMNS, ['ship_speed', 'position']) as $key) {
+                foreach (array_merge(self::CONSUMPTION_COLUMNS, self::mappedReportColumns(), ['ship_speed', 'position']) as $key) {
                     $value = $row[$key] ?? null;
                     // DB mengembalikan decimal sebagai string, snapshot sebagai float → samakan.
                     $parts[$key] = is_numeric($value) ? number_format((float) $value, 2, '.', '') : (string) $value;
@@ -83,7 +128,9 @@ class BunkerAnalysisService
                 ['report_date', 'vessel_id', 'session_type'],
                 array_merge(
                     self::CONSUMPTION_COLUMNS,
+                    self::mappedReportColumns(),
                     self::TEXT_COLUMNS,
+                    self::REPORT_TEXT_COLUMNS,
                     ['ship_speed', 'position', 'raw_payload', 'synced_at', 'updated_at']
                 )
             );
@@ -207,7 +254,9 @@ class BunkerAnalysisService
             if (! isset($aggregated[$vesselId])) {
                 $aggregated[$vesselId] = array_merge(
                     array_fill_keys(self::CONSUMPTION_COLUMNS, 0.0),
+                    array_fill_keys(self::mappedReportColumns(), 0.0),
                     array_fill_keys(self::TEXT_COLUMNS, null),
+                    array_fill_keys(self::REPORT_TEXT_COLUMNS, null),
                     ['ship_speed' => null, 'position' => null,
                         'raw_payload' => json_encode($report, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]
                 );
@@ -217,13 +266,25 @@ class BunkerAnalysisService
             if ($speed !== null && $aggregated[$vesselId]['ship_speed'] === null) {
                 $aggregated[$vesselId]['ship_speed'] = $speed;
             }
-            $position = trim((string) ($report['position'] ?? ''));
+            $position = trim((string) ($report['position'] ?? $report['pos'] ?? ''));
             if ($aggregated[$vesselId]['position'] === null && $position !== '') {
                 $aggregated[$vesselId]['position'] = $position;
             }
 
             foreach (self::CONSUMPTION_COLUMNS as $column) {
                 $aggregated[$vesselId][$column] += $this->toFloat($report[$column] ?? 0);
+            }
+
+            foreach (self::REPORT_COLUMNS as $column) {
+                $target = self::COLUMN_ALIASES[$column] ?? $column;
+                $aggregated[$vesselId][$target] += $this->toFloat($report[$column] ?? 0);
+            }
+
+            foreach (self::REPORT_TEXT_COLUMNS as $column) {
+                $value = trim((string) ($report[$column] ?? ''));
+                if ($aggregated[$vesselId][$column] === null && $value !== '') {
+                    $aggregated[$vesselId][$column] = $value;
+                }
             }
 
             foreach (self::TEXT_COLUMNS as $column) {

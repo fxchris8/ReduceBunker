@@ -35,13 +35,28 @@ class BusinessInsights
     /** @return \Illuminate\Support\Collection<int, object> */
     private function validVoyages(Carbon $start, Carbon $end)
     {
+        $end = min($end->copy()->endOfDay(), now());
+
         return DB::table('voyages')
             ->whereNotNull('departure_at')->whereNotNull('arrival_at')->whereNotNull('departure_payload')
             ->where('distance_nm', '>', 0)
+            ->where('departure_at', '>=', $start->copy()->startOfDay()->toDateTimeString())
             ->where('arrival_at', '>=', $start->copy()->startOfDay()->toDateTimeString())
-            ->where('arrival_at', '<=', min($end->copy()->endOfDay(), now()))
+            ->where('arrival_at', '<=', $end->toDateTimeString())
             ->orderBy('vessel_id')->orderBy('arrival_at')
-            ->get();
+            ->get()
+            ->filter(function ($row) {
+                $hours = (strtotime($row->arrival_at) - strtotime($row->departure_at)) / 3600;
+                if ($hours <= 0) {
+                    return false;
+                }
+                $speed = (float) $row->distance_nm / $hours;
+
+                // Aturan yang sama dengan MaritimeReportService agar angka manajemen
+                // dan angka di halaman tidak berbeda kelompok.
+                return $speed >= 1 && $speed <= 25;
+            })
+            ->values();
     }
 
     private function headline($voyages): array
@@ -134,9 +149,11 @@ class BusinessInsights
         }
 
         return collect($stays)->groupBy('port')->map(function ($rows, $port) {
+            $total = $rows->sum('hours');
             $avg = $rows->avg('hours');
 
             return ['port' => $port, 'calls' => $rows->count(),
+                'total_hours' => round($total, 1),
                 'avg_hours' => round($avg, 1), 'avg_days' => round($avg / 24, 1),
                 'max_hours' => round($rows->max('hours'), 1)];
         })->sortByDesc('calls')->values()->all();
@@ -183,16 +200,19 @@ class BusinessInsights
 
     private function timeSplit($voyages): array
     {
-        $seaHours = (float) $voyages->sum(function ($row) {
+        $voyageHours = (float) $voyages->sum(function ($row) {
             return (strtotime($row->arrival_at) - strtotime($row->departure_at)) / 3600;
         });
-        $port = collect($this->portStays($voyages))->sum('avg_hours') * max(1, $voyages->count());
-        $total = $seaHours + $port;
+        $portStays = $this->portStays($voyages);
+        $portHours = (float) collect($portStays)->sum('total_hours');
+        $total = $voyageHours + $portHours;
 
         return [
-            'at_sea_hours' => round($seaHours),
-            'in_port_hours' => round($port),
-            'at_sea_pct' => $total > 0 ? round($seaHours / $total * 100, 1) : null,
+            'voyage_hours' => round($voyageHours),
+            'port_hours' => round($portHours),
+            'port_calls' => (int) collect($portStays)->sum('calls'),
+            'voyage_pct' => $total > 0 ? round($voyageHours / $total * 100, 1) : null,
+            'note' => 'Waktu perjalanan adalah waktu kalender sejak berangkat sampai tiba, jadi sudah mencakup kemungkinan waktu tunggu dan operasi di pelabuhan.',
         ];
     }
 
@@ -200,13 +220,23 @@ class BusinessInsights
     {
         $now = $this->headline($current)['avg_l_per_nm'];
         $before = $this->headline($previous)['avg_l_per_nm'];
+        $nowCount = $current->count();
+        $beforeCount = $previous->count();
+
+        // Bandingkan hanya bila periode sebelumnya cukup terisi. Tanpa ini, satu
+        // periode dengan sedikit kapal membuat "turun 29%" yang menyesatkan.
+        $comparable = $beforeCount >= max(5, (int) ($nowCount * 0.6));
 
         return [
             'l_per_nm_now' => $now,
             'l_per_nm_previous' => $before,
-            'change_pct' => ($now && $before) ? round(($now / $before - 1) * 100, 1) : null,
-            'voyages_now' => $current->count(),
-            'voyages_previous' => $previous->count(),
+            'change_pct' => ($now && $before && $comparable) ? round(($now / $before - 1) * 100, 1) : null,
+            'voyages_now' => $nowCount,
+            'voyages_previous' => $beforeCount,
+            'comparable' => $comparable,
+            'note' => $comparable
+                ? null
+                : 'Periode sebelumnya belum terisi penuh, jadi perbandingan belum bisa dipakai untuk menilai perubahan.',
         ];
     }
 }

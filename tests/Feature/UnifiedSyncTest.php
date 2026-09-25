@@ -117,6 +117,47 @@ class UnifiedSyncTest extends TestCase
         $this->assertSame(0, $report['total_failed']);
     }
 
+    public function test_departure_is_stored_before_arrival_so_pairing_works_in_one_run(): void
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        $attr = fn ($field, $value, $report) => ['fieldname' => $field, 'value' => $value,
+            'reportname' => $report, 'tanggal' => '2026-09-18T01:33:38Z', 'vesselid' => 'TST'];
+        Http::fake([
+            'http://bunker.test/get-summary-noon-report' => function ($request) use ($attr) {
+                $body = json_decode($request->body(), true);
+
+                return ($body['report_id'] ?? '') === '13'
+                    ? Http::response(['data' => [
+                        $attr('DEPARTURE PORT', 'AMBON', 'ARRIVAL REPORT'),
+                        $attr('DESTINATION', 'TUAL', 'ARRIVAL REPORT'),
+                        $attr('ARRIVAL DATE', '18-09-2026 08:00', 'ARRIVAL REPORT'),
+                        $attr('TOTAL STEAM. DIST.', '300', 'ARRIVAL REPORT'),
+                    ]])
+                    : Http::response(['data' => [
+                        $attr('DATE ', '17-09-2026 22:00', 'DEPARTURE REPORT'),
+                        $attr('DESTINATION', 'TUAL', 'DEPARTURE REPORT'),
+                        $attr('FULL AWAY', '17-09-2026 22:00', 'DEPARTURE REPORT'),
+                    ]]);
+            },
+            'http://bunker.test/get-bunker-analysis' => Http::response(['data' => []]),
+        ]);
+
+        try {
+            app(\App\Services\UnifiedReportSync::class)->run(
+                \Carbon\Carbon::parse('2026-09-18', 'Asia/Jakarta'),
+                \Carbon\Carbon::parse('2026-09-18', 'Asia/Jakarta'));
+
+            $voyage = DB::table('voyages')->where('vessel_id', 'TST')->first();
+            $this->assertNotNull($voyage);
+            $this->assertNotNull($voyage->departure_payload, 'Keberangkatan harus tersimpan sebelum kedatangan diproses');
+            $this->assertNotNull($voyage->departure_at);
+        } finally {
+            DB::table('voyages')->where('vessel_id', 'TST')->delete();
+            DB::table('voyage_departure_reports')->where('vessel_id', 'TST')->delete();
+            DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')->delete();
+        }
+    }
+
     public function test_sync_all_rejects_range_over_30_days(): void
     {
         $this->actingAs($this->user())

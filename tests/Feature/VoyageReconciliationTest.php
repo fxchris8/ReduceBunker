@@ -5,14 +5,90 @@ namespace Tests\Feature;
 use App\Services\VoyageReconciliation;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\SeedsMaritimeFixture;
 use Tests\TestCase;
 
 class VoyageReconciliationTest extends TestCase
 {
+    use SeedsMaritimeFixture;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->clearMaritimeFixtures();
+        $this->seedVoyageFixtures();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->clearMaritimeFixtures();
+        parent::tearDown();
+    }
+
+    private function seedVoyageFixtures(): void
+    {
+        $this->fixtureVessel('FIX', 'FIXTURE RECONCILIATION');
+
+        $this->fixtureVoyage([
+            'source_key' => 'FIX-reconciled',
+            'vessel_id' => 'FIX',
+            'departure_port' => 'JAKARTA',
+            'destination' => 'SURABAYA',
+            'departure_at' => '2026-05-01 08:00:00',
+            'arrival_at' => '2026-05-03 08:00:00',
+        ]);
+        foreach (['2026-05-01', '2026-05-02', '2026-05-03'] as $date) {
+            $this->fixtureDaily([
+                'report_date' => $date,
+                'vessel_id' => 'FIX',
+                'me_mfo' => $date === '2026-05-01' ? 1000 : 0,
+                'me_hsd' => $date === '2026-05-01' ? 500 : 0,
+            ]);
+        }
+
+        $this->fixtureVoyage([
+            'source_key' => 'FIX-mismatch',
+            'vessel_id' => 'FIX',
+            'departure_port' => 'MAKASSAR',
+            'destination' => 'TIMIKA',
+            'departure_at' => '2026-06-01 08:00:00',
+            'arrival_at' => '2026-06-03 08:00:00',
+            'total_mfo' => 2000,
+            'total_hsd' => 1000,
+        ]);
+        foreach (['2026-06-01', '2026-06-02', '2026-06-03'] as $date) {
+            $this->fixtureDaily([
+                'report_date' => $date,
+                'vessel_id' => 'FIX',
+                'me_mfo' => $date === '2026-06-01' ? 200 : 0,
+                'me_hsd' => $date === '2026-06-01' ? 100 : 0,
+            ]);
+        }
+
+        $this->fixtureVoyage([
+            'source_key' => 'FIX-unreconciled',
+            'vessel_id' => 'FIX',
+            'departure_port' => 'AMBON',
+            'destination' => 'TUAL',
+            'departure_at' => '2026-07-01 08:00:00',
+            'arrival_at' => '2026-07-03 08:00:00',
+        ]);
+
+        $this->fixtureVoyage([
+            'source_key' => 'FIX-invalid-speed',
+            'vessel_id' => 'FIX',
+            'departure_port' => 'SORONG',
+            'destination' => 'MANOKWARI',
+            'departure_at' => '2026-08-01 08:00:00',
+            'arrival_at' => '2026-08-01 14:00:00',
+            'duration_hours' => 6,
+            'distance_nm' => 300,
+            'average_speed_knots' => 50,
+        ]);
+    }
     public function test_for_voyage_returns_expected_structure(): void
     {
-        $voyage = DB::table('voyages')->where('id', 20)->whereNotNull('departure_payload')->first()
-            ?? DB::table('voyages')->whereNotNull('departure_payload')->whereNotNull('departure_at')->first();
+        $voyage = DB::table('voyages')->where('source_key', 'FIX-reconciled')->first();
         $this->assertNotNull($voyage);
 
         $result = app(VoyageReconciliation::class)->forVoyage((int) $voyage->id);
@@ -33,8 +109,7 @@ class VoyageReconciliationTest extends TestCase
 
     public function test_fleet_summary_counts_consistent(): void
     {
-        $voyage = DB::table('voyages')->where('id', 20)->first()
-            ?? DB::table('voyages')->whereNotNull('departure_payload')->first();
+        $voyage = DB::table('voyages')->where('source_key', 'FIX-reconciled')->first();
         $this->assertNotNull($voyage);
 
         $arrival = Carbon::parse($voyage->arrival_at);
@@ -58,14 +133,7 @@ class VoyageReconciliationTest extends TestCase
 
     public function test_fleet_summary_skips_unrealistic_speed_voyages(): void
     {
-        $bad = DB::table('voyages')->whereNotNull('departure_payload')->where('distance_nm', '>', 0)
-            ->whereColumn('arrival_at', '>', 'departure_at')->get()
-            ->first(function ($row) {
-                $hours = (strtotime($row->arrival_at) - strtotime($row->departure_at)) / 3600;
-                $speed = $hours > 0 ? (float) $row->distance_nm / $hours : 0;
-
-                return $speed < 1 || $speed > 25;
-            });
+        $bad = DB::table('voyages')->where('source_key', 'FIX-invalid-speed')->first();
         $this->assertNotNull($bad);
         $summary = app(VoyageReconciliation::class)->fleetSummary(
             Carbon::parse('2025-01-01'), Carbon::parse('2026-12-31'));

@@ -3,6 +3,7 @@
 @section('title', 'Analisis Laporan Maritim')
 
 @section('content')
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 @php
     $s = $analysis['summary'];
     $q = $analysis['quality'];
@@ -144,7 +145,7 @@
         $seaFuelPct = $fuelGrandTotal > 0 && ($fuelAtSea['total'] ?? null) !== null
             ? (float) $fuelAtSea['total'] / $fuelGrandTotal * 100
             : null;
-        $timeAtSeaPct = $timeSplit['at_sea_pct'] ?? null;
+        $timeAtSeaPct = $timeSplit['voyage_pct'] ?? null;
         $voyageCount = $headline['voyages'] ?? null;
         $changePct = $trend['change_pct'] ?? null;
         $voyagesNow = $trend['voyages_now'] ?? null;
@@ -169,29 +170,34 @@
                 : ($min === null ? '—' : $fmt($min, 1)).'–'.($max === null ? '—' : $fmt($max, 1));
         };
         $qualifyingRoutes = array_values(array_filter($routeRows, fn ($route) => (int) ($route['voyages'] ?? 0) >= 3));
-        $mostFuelRoute = collect($qualifyingRoutes)
-            ->filter(fn ($route) => ($route['total_fuel_l'] ?? null) !== null)
-            ->sortByDesc(fn ($route) => (float) $route['total_fuel_l'])
+        // "Paling boros" memakai intensitas (liter per mil laut), bukan total —
+        // total hanya won by banyak perjalanan, bukan efisiensi.
+        $heaviestRoute = collect($qualifyingRoutes)
+            ->filter(fn ($route) => ($route['avg_l_per_nm'] ?? null) !== null)
+            ->sortByDesc(fn ($route) => (float) $route['avg_l_per_nm'])
             ->first();
         $efficientRoute = collect($qualifyingRoutes)
             ->filter(fn ($route) => ($route['avg_l_per_nm'] ?? null) !== null)
             ->sortBy(fn ($route) => (float) $route['avg_l_per_nm'])
             ->first();
-        $longestPort = $portRows[0] ?? null;
+        $longestPort = collect($portRows)
+            ->filter(fn ($port) => (int) ($port['calls'] ?? 0) >= 3)
+            ->sortByDesc(fn ($port) => (float) ($port['avg_days'] ?? 0))
+            ->first();
         $worstVessel = collect($efficiencyRows)
             ->filter(fn ($row) => ($row['vs_fleet_pct'] ?? null) !== null && (float) $row['vs_fleet_pct'] > 0)
             ->last();
         $findings = [];
-        if ($mostFuelRoute) {
-            $routeName = ($mostFuelRoute['origin'] ?? '—').' → '.($mostFuelRoute['destination'] ?? '—');
-            $findings[] = ['label' => 'Rute paling boros', 'lines' => [[
-                'text' => 'Rute '.$routeName.' memakai '.$fmt($mostFuelRoute['total_fuel_l'] ?? null, 0).' liter ('.$fmt($mostFuelRoute['voyages'] ?? null, 0).' perjalanan, rata-rata '.$fmt($mostFuelRoute['avg_l_per_nm'] ?? null, 1).' liter per mil laut).',
+        if ($heaviestRoute) {
+            $routeName = ($heaviestRoute['origin'] ?? '—').' → '.($heaviestRoute['destination'] ?? '—');
+            $findings[] = ['label' => 'Rute paling boros per mil laut', 'lines' => [[
+                'text' => 'Rute '.$routeName.' memakai '.$fmt($heaviestRoute['avg_l_per_nm'] ?? null, 1).' liter per mil laut — tertinggi di antara rute dengan minimal 3 perjalanan ('.$fmt($heaviestRoute['voyages'] ?? null, 0).' perjalanan).',
             ]]];
         }
-        if ($efficientRoute) {
+        if ($efficientRoute && $heaviestRoute && $efficientRoute['origin'] !== $heaviestRoute['origin']) {
             $routeName = ($efficientRoute['origin'] ?? '—').' → '.($efficientRoute['destination'] ?? '—');
-            $findings[] = ['label' => 'Rute paling hemat', 'lines' => [[
-                'text' => 'Rute '.$routeName.' paling hemat: rata-rata '.$fmt($efficientRoute['avg_l_per_nm'] ?? null, 1).' liter per mil laut ('.$fmt($efficientRoute['voyages'] ?? null, 0).' perjalanan).',
+            $findings[] = ['label' => 'Rute paling hemat per mil laut', 'lines' => [[
+                'text' => 'Rute '.$routeName.' paling hemat: rata-rata '.$fmt($efficientRoute['avg_l_per_nm'] ?? null, 1).' liter per mil laut ('.$fmt($efficientRoute['voyages'] ?? null, 0).' perjalanan). Bandingkan dengan rute di atas — muatan dan cuaca juga memengaruhi.',
             ]]];
         }
         $operationalFindings = [];
@@ -199,7 +205,7 @@
             $operationalFindings[] = ['label' => 'Pelabuhan terlama', 'text' => 'Kapal rata-rata '.$fmt($longestPort['avg_days'] ?? null, 1).' hari di '.($longestPort['port'] ?? '—').' ('.$fmt($longestPort['calls'] ?? null, 0).' kunjungan).'];
         }
         if ($worstVessel) {
-            $operationalFindings[] = ['label' => 'Kapal paling boros', 'text' => 'Kapal '.($worstVessel['vessel_id'] ?? '—').' memakai '.$fmt($worstVessel['vs_fleet_pct'] ?? null, 1).'% lebih banyak dari rata-rata Armada.'];
+            $operationalFindings[] = ['label' => 'Kapal di atas rata-rata', 'text' => 'Kapal '.($worstVessel['vessel_id'] ?? '—').' memakai '.$fmt($worstVessel['vs_fleet_pct'] ?? null, 1).'% lebih banyak dari rata-rata Armada. Periksa ukuran, rute, dan muatannya sebelum menyimpulkan.'];
         }
         $remainingFindings = 3 - count($findings);
         if (count($operationalFindings) <= $remainingFindings) {
@@ -236,7 +242,7 @@
                 <p class="mt-2 text-3xl font-bold">{{ $unit($headline['avg_l_per_nm'] ?? null, 'liter per mil laut', 1) }}</p>
             </div>
             <div class="rounded border border-gray-200 bg-white p-5">
-                <p class="text-sm text-gray-600">Waktu di Laut (%)</p>
+                <p class="text-sm text-gray-600">Waktu di Perjalanan (%)</p>
                 <p class="mt-2 text-3xl font-bold">{{ $timeAtSeaPct === null ? '—' : $fmt($timeAtSeaPct, 1).'%' }}</p>
             </div>
         </div>
@@ -253,11 +259,14 @@
         <div class="mt-5 rounded border border-gray-200 bg-gray-50 p-5">
             <p class="text-sm font-semibold text-gray-600">Perubahan dibanding periode sebelumnya</p>
             @if($changePct === null)
-                <p class="mt-2 text-2xl font-bold text-gray-600">Belum ada pembanding</p>
+                <p class="mt-2 text-2xl font-bold text-gray-600">Belum bisa dibandingkan</p>
+                <p class="mt-1 text-xs text-gray-600">{{ $trend['note'] ?? 'Periode sebelumnya belum terisi penuh, jadi perubahan belum bisa dinilai.' }}</p>
             @elseif((float) $changePct < 0)
-                <p class="mt-2 text-2xl font-bold text-green-700">Konsumsi turun {{ $fmt(abs((float) $changePct), 1) }}% — hemat</p>
+                <p class="mt-2 text-2xl font-bold text-green-700">Konsumsi turun {{ $fmt(abs((float) $changePct), 1) }}%</p>
+                <p class="mt-1 text-xs text-gray-600">Penurunan belum tentu berarti hemat: kapal dan rute yang dipakai mungkin berbeda dari periode sebelumnya.</p>
             @elseif((float) $changePct > 0)
-                <p class="mt-2 text-2xl font-bold text-red-700">Konsumsi naik {{ $fmt((float) $changePct, 1) }}% — boros</p>
+                <p class="mt-2 text-2xl font-bold text-red-700">Konsumsi naik {{ $fmt((float) $changePct, 1) }}%</p>
+                <p class="mt-1 text-xs text-gray-600">Kenaikan belum tentu berarti boros: kapal dan rute yang dipakai mungkin berbeda dari periode sebelumnya.</p>
             @else
                 <p class="mt-2 text-2xl font-bold text-gray-600">Konsumsi tetap sama</p>
             @endif
@@ -293,6 +302,180 @@
             ['label' => 'Di Pelabuhan', 'data' => $fuelInPort],
         ];
     @endphp
+
+    @if (($management['quality']['total'] ?? 0) > 0)
+        <section class="rounded border border-amber-300 bg-amber-50 p-5" aria-labelledby="data-confidence-title">
+            <h2 id="data-confidence-title" class="text-lg font-bold">Keyakinan data</h2>
+            <p class="mt-1 text-sm text-gray-700">
+                Dari <strong>{{ number_format($management['quality']['total'], 0, ',', '.') }}</strong> laporan kedatangan pada periode ini,
+                <strong>{{ number_format($management['quality']['used'], 0, ',', '.') }}</strong>
+                ({{ $management['quality']['used_pct'] }}%) dipakai untuk hitungan. Sisanya tidak bisa dipercaya dan sengaja tidak dihitung.
+            </p>
+            <ul class="mt-3 space-y-1 text-sm text-gray-700">
+                @foreach ($management['quality']['reasons'] as $reason)
+                    <li>• {{ $reason['label'] }}: <strong>{{ number_format($reason['count'], 0, ',', '.') }}</strong> laporan</li>
+                @endforeach
+            </ul>
+            <p class="mt-3 text-xs text-gray-600">
+                Sumber data: @foreach ($management['quality']['sources'] as $source => $count) {{ $source }} ({{ $count }})@if (!$loop->last), @endif @endforeach
+            </p>
+        </section>
+    @endif
+
+    <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="wastage-title">
+        <h2 id="wastage-title" class="text-lg font-bold">Bahan bakar yang bisa dihemat</h2>
+        <p class="mt-1 text-sm text-gray-600">Bagian terbesar dari pemakaian biasanya bukan di laut, tetapi di pelabuhan.</p>
+        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm text-gray-600">Mesin utama nyala di pelabuhan</p>
+                <p class="mt-1 text-2xl font-bold">{{ $fmt($management['wastage']['me_in_port_pct'], 1) }}%</p>
+                <p class="text-xs text-gray-600">{{ number_format($management['wastage']['me_in_port_l'], 0, ',', '.') }} L dari total {{ number_format($management['wastage']['port_fuel_l'], 0, ',', '.') }} L ({{ number_format($management['wastage']['idle_port_days'], 0, ',', '.') }} hari mesin menganggur).</p>
+            </div>
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm text-gray-600">Genset, bukan listrik darat</p>
+                <p class="mt-1 text-2xl font-bold">{{ number_format($management['wastage']['genset_l'], 0, ',', '.') }}</p>
+                <p class="text-xs text-gray-600">liter HSD di {{ number_format($management['wastage']['genset_days'], 0, ',', '.') }} hari pelabuhan.</p>
+            </div>
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm text-gray-600">Konsumsi saat manuver</p>
+                <p class="mt-1 text-2xl font-bold">{{ number_format($management['wastage']['manoeuvre_l'], 0, ',', '.') }}</p>
+                <p class="text-xs text-gray-600">liter di {{ number_format($management['wastage']['manoeuvre_days'], 0, ',', '.') }} hari. Manuver memang tak bisa dihapus, tapi bisa dipangkas.</p>
+            </div>
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm text-gray-600">Selisih pembukuan</p>
+                <p class="mt-1 text-2xl font-bold">{{ number_format($management['wastage']['selisih_l'], 0, ',', '.') }}</p>
+                <p class="text-xs text-gray-600">liter tidak cocok antara laporan dan sounding. Excess total {{ number_format($management['wastage']['excess_l'], 0, ',', '.') }} L.</p>
+            </div>
+        </div>
+        @if (($management['pareto']['top10_pct'] ?? null) !== null)
+            <p class="mt-4 rounded border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
+                <strong>{{ $management['pareto']['top10_pct'] }}%</strong> dari seluruh bahan bakar
+                ({{ number_format($management['pareto']['top10_l'], 0, ',', '.') }} L) diserap oleh
+                <strong>{{ number_format($management['pareto']['top10_days'], 0, ',', '.') }} hari terburuk</strong>
+                dari {{ number_format($management['pareto']['days'], 0, ',', '.') }} hari. Memperbaiki 10% hari terburuk
+                memberi dampak paling besar dibanding membenahi sisanya.
+            </p>
+        @endif
+    </section>
+
+    @if ($management['efficiency'] !== [])
+        <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="efficiency-title">
+            <h2 id="efficiency-title" class="text-lg font-bold">Efisiensi per kapal (dinormalisasi daya mesin)</h2>
+            <p class="mt-1 text-sm text-gray-600">
+                Membandingkan L/NM mentah tidak adil: kapal 1 MW dan 4 MW punya kebutuhan berbeda.
+                Angka di bawah dinormalkan ke L/NM per kW, dengan median armada
+                {{ $fmt($management['fleet_ranking']['median_l_per_nm_per_kw'], 2) }}.
+            </p>
+            <div class="mt-3 overflow-x-auto">
+                <table class="min-w-full text-sm">
+                    <thead>
+                        <tr class="border-b text-left">
+                            <th class="py-2 pr-3">Kapal</th>
+                            <th class="py-2 pr-3">Perjalanan</th>
+                            <th class="py-2 pr-3">L/NM</th>
+                            <th class="py-2 pr-3">Daya (kW)</th>
+                            <th class="py-2 pr-3">L/NM/kW</th>
+                            <th class="py-2">vs median</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($management['efficiency'] as $row)
+                            <tr class="border-b">
+                                <td class="py-2 pr-3 font-medium">{{ $row['vessel_id'] }}</td>
+                                <td class="py-2 pr-3">{{ number_format($row['voyages'], 0, ',', '.') }}</td>
+                                <td class="py-2 pr-3">{{ $fmt($row['l_per_nm'], 2) }}</td>
+                                <td class="py-2 pr-3">{{ $row['main_power_kw'] !== null ? number_format($row['main_power_kw'], 0, ',', '.') : '—' }}</td>
+                                <td class="py-2 pr-3">{{ $fmt($row['l_per_nm_per_kw'], 2) }}</td>
+                                <td class="py-2">
+                                    @if ($row['vs_fleet_pct'] === null)
+                                        <span class="text-gray-500">tidak bisa dinilai</span>
+                                    @elseif ($row['vs_fleet_pct'] > 0)
+                                        <span class="text-red-700">+{{ $fmt($row['vs_fleet_pct'], 1) }}%</span>
+                                    @else
+                                        <span class="text-green-700">{{ $fmt($row['vs_fleet_pct'], 1) }}%</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            @if ($management['fleet_ranking']['missing_power'] !== [])
+                <p class="mt-3 text-xs text-gray-600">
+                    Belum bisa dinilai: {{ implode(', ', $management['fleet_ranking']['missing_power']) }} — data daya mesin belum ada di master kapal.
+                </p>
+            @endif
+            <p class="mt-2 text-xs text-gray-600">
+                Hanya kapal dengan minimal 5 perjalanan ditampilkan. Selisih konsumsi belum tentu berarti
+                boros: ukuran kapal, rute, muatan, dan cuaca ikut memengaruhi.
+            </p>
+        </section>
+    @endif
+
+    <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="recent-trips-title">
+        <h2 id="recent-trips-title" class="text-lg font-bold">Trip terbaru</h2>
+        <p class="mt-1 text-sm text-gray-600">
+            API hanya memberi laporan per leg, jadi satu trip bisa terdiri beberapa leg. Trip diurutkan dari yang terbaru.
+        </p>
+        @if ($management['recent_trips'] === [])
+            <p class="mt-3 text-sm text-gray-600">Belum ada trip yang lengkap pada periode ini.</p>
+        @else
+            <div class="mt-3 overflow-x-auto">
+                <table class="min-w-full text-sm">
+                    <thead>
+                        <tr class="border-b text-left">
+                            <th class="py-2 pr-3">Mulai</th>
+                            <th class="py-2 pr-3">Kapal</th>
+                            <th class="py-2 pr-3">Rute</th>
+                            <th class="py-2 pr-3">Leg</th>
+                            <th class="py-2 pr-3">Jarak</th>
+                            <th class="py-2 pr-3">Bahan bakar</th>
+                            <th class="py-2">L/NM</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($management['recent_trips'] as $trip)
+                            <tr class="border-b">
+                                <td class="py-2 pr-3">{{ \Illuminate\Support\Carbon::parse($trip['started_at'])->format('d-m-Y H:i') }}</td>
+                                <td class="py-2 pr-3 font-medium">{{ $trip['vessel_id'] }}</td>
+                                <td class="py-2 pr-3">{{ $trip['route_chain'] ?? '—' }}</td>
+                                <td class="py-2 pr-3">{{ $trip['leg_count'] }}</td>
+                                <td class="py-2 pr-3">{{ number_format($trip['total_nm'], 0, ',', '.') }} NM</td>
+                                <td class="py-2 pr-3">{{ number_format($trip['total_fuel_l'], 0, ',', '.') }} L</td>
+                                <td class="py-2">{{ $fmt($trip['l_per_nm'], 2) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </section>
+
+    <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="charts-title">
+        <h2 id="charts-title" class="text-lg font-bold">Grafik</h2>
+        <div class="mt-4 grid gap-6 lg:grid-cols-2">
+            <div>
+                <p class="text-sm font-semibold">Tren konsumsi per mil laut</p>
+                <p class="text-xs text-gray-600">Tren bulanan, dihitung dari laporan yang lolos validasi.</p>
+                <canvas id="chartMonthlyLnm" height="220"></canvas>
+            </div>
+            <div>
+                <p class="text-sm font-semibold">Kecepatan vs bahan bakar per hari laut</p>
+                <p class="text-xs text-gray-600">Rata-rata bulanan. Kapal lebih lambat biasanya memakai lebih banyak L/NM.</p>
+                <canvas id="chartSpeedFuel" height="220"></canvas>
+            </div>
+            <div>
+                <p class="text-sm font-semibold">Konsumsi menurut daya mesin</p>
+                <p class="text-xs text-gray-600">L/NM naik seiring ukuran kapal — inilah alasan ranking harus dinormalkan.</p>
+                <canvas id="chartPowerBands" height="220"></canvas>
+            </div>
+            <div>
+                <p class="text-sm font-semibold">Bahan bakar menurut tujuan</p>
+                <p class="text-xs text-gray-600">Berlayar vs manuver vs pemakaian saat berlabuh.</p>
+                <canvas id="chartFuelPurpose" height="220"></canvas>
+            </div>
+        </div>
+    </section>
 
     <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="detail-summary-title">
         <h2 id="detail-summary-title" class="text-lg font-bold">Rincian</h2>
@@ -766,6 +949,88 @@
     }
     check();
     setInterval(check, 60000);
+
+    // Grafik manajemen. Chart.js sudah dipakai di dashboard dan baseline,
+    // jadi tidak ditambah dependensi baru.
+    var chartData = @json($management['charts']);
+    var num = function (v) { return typeof v === 'number' ? v : null; };
+    var numList = function (arr) { return (arr || []).map(num); };
+    var hasAny = function (arr) { return (arr || []).some(function (v) { return v !== null; }); };
+
+    function draw(id, config) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        if (window.__maritimeCharts && window.__maritimeCharts[id]) {
+            window.__maritimeCharts[id].destroy();
+        }
+        if (config.type === 'bar' || config.type === 'line') {
+            if (!hasAny(config.data.datasets[0].data)) return;
+        }
+        window.__maritimeCharts = window.__maritimeCharts || {};
+        window.__maritimeCharts[id] = new Chart(el.getContext('2d'), config);
+    }
+
+    var grid = { color: '#e5e7eb' };
+    var baseOpts = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: { y: { beginAtZero: true, grid: grid }, x: { grid: { display: false } } }
+    };
+
+    if (window.Chart) {
+        draw('chartMonthlyLnm', {
+            type: 'line',
+            data: {
+                labels: chartData.monthly.labels,
+                datasets: [{
+                    label: 'L/NM', data: numList(chartData.monthly.l_per_nm),
+                    borderColor: '#b91c1c', backgroundColor: 'rgba(185,28,28,.1)', fill: true, tension: .3
+                }]
+            },
+            options: Object.assign({}, baseOpts, { plugins: { legend: { display: false } } })
+        });
+
+        draw('chartSpeedFuel', {
+            type: 'bar',
+            data: {
+                labels: chartData.speed_vs_fuel.labels,
+                datasets: [
+                    { label: 'Liter per hari laut', data: numList(chartData.speed_vs_fuel.fuel_l), backgroundColor: '#f59e0b' },
+                    { type: 'line', label: 'Kecepatan (knot)', data: numList(chartData.speed_vs_fuel.speed),
+                        borderColor: '#1d4ed8', backgroundColor: '#1d4ed8', yAxisID: 'y1', tension: .3 }
+                ]
+            },
+            options: Object.assign({}, baseOpts, {
+                scales: {
+                    y: { beginAtZero: true, grid: grid, title: { display: true, text: 'Liter' } },
+                    y1: { position: 'right', beginAtZero: true, grid: { display: false }, title: { display: true, text: 'Knot' } },
+                    x: { grid: { display: false } }
+                }
+            })
+        });
+
+        draw('chartPowerBands', {
+            type: 'bar',
+            data: {
+                labels: chartData.power_bands.labels,
+                datasets: [{ label: 'L/NM rata-rata', data: numList(chartData.power_bands.median_l_per_nm), backgroundColor: '#0f766e' }]
+            },
+            options: Object.assign({}, baseOpts, { plugins: { legend: { display: false } } })
+        });
+
+        draw('chartFuelPurpose', {
+            type: 'doughnut',
+            data: {
+                labels: chartData.fuel_by_purpose.labels,
+                datasets: [{ data: numList(chartData.fuel_by_purpose.values), backgroundColor: ['#1d4ed8', '#f59e0b', '#94a3b8'] }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }
+            }
+        });
+    }
 
     // Tombol periode cepat: mengisi tanggal otomatis lalu langsung mengirim.
     var fromInput = document.getElementById('sync-from');

@@ -15,6 +15,7 @@ class UnifiedReportSync
     public function __construct(
         private SummaryReportService $summary,
         private BunkerAnalysisService $daily,
+        private TripGrouper $trips,
     ) {}
 
     /**
@@ -81,6 +82,10 @@ class UnifiedReportSync
             ];
         }
 
+        // Leg → trip harus dihitung setelah semua dokumen masuk, karena sebuah
+        // leg baru bisa terpasang ke keberangkatan yang disinkron hari ini.
+        $tripStats = $this->trips->rebuild();
+
         return [
             'status' => $failed > 0 ? 'partial' : 'done',
             'days' => $days,
@@ -93,20 +98,25 @@ class UnifiedReportSync
             'total_fetched' => $totals['fetched'],
             'total_skipped' => $totals['skipped'],
             'total_failed' => $failed,
+            'trips' => $tripStats['trips'],
         ];
     }
 
     /**
+     * Urutan penting: Keberangkatan lebih dulu, lalu Kedatangan. Kedatangan
+     * mencari pasangan keberangkatan yang sudah tersimpan; kalau dibalik,
+     * perjalanan baru menunggu sync berikutnya.
+     *
      * @return array<string, array{label: string, report_id: int, runner: callable}>
      */
     private function documentTargets(): array
     {
         return [
-            'kedatangan' => ['label' => 'Laporan Kedatangan',
-                'report_id' => (int) config('services.bunker_api.noon_arrival_id', 13),
-                'runner' => fn (Carbon $date, int $id) => $this->summary->syncDocumentForDate($date, $id)],
             'keberangkatan' => ['label' => 'Laporan Keberangkatan',
                 'report_id' => (int) config('services.bunker_api.noon_departure_id', 12),
+                'runner' => fn (Carbon $date, int $id) => $this->summary->syncDocumentForDate($date, $id)],
+            'kedatangan' => ['label' => 'Laporan Kedatangan',
+                'report_id' => (int) config('services.bunker_api.noon_arrival_id', 13),
                 'runner' => fn (Carbon $date, int $id) => $this->summary->syncDocumentForDate($date, $id)],
             'di_laut' => ['label' => 'Laporan Harian di Laut',
                 'report_id' => (int) config('services.bunker_api.sea_report_id', 16),

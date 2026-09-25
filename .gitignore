@@ -23,6 +23,7 @@ yarn-error.log
 /test_exel.xlsx
 /test_exel.csv
 storage/app/*.xlsx
+/backups/
 __pycache__/
 *.py[cod]
 /scratch/
