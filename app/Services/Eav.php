@@ -30,7 +30,10 @@ final class Eav
                     'reportname' => $row['reportname'] ?? null,
                 ];
             }
-            $name = (string) $row['fieldname'];
+            $name = trim((string) $row['fieldname']);
+            if ($name === '') {
+                continue;
+            }
             $grouped[$key][$name] = $row['value'];
             $lower = strtolower($name);
             if ($lower !== $name) {

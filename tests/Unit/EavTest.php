@@ -39,4 +39,18 @@ class EavTest extends TestCase
 
         $this->assertSame($rows, Eav::pivot($rows));
     }
+
+    public function test_pivot_trims_field_names(): void
+    {
+        $attr = fn ($field, $value) => ['fieldname' => $field, 'value' => $value,
+            'reportname' => 'DEPARTURE REPORT', 'tanggal' => '2026-09-18T01:33:38Z', 'vesselid' => 'KAA'];
+        $result = Eav::pivot([
+            $attr('DATE ', '18-09-2026 01:27'),
+            $attr('M/E HSD CONSUMPTION AT MANEUVERING ', '782'),
+        ]);
+
+        $this->assertCount(1, $result);
+        $this->assertSame('18-09-2026 01:27', $result[0]['DATE']);
+        $this->assertSame('782', $result[0]['M/E HSD CONSUMPTION AT MANEUVERING']);
+    }
 }
