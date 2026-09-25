@@ -21,18 +21,9 @@ class ManagementInsights
 {
     private const MIN_SAMPLE = 5;
 
-    /**
-     * Ekspresi validitas yang dipakai semua query di sini. Harus tetap sama
-     * dengan BusinessInsights::validVoyages() — kalau berbeda, satu halaman
-     * menampilkan dua angka L/NM yang berbeda untuk hal yang sama.
-     */
-    private const VALID_LEG = '(v.distance_nm > 0 AND v.departure_at IS NOT NULL AND v.arrival_at IS NOT NULL
-        AND v.departure_payload IS NOT NULL
-        AND v.total_mfo + v.total_hsd > 0
-        AND v.distance_nm / (TIMESTAMPDIFF(SECOND, v.departure_at, v.arrival_at) / 3600.0) BETWEEN 1 AND 25
-        AND v.arrival_at <= ?)';
-
     private const DAILY_FUEL = '(d.me_mfo + d.ae_mfo + d.boiler_mfo + d.me_hsd + d.ae_hsd + d.boiler_hsd + d.genset_consum_hsd)';
+
+    public function __construct(private VoyageValidity $validity) {}
 
     /**
      * @return array<string, mixed>
@@ -46,6 +37,7 @@ class ManagementInsights
             'quality' => $this->quality($vesselId, $start, $end),
             'efficiency' => $this->efficiency($start, $end),
             'wastage' => $this->wastage($vesselId, $start, $end),
+            'operations' => $this->operations($vesselId, $start, $end),
             'pareto' => $this->pareto($vesselId, $start, $end),
             'routes' => $this->routes($vesselId, $start, $end),
             'vessel_routes' => $this->vesselRoutes($vesselId, $start, $end),
@@ -84,7 +76,7 @@ class ManagementInsights
     private function headline(?string $vesselId, Carbon $start, Carbon $end): array
     {
         $row = $this->legQuery($start, $end, $vesselId)
-            ->whereRaw(self::VALID_LEG, [now()->toDateTimeString()])
+            ->whereRaw($this->validity->sql('v'), $this->validity->bindings())
             ->selectRaw('COUNT(*) legs,
                 COALESCE(SUM(v.distance_nm),0) nm,
                 COALESCE(SUM(v.total_mfo + v.total_hsd),0) fuel,
@@ -123,40 +115,20 @@ class ManagementInsights
      */
     private function quality(?string $vesselId, Carbon $start, Carbon $end): array
     {
-        $row = $this->legQuery($start, $end, $vesselId)
-            ->selectRaw('COUNT(*) total,
-                SUM(CASE WHEN v.departure_at IS NULL THEN 1 ELSE 0 END) no_departure,
-                SUM(CASE WHEN v.departure_at IS NOT NULL AND v.departure_payload IS NULL THEN 1 ELSE 0 END) no_departure_report,
-                SUM(CASE WHEN v.departure_at IS NOT NULL AND (v.distance_nm IS NULL OR v.distance_nm <= 0) THEN 1 ELSE 0 END) no_distance,
-                SUM(CASE WHEN v.departure_at IS NOT NULL AND v.distance_nm > 0 AND v.total_mfo + v.total_hsd <= 0 THEN 1 ELSE 0 END) no_fuel,
-                SUM(CASE WHEN v.departure_at IS NOT NULL AND v.distance_nm > 0 AND v.total_mfo + v.total_hsd > 0
-                    AND (v.distance_nm / NULLIF(TIMESTAMPDIFF(SECOND, v.departure_at, v.arrival_at)/3600.0, 0) NOT BETWEEN 1 AND 25
-                         OR TIMESTAMPDIFF(SECOND, v.departure_at, v.arrival_at) <= 0) THEN 1 ELSE 0 END) bad_speed,
-                SUM(CASE WHEN v.arrival_at > NOW() THEN 1 ELSE 0 END) future')
-            ->first();
+        $rows = $this->legQuery($start, $end, $vesselId)->get();
+        $reasons = collect($this->validity->reasons($rows))->keyBy('code');
 
-        $total = (int) $row->total;
-        $future = (int) $row->future;
-        $reasons = array_filter([
-            'Hanya ada laporan kedatangan, keberangkatan tidak ditemukan' => (int) $row->no_departure,
-            'Laporan keberangkatan tidak tersedia, jadi durasi tidak bisa dihitung' => (int) $row->no_departure_report,
-            'Jarak tempuh tidak tertulis' => (int) $row->no_distance,
-            'Jumlah bahan bakar nol' => (int) $row->no_fuel,
-            'Kecepatan di luar 1–25 knot' => (int) $row->bad_speed,
-            'Kedatangan di masa depan' => $future,
-        ], fn ($n) => $n > 0);
-
-        $excluded = array_sum($reasons);
-        $used = max(0, $total - $excluded - $future);
+        $total = $rows->count();
+        $excluded = (int) $reasons->sum('count');
+        $used = max(0, $total - $excluded);
 
         return [
             'total' => $total,
             'used' => $used,
             'excluded' => $excluded,
             'used_pct' => $total > 0 ? round($used / $total * 100, 1) : null,
-            'reasons' => collect($reasons)->map(fn ($n, $label) => ['label' => $label, 'count' => $n])->values()->all(),
-            'sources' => $this->legQuery($start, $end, $vesselId)
-                ->selectRaw('v.source, COUNT(*) c')->groupBy('v.source')->pluck('c', 'v.source')->all(),
+            'reasons' => $reasons->values()->all(),
+            'sources' => $rows->groupBy('source')->map->count()->all(),
         ];
     }
 
@@ -166,7 +138,7 @@ class ManagementInsights
     private function efficiency(Carbon $start, Carbon $end): array
     {
         $rows = $this->legQuery($start, $end, null)
-            ->whereRaw(self::VALID_LEG, [now()->toDateTimeString()])
+            ->whereRaw($this->validity->sql('v'), $this->validity->bindings())
             ->selectRaw('v.vessel_id, COUNT(*) voyages,
                 SUM(v.distance_nm) nm, SUM(v.total_mfo + v.total_hsd) fuel')
             ->groupBy('v.vessel_id')
@@ -269,6 +241,86 @@ class ManagementInsights
     }
 
     /**
+     * Ukuran operasi yang tidak tertangkap L/NM: ton-mile, beban mesin, dan
+     * konsumsi yang terkait kargo.
+     *
+     * Ton-mile memakai TOTAL WBT dari laporan Arrival. Nilai itu adalah tonase
+     * yang dilaporkan, bukan TONNAGE vessels yang terverifikasi, jadi hasilnya
+     * hanya dipakai sebagai indikator antar voyage pada kapal yang sama — bukan
+     * untuk membandingkan kapal.
+     *
+     * @return array<string, mixed>
+     */
+    private function operations(?string $vesselId, Carbon $start, Carbon $end): array
+    {
+        $leg = $this->legQuery($start, $end, $vesselId)
+            ->whereRaw($this->validity->sql('v'), $this->validity->bindings())
+            ->selectRaw('COUNT(*) legs,
+                COALESCE(SUM(v.distance_nm),0) nm,
+                COALESCE(SUM(v.total_mfo + v.total_hsd),0) fuel,
+                COALESCE(SUM(v.distance_nm * COALESCE(v.total_wbt,0)),0) ton_mile,
+                COUNT(v.total_wbt) wbt_rows')
+            ->first();
+
+        $sea = $this->dailyQuery($start, $end, $vesselId)->where('d.session_type', 'sea');
+        $seaRows = (int) (clone $sea)->count();
+        $engineKw = (float) (clone $sea)->whereNotNull('d.daya_me_kw')->where('d.daya_me_kw', '>', 0)
+            ->avg('d.daya_me_kw');
+        $rpm = (float) (clone $sea)->whereNotNull('d.me_rpm')->where('d.me_rpm', '>', 0)->avg('d.me_rpm');
+        $reefer = $this->dailyQuery($start, $end, $vesselId)
+            ->selectRaw('COUNT(*) rows_with_rf, COALESCE(SUM(d.l_ae_rf + d.l_ae_rf_h),0) rf_fuel,
+                COALESCE(SUM(d.total_rf),0) rf_units, COALESCE(SUM(d.ae_hsd),0) ae_hsd')->first();
+        $crane = $this->dailyQuery($start, $end, $vesselId)
+            ->selectRaw('COALESCE(SUM(d.crane_duration),0) crane_hours,
+                COALESCE(SUM(d.jml_crane),0) crane_ops, COUNT(*) days')->first();
+
+        $ratedPower = 0.0;
+        if ($vesselId) {
+            $ratedPower = (float) (DB::table('vessels')->where('vessel_id', $vesselId)->value('vc_main_power') ?? 0);
+        }
+
+        $tonMile = (float) $leg->ton_mile;
+        $fuel = (float) $leg->fuel;
+        $reeferRows = max(1, (int) $reefer->rows_with_rf);
+
+        return [
+            'ton_mile' => [
+                'value' => round($tonMile, 0),
+                'litres_per_ton_mile' => $tonMile > 0 ? round($fuel / $tonMile, 4) : null,
+                'voyages_with_tonnage' => (int) $leg->wbt_rows,
+                'voyages_total' => (int) $leg->legs,
+                'note' => 'TOTAL WBT berasal dari laporan Arrival. Hanya voyage yang mengisinya yang dihitung; '
+                    .'jangan dibandingkan antar kapal karena tonase yang dilaporkan bisa berbeda dasar pengukurannya.',
+            ],
+            'engine_load' => [
+                'mean_output_kw' => $engineKw > 0 ? round($engineKw, 0) : null,
+                'rated_power_kw' => $ratedPower > 0 ? round($ratedPower, 0) : null,
+                'load_pct' => ($engineKw > 0 && $ratedPower > 0) ? round($engineKw / $ratedPower * 100, 1) : null,
+                'mean_rpm' => $rpm > 0 ? round($rpm, 0) : null,
+                'sea_days' => $seaRows,
+                'note' => 'Beban mesin dihitung dari rata-rata daya ME harian terhadap daya mesin terpasang. '
+                    .'Beban rendah umumnya berarti efisiensi pembakaran buruk, tetapi bisa juga akibat kapal '
+                    .'berlayar lambat. Bandingkan dengan kecepatan, jangan berdiri sendiri.',
+            ],
+            'cargo' => [
+                'reefer_fuel_l' => round((float) $reefer->rf_fuel),
+                'reefer_units' => round((float) $reefer->rf_units, 0),
+                'ae_hsd_l' => round((float) $reefer->ae_hsd),
+                'reefer_share_pct' => (float) $reefer->ae_hsd > 0
+                    ? round((float) $reefer->rf_fuel / (float) $reefer->ae_hsd * 100, 1) : null,
+                'per_reefer_l' => (float) $reefer->rf_units > 0
+                    ? round((float) $reefer->rf_fuel / (float) $reefer->rf_units, 1) : null,
+                'crane_hours' => round((float) $crane->crane_hours, 1),
+                'crane_ops' => round((float) $crane->crane_ops, 0),
+                'crane_hours_per_day' => (int) $crane->days > 0
+                    ? round((float) $crane->crane_hours / (int) $crane->days, 2) : null,
+                'note' => 'Konsumsi reefer dihitung dari isian API dan bisa bernilai negatif bila ada koreksi. '
+                    .'Angka ini menunjukkan sebagian beban HSD berasal dari kegiatan kargo, bukan dari jelajah.',
+            ],
+        ];
+    }
+
+    /**
      * Distribusi Pareto: berapa persen fuel yang ditopang 10% hari terburuk.
      *
      * @return array<string, mixed>
@@ -311,7 +363,7 @@ class ManagementInsights
     private function routes(?string $vesselId, Carbon $start, Carbon $end): array
     {
         $rows = $this->legQuery($start, $end, $vesselId)
-            ->whereRaw(self::VALID_LEG, [now()->toDateTimeString()])
+            ->whereRaw($this->validity->sql('v'), $this->validity->bindings())
             ->selectRaw('v.departure_port origin, v.destination, COUNT(*) voyages,
                 SUM(v.distance_nm) nm, SUM(v.total_mfo + v.total_hsd) fuel,
                 SUM(v.at_sea_hours) at_sea,
@@ -328,7 +380,7 @@ class ManagementInsights
     private function vesselRoutes(?string $vesselId, Carbon $start, Carbon $end): array
     {
         $rows = $this->legQuery($start, $end, $vesselId)
-            ->whereRaw(self::VALID_LEG, [now()->toDateTimeString()])
+            ->whereRaw($this->validity->sql('v'), $this->validity->bindings())
             ->selectRaw('v.vessel_id, v.departure_port origin, v.destination, COUNT(*) voyages,
                 SUM(v.distance_nm) nm, SUM(v.total_mfo + v.total_hsd) fuel,
                 SUM(v.at_sea_hours) at_sea,
@@ -413,7 +465,7 @@ class ManagementInsights
     private function charts(?string $vesselId, Carbon $start, Carbon $end): array
     {
         $monthly = $this->legQuery($start, $end, $vesselId)
-            ->whereRaw(self::VALID_LEG, [now()->toDateTimeString()])
+            ->whereRaw($this->validity->sql('v'), $this->validity->bindings())
             ->selectRaw("DATE_FORMAT(v.arrival_at, '%Y-%m') month, COUNT(*) voyages,
                 SUM(v.distance_nm) nm, SUM(v.total_mfo + v.total_hsd) fuel, SUM(v.at_sea_hours) at_sea")
             ->groupBy('month')->orderBy('month')->get()
@@ -433,7 +485,7 @@ class ManagementInsights
             ->groupBy('month')->orderBy('month')->get();
 
         $powerBands = $this->legQuery($start, $end, null)
-            ->whereRaw(self::VALID_LEG, [now()->toDateTimeString()])
+            ->whereRaw($this->validity->sql('v'), $this->validity->bindings())
             ->join('vessels as ve', 've.vessel_id', '=', 'v.vessel_id')
             ->whereNotNull('ve.vc_main_power')->where('ve.vc_main_power', '>', 0)
             ->selectRaw("CASE WHEN ve.vc_main_power < 1000 THEN '<1 MW'
@@ -467,7 +519,7 @@ class ManagementInsights
         // tidak grafik tidak pernah bisa cocok dengan angka headline. COALESCE
         // per-field karena satu NULL akan membatalkan seluruh baris.
         $leg = $this->legQuery($start, $end, $vesselId)
-            ->whereRaw(self::VALID_LEG, [now()->toDateTimeString()])
+            ->whereRaw($this->validity->sql('v'), $this->validity->bindings())
             ->selectRaw('
                 COALESCE(SUM(COALESCE(v.mfo_at_sea,0) + COALESCE(v.hsd_at_sea,0)
                     + COALESCE(v.ae_mfo_at_sea,0) + COALESCE(v.ae_hsd_at_sea,0)

@@ -317,7 +317,7 @@ class ReportAnalysisTest extends TestCase
     {
         $this->get('/report-analysis/data')->assertRedirect('/login');
         $this->actingAs($this->user())->get('/report-analysis')->assertOk()
-            ->assertSee('Lihat semua data dan flag anomali');
+            ->assertSee('Lihat seluruh data dan penanda anomali');
 
         $this->get('/report-analysis/data')->assertOk()
             ->assertSee('Semua Data Laporan Maritim')

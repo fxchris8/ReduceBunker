@@ -15,6 +15,8 @@ class BusinessInsights
     private const MAX_PORT_STAY_HOURS = 24 * 60;
     private const MIN_VOYAGES_FOR_EFFICIENCY = 5;
 
+    public function __construct(private VoyageValidity $validity) {}
+
     /**
      * @param  string|null  $vesselId  Batasi ke satu kapal. Kalau halaman sedang
      *                                menampilkan scope kapal, ringkasan tidak boleh
@@ -44,32 +46,16 @@ class BusinessInsights
      */
     private function validVoyages(Carbon $start, Carbon $end, ?string $vesselId = null)
     {
-        $end = min($end->copy()->endOfDay(), now());
-
-        $query = DB::table('voyages')
-            ->whereNotNull('departure_at')->whereNotNull('arrival_at')->whereNotNull('departure_payload')
-            ->where('distance_nm', '>', 0)
-            ->where('arrival_at', '>=', $start->copy()->startOfDay()->toDateTimeString())
-            ->where('arrival_at', '<=', $end->toDateTimeString())
-            ->orderBy('vessel_id')->orderBy('arrival_at');
+        $query = DB::table('voyages as v')
+            ->where('v.arrival_at', '>=', $start->copy()->startOfDay()->toDateTimeString())
+            ->where('v.arrival_at', '<=', min($end->copy()->endOfDay(), now())->toDateTimeString())
+            ->orderBy('v.vessel_id')->orderBy('v.arrival_at');
 
         if ($vesselId) {
-            $query->where('vessel_id', $vesselId);
+            $query->where('v.vessel_id', $vesselId);
         }
 
-        return $query->get()
-            ->filter(function ($row) {
-                $hours = (strtotime($row->arrival_at) - strtotime($row->departure_at)) / 3600;
-                if ($hours <= 0) {
-                    return false;
-                }
-                $speed = (float) $row->distance_nm / $hours;
-
-                // Aturan yang sama dengan MaritimeReportService agar angka manajemen
-                // dan angka di halaman tidak berbeda kelompok.
-                return $speed >= 1 && $speed <= 25;
-            })
-            ->values();
+        return $this->validity->filter($query->get());
     }
 
     private function headline($voyages): array

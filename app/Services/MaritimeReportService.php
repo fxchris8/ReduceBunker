@@ -8,8 +8,10 @@ use Illuminate\Support\Facades\DB;
 
 class MaritimeReportService
 {
-    private const MAX_SPEED_KNOTS = 25;
+    private const MAX_SPEED_KNOTS = VoyageValidity::MAX_SPEED_KNOTS;
     private const SUSPECT_ROB_COPY_MIN_LITERS = 10000;
+
+    public function __construct(private VoyageValidity $validity) {}
 
     public function analyze(array $filters = []): array
     {
@@ -105,11 +107,14 @@ class MaritimeReportService
             $hours = $departure->diffInMinutes($arrival) / 60;
             $distance = (float) $row->distance_nm;
             $speed = $hours > 0 ? $distance / $hours : 0;
-            if ($distance <= 0 || $speed < 1 || $speed > self::MAX_SPEED_KNOTS) {
+            // Batas kecepatan mengikuti VoyageValidity supaya daftar voyage yang
+            // lolos di halaman ini sama dengan yang dipakai angka manajemen.
+            if ($distance <= 0 || $speed < VoyageValidity::MIN_SPEED_KNOTS || $speed > self::MAX_SPEED_KNOTS) {
                 $quality['invalid_speed']++;
-                $anomalies[] = $this->anomaly($row, 'Jarak / speed tidak wajar',
-                    sprintf('%.1f NM ÷ %.1f jam = %.1f knot; di luar batas tinjauan 1–25 knot. Periksa jarak dan waktu sumber.',
-                        $distance, $hours, $speed), $speed, $hours);
+                $anomalies[] = $this->anomaly($row, 'Jarak / kecepatan tidak wajar',
+                    sprintf('%.1f NM ÷ %.1f jam = %.1f knot; di luar batas tinjauan %d–%d knot. Periksa jarak dan waktu sumber.',
+                        $distance, $hours, $speed, VoyageValidity::MIN_SPEED_KNOTS, self::MAX_SPEED_KNOTS),
+                    $speed, $hours);
                 continue;
             }
             $arrivalPayload = json_decode($row->arrival_payload ?? '', true);

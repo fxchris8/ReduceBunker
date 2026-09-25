@@ -43,6 +43,11 @@ class ReportAnalysisController extends Controller
             Carbon::parse($analysis['start_date'], 'Asia/Jakarta'),
             Carbon::parse($analysis['end_date'], 'Asia/Jakarta')->endOfDay()
         );
+        $dailyAnomalies = app(\App\Services\DailyAnomalyScan::class)->scan(
+            Carbon::parse($analysis['start_date'], 'Asia/Jakarta'),
+            Carbon::parse($analysis['end_date'], 'Asia/Jakarta'),
+            $vesselId
+        );
 
         return view('pages.report_analysis', [
             'analysis' => $analysis,
@@ -50,6 +55,7 @@ class ReportAnalysisController extends Controller
             'syncStatus' => DB::table('sync_progress')->orderByDesc('updated_at')->limit(4)->get(),
             'insights' => $insights,
             'management' => $management,
+            'dailyAnomalies' => $dailyAnomalies,
         ]);
     }
 

@@ -98,7 +98,7 @@ class VoyageReconciliationTest extends TestCase
         $this->assertSame(['me', 'ae', 'other', 'mfo', 'hsd'], array_keys($result['reported']));
         $this->assertSame(['rows', 'days', 'mfo', 'hsd', 'me', 'ae', 'other'], array_keys($result['daily']));
         $this->assertContains($result['coverage'], ['none', 'partial', 'full']);
-        $this->assertContains($result['verdict'], ['selaras', 'perlu ditinjau', 'tak dapat dibandingkan']);
+        $this->assertContains($result['verdict'], ['selaras', 'perlu ditinjau', 'data harian tidak lengkap', 'tak dapat dibandingkan']);
         $this->assertSame((int) $voyage->id, $result['voyage_id']);
     }
 
@@ -115,10 +115,41 @@ class VoyageReconciliationTest extends TestCase
         $arrival = Carbon::parse($voyage->arrival_at);
         $summary = app(VoyageReconciliation::class)->fleetSummary($arrival->copy()->subMonth(), $arrival->copy()->addMonth());
 
-        $this->assertSame(['compared', 'selaras', 'ditinjau', 'tanpa_data', 'tidak_dinilai', 'examples', 'note'], array_keys($summary));
-        $this->assertSame($summary['compared'], $summary['selaras'] + $summary['ditinjau'] + $summary['tanpa_data'] + $summary['tidak_dinilai']);
+        $this->assertSame(
+            ['compared', 'selaras', 'ditinjau', 'tanpa_data', 'tidak_dinilai',
+                'data_tidak_lengkap', 'examples', 'limit_applied', 'note'],
+            array_keys($summary)
+        );
+        $this->assertSame($summary['compared'],
+            $summary['selaras'] + $summary['ditinjau'] + $summary['tanpa_data']
+            + $summary['tidak_dinilai'] + $summary['data_tidak_lengkap']);
         $this->assertLessThanOrEqual(3, count($summary['examples']));
-        $this->assertStringContainsString('laporan harian bisa melintasi batas voyage', $summary['note']);
+        $this->assertStringContainsString('Laporan harian bisa melintasi batas voyage', $summary['note']);
+        $this->assertStringContainsString('voyage terbaru', $summary['note']);
+    }
+
+    public function test_partial_coverage_is_never_called_aligned(): void
+    {
+        // Voyage 3 hari, laporan harian hanya 1 hari. Menjawab "selaras" di
+        // atas data separuh akan terlalu optimistis.
+        $partial = DB::table('voyages')->where('source_key', 'FIX-reconciled')->first();
+        DB::table('vessel_consumption_daily')->where('vessel_id', 'FIX')->delete();
+        DB::table('vessel_consumption_daily')->insert([
+            'report_date' => '2026-05-10', 'vessel_id' => 'FIX', 'session_type' => 'sea',
+            'me_mfo' => 1000, 'me_hsd' => 0, 'ae_mfo' => 0, 'ae_hsd' => 0,
+            'boiler_mfo' => 0, 'boiler_hsd' => 0, 'genset_consum_hsd' => 0,
+            'synced_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('voyages')->where('id', $partial->id)->update([
+            'departure_at' => '2026-05-08 00:00:00', 'arrival_at' => '2026-05-11 00:00:00',
+            'total_mfo' => 1000, 'total_hsd' => 0,
+        ]);
+
+        $result = app(VoyageReconciliation::class)->forVoyage((int) $partial->id);
+
+        $this->assertSame('partial', $result['coverage']);
+        $this->assertSame('data harian tidak lengkap', $result['verdict']);
+        $this->assertNotSame('selaras', $result['verdict']);
     }
 
     public function test_examples_report_percent_not_fraction(): void
@@ -140,7 +171,8 @@ class VoyageReconciliationTest extends TestCase
         $this->assertArrayHasKey('tidak_dinilai', $summary);
         $this->assertGreaterThan(0, $summary['tidak_dinilai']);
         $this->assertSame($summary['compared'],
-            $summary['selaras'] + $summary['ditinjau'] + $summary['tanpa_data'] + $summary['tidak_dinilai']);
+            $summary['selaras'] + $summary['ditinjau'] + $summary['tanpa_data']
+            + $summary['tidak_dinilai'] + $summary['data_tidak_lengkap']);
         foreach ($summary['examples'] as $example) {
             $this->assertNotSame($bad->id, $example['id']);
         }

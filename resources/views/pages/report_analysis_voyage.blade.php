@@ -66,6 +66,9 @@
             @elseif($reconciliation['verdict'] === 'perlu ditinjau')
                 <span class="inline-block rounded bg-amber-100 px-3 py-1 text-sm font-bold text-amber-800">Perlu ditinjau</span>
                 <span class="text-sm text-gray-700">Selisih voyage dan harian cukup besar; cek batas tanggal dan jendela laporan.</span>
+            @elseif($reconciliation['verdict'] === 'data harian tidak lengkap')
+                <span class="inline-block rounded bg-blue-100 px-3 py-1 text-sm font-bold text-blue-800">Data harian tidak lengkap</span>
+                <span class="text-sm text-gray-700">Hanya sebagian hari voyage yang punya laporan harian, sehingga voyage tidak dapat dinyatakan selaras maupun perlu ditinjau.</span>
             @else
                 <span class="inline-block rounded bg-gray-200 px-3 py-1 text-sm font-bold text-gray-700">Tak dapat dibandingkan</span>
                 <span class="text-sm text-gray-700">Tidak ada laporan harian dalam rentang voyage ini.</span>

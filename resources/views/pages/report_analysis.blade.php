@@ -12,8 +12,15 @@
 <div class="mx-auto max-w-7xl space-y-5 text-gray-800">
     <header class="border-b border-gray-300 pb-4">
         <h1 class="text-2xl font-bold text-gray-900">Analisis Laporan Maritim</h1>
-        <p class="mt-1 text-sm text-gray-600">Voyage dari Arrival yang punya kandidat Departure sumber (kapal, tujuan, waktu ≤30 hari). Pasangan belum bisa diverifikasi dengan nomor voyage karena Arrival tidak menyimpannya; catatan tanpa Departure sumber dikecualikan. At Sea dan In Port ditampilkan terpisah agar konsumsi tidak terhitung dua kali.</p>
-        <a href="{{ route('report.analysis.data') }}" class="mt-3 inline-block rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Lihat semua data dan flag anomali</a>
+        <p class="mt-1 text-sm text-gray-600">
+            Angka voyage di halaman ini disusun dari laporan Arrival (13) yang dipasangkan dengan laporan
+            Departure (12) untuk kapal dan tujuan yang sama, dengan batas waktu paling lama 45 hari.
+            Pasangan hanya diterima bila durasinya masuk akal terhadap jam berlayar yang dilaporkan kapal;
+            laporan Arrival tidak menyimpan nomor voyage, sehingga pasangan tidak bisa diverifikasi lebih
+            jauh dari itu. Voyage tanpa laporan Departure sumber dikecualikan. Laporan At Sea (16) dan
+            In Port (14) dihitung terpisah agar konsumsi tidak terhitung dua kali.
+        </p>
+        <a href="{{ route('report.analysis.data') }}" class="mt-3 inline-block rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Lihat seluruh data dan penanda anomali</a>
         <p class="mt-2 flex items-center gap-1 text-xs text-gray-600">
             <span id="api-status-dot" class="inline-block h-2 w-2 rounded-full bg-gray-400"></span>
             <span id="api-status-text">Memeriksa koneksi ke server SPIL…</span>
@@ -251,6 +258,11 @@
             <div class="rounded border border-gray-200 bg-white p-5">
                 <p class="text-sm text-gray-600">Waktu di Perjalanan (%)</p>
                 <p class="mt-2 text-3xl font-bold">{{ $timeAtSeaPct === null ? '—' : $fmt($timeAtSeaPct, 1).'%' }}</p>
+                <p class="mt-1 text-xs text-gray-600">
+                    Porsi waktu kalender yang dihabiskan di voyage, dibandingkan dengan waktu voyage
+                    ditambah lama berlabuh yang teramati. Angka ini <strong>bukan</strong> waktu di laut:
+                    menunggu jangkar, menunggu pilot, dan antrean kapal ikut terhitung.
+                </p>
             </div>
         </div>
         @if((int) $voyageCount === 0)
@@ -323,12 +335,74 @@
                 @foreach ($management['quality']['reasons'] as $reason)
                     <li>• {{ $reason['label'] }}: <strong>{{ number_format($reason['count'], 0, ',', '.') }}</strong> laporan</li>
                 @endforeach
-            </ul>
-            <p class="mt-3 text-xs text-gray-600">
+            </ul>            <p class="mt-3 text-xs text-gray-600">
                 Sumber data: @foreach ($management['quality']['sources'] as $source => $count) {{ $source }} ({{ $count }})@if (!$loop->last), @endif @endforeach
             </p>
         </section>
     @endif
+
+    <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="daily-anomaly-title">
+        <h2 id="daily-anomaly-title" class="text-lg font-bold">Pemeriksaan dokumen harian</h2>
+        <p class="mt-1 text-sm text-gray-600">
+            Pemeriksaan voyage di atas hanya menelaah dokumen noon 12 dan 13. Bagian ini memindai
+            {{ $dailyAnomalies['documents'] }} secara terpisah, karena penyimpangan yang paling
+            mudah terlihat justru ada di laporan harian.
+        </p>
+
+        <div class="mt-3 flex flex-wrap gap-4 text-sm">
+            <span><strong>{{ number_format($dailyAnomalies['rows_scanned'], 0, ',', '.') }}</strong> laporan dipindai</span>
+            <span><strong>{{ number_format($dailyAnomalies['rows_with_finding'], 0, ',', '.') }}</strong> laporan bermasalah</span>
+            <span><strong>{{ number_format($dailyAnomalies['total_findings'], 0, ',', '.') }}</strong> temuan</span>
+        </div>
+
+        @if ($dailyAnomalies['counts'] !== [])
+            <div class="mt-3 flex flex-wrap gap-2">
+                @foreach ($dailyAnomalies['counts'] as $code => $n)
+                    <span class="rounded border border-gray-300 bg-gray-50 px-2 py-1 text-xs">
+                        {{ $code }}: <strong>{{ $n }}</strong>
+                    </span>
+                @endforeach
+            </div>
+        @endif
+
+        <p class="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-xs text-gray-700">
+            <strong>Keterbatasan:</strong> {{ $dailyAnomalies['coverage_gap']['field'] }} —
+            {{ $dailyAnomalies['coverage_gap']['issue'] }}
+            {{ $dailyAnomalies['coverage_gap']['consequence'] }}
+        </p>
+
+        @if ($dailyAnomalies['findings'] !== [])
+            <details class="mt-3">
+                <summary class="cursor-pointer font-semibold text-red-700">
+                    Buka daftar temuan ({{ number_format($dailyAnomalies['total_findings'], 0, ',', '.') }})
+                </summary>
+                <div class="mt-3 max-h-96 overflow-y-auto">
+                    <table class="min-w-full text-sm">
+                        <thead>
+                            <tr class="border-b text-left">
+                                <th class="py-2 pr-3">Tanggal</th>
+                                <th class="py-2 pr-3">Kapal</th>
+                                <th class="py-2 pr-3">Sesi</th>
+                                <th class="py-2 pr-3">Jenis</th>
+                                <th class="py-2">Keterangan</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($dailyAnomalies['findings'] as $finding)
+                                <tr class="border-b align-top">
+                                    <td class="py-2 pr-3 whitespace-nowrap">{{ $finding['date'] }}</td>
+                                    <td class="py-2 pr-3 font-medium">{{ $finding['vessel_id'] }}</td>
+                                    <td class="py-2 pr-3">{{ $finding['session'] === 'sea' ? 'Di laut' : 'Di pelabuhan' }}</td>
+                                    <td class="py-2 pr-3 whitespace-nowrap">{{ $finding['code'] }}</td>
+                                    <td class="py-2">{{ $finding['message'] }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        @endif
+    </section>
 
     <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="wastage-title">
         <h2 id="wastage-title" class="text-lg font-bold">Bahan bakar yang bisa dihemat</h2>
@@ -383,6 +457,54 @@
                 memberi dampak paling besar dibanding membenahi sisanya.
             </p>
         @endif
+    </section>
+
+    <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="operations-title">
+        <h2 id="operations-title" class="text-lg font-bold">Ukuran operasi</h2>
+        <p class="mt-1 text-sm text-gray-600">
+            L/NM belum menangkap beban-tonase, beban mesin, dan kegiatan kargo. Tiga kelompok ini melengkapinya.
+        </p>
+        <div class="mt-4 grid gap-3 lg:grid-cols-3">
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm font-semibold">Intensitas ton-mile</p>
+                <p class="mt-1 text-2xl font-bold">
+                    {{ $fmt($management['operations']['ton_mile']['litres_per_ton_mile'], 4) }}
+                </p>
+                <p class="text-xs text-gray-600">liter per ton-mile. Dari
+                    {{ number_format($management['operations']['ton_mile']['voyages_with_tonnage'], 0, ',', '.') }}
+                    voyage yang mencantumkan tonase
+                    (dari {{ number_format($management['operations']['ton_mile']['voyages_total'], 0, ',', '.') }} voyage).
+                </p>
+                <p class="mt-1 text-xs text-gray-500">{{ $management['operations']['ton_mile']['note'] }}</p>
+            </div>
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm font-semibold">Beban mesin utama</p>
+                <p class="mt-1 text-2xl font-bold">
+                    {{ $management['operations']['engine_load']['load_pct'] !== null ? $fmt($management['operations']['engine_load']['load_pct'], 1).'%' : '—' }}
+                </p>
+                <p class="text-xs text-gray-600">
+                    Daya rata-rata {{ $fmt($management['operations']['engine_load']['mean_output_kw'], 0) }} kW
+                    terhadap daya terpasang {{ $fmt($management['operations']['engine_load']['rated_power_kw'], 0) }} kW.
+                    Putaran rata-rata {{ $fmt($management['operations']['engine_load']['mean_rpm'], 0) }} rpm
+                    dari {{ number_format($management['operations']['engine_load']['sea_days'], 0, ',', '.') }} hari di laut.
+                </p>
+                <p class="mt-1 text-xs text-gray-500">{{ $management['operations']['engine_load']['note'] }}</p>
+            </div>
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm font-semibold">Konsumsi terkait kargo</p>
+                <p class="mt-1 text-2xl font-bold">
+                    {{ $fmt($management['operations']['cargo']['reefer_share_pct'], 1) }}%
+                </p>
+                <p class="text-xs text-gray-600">
+                    Porsi HSD auxiliary untuk reefer
+                    ({{ number_format($management['operations']['cargo']['reefer_fuel_l'], 0, ',', '.') }} L untuk
+                    {{ number_format($management['operations']['cargo']['reefer_units'], 0, ',', '.') }} unit reefer).
+                    Crane {{ $fmt($management['operations']['cargo']['crane_hours'], 1) }} jam
+                    ({{ $fmt($management['operations']['cargo']['crane_hours_per_day'], 2) }} jam per hari laporan).
+                </p>
+                <p class="mt-1 text-xs text-gray-500">{{ $management['operations']['cargo']['note'] }}</p>
+            </div>
+        </div>
     </section>
 
     @if ($management['efficiency'] !== [])
@@ -660,6 +782,7 @@
             <div><p class="text-sm text-gray-600">Selaras</p><p class="text-2xl font-bold">{{ number_format($reconciliation['selaras'], 0, ',', '.') }}</p></div>
             <div><p class="text-sm text-gray-600">Perlu ditinjau</p><p class="text-2xl font-bold">{{ number_format($reconciliation['ditinjau'], 0, ',', '.') }}</p></div>
             <div><p class="text-sm text-gray-600">Tanpa data harian</p><p class="text-2xl font-bold">{{ number_format($reconciliation['tanpa_data'], 0, ',', '.') }}</p></div>
+            <div><p class="text-sm text-gray-600">Data harian tidak lengkap</p><p class="text-2xl font-bold">{{ number_format($reconciliation['data_tidak_lengkap'] ?? 0, 0, ',', '.') }}</p></div>
             <div><p class="text-sm text-gray-600">Speed tak wajar</p><p class="text-2xl font-bold">{{ number_format($reconciliation['tidak_dinilai'], 0, ',', '.') }}</p></div>
         </div>
         <p class="mt-3 text-sm text-gray-600">{{ $reconciliation['note'] }}</p>

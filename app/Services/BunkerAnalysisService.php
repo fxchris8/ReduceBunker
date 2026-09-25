@@ -104,7 +104,7 @@ class BunkerAnalysisService
                 ->keyBy('vessel_id');
             $fingerprint = function (array $row): string {
                 $parts = [];
-                foreach (array_merge(self::CONSUMPTION_COLUMNS, self::mappedReportColumns(), ['ship_speed', 'position']) as $key) {
+                foreach (array_merge(self::CONSUMPTION_COLUMNS, self::mappedReportColumns(), ['ship_speed', 'position', 'fields_reported']) as $key) {
                     $value = $row[$key] ?? null;
                     // DB mengembalikan decimal sebagai string, snapshot sebagai float → samakan.
                     $parts[$key] = is_numeric($value) ? number_format((float) $value, 2, '.', '') : (string) $value;
@@ -131,7 +131,7 @@ class BunkerAnalysisService
                     self::mappedReportColumns(),
                     self::TEXT_COLUMNS,
                     self::REPORT_TEXT_COLUMNS,
-                    ['ship_speed', 'position', 'raw_payload', 'synced_at', 'updated_at']
+                    ['ship_speed', 'position', 'fields_reported', 'raw_payload', 'synced_at', 'updated_at']
                 )
             );
         }
@@ -247,10 +247,21 @@ class BunkerAnalysisService
                     array_fill_keys(self::mappedReportColumns(), 0.0),
                     array_fill_keys(self::TEXT_COLUMNS, null),
                     array_fill_keys(self::REPORT_TEXT_COLUMNS, null),
-                    ['ship_speed' => null, 'position' => null,
+                    ['ship_speed' => null, 'position' => null, 'fields_reported' => 0,
                         'raw_payload' => json_encode($report, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]
                 );
             }
+
+            // Hitung berapa field numerik yang benar-benar dikirim API. Nilai
+            // yang tidak dikirim tetap 0 agar perhitungan lain tidak pecah, tapi
+            // fields_reported membolehkan pembaca tahu totalnya belum lengkap.
+            $reported = 0;
+            foreach (array_merge(self::CONSUMPTION_COLUMNS, self::REPORT_COLUMNS) as $column) {
+                if (isset($report[$column]) && trim((string) $report[$column]) !== '') {
+                    $reported++;
+                }
+            }
+            $aggregated[$vesselId]['fields_reported'] += $reported;
 
             $speed = $this->toFloatOrNull($report['ship_speed'] ?? null);
             if ($speed !== null && $aggregated[$vesselId]['ship_speed'] === null) {

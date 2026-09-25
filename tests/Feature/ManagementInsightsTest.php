@@ -88,7 +88,7 @@ class ManagementInsightsTest extends TestCase
         $this->assertSame(1, $quality['used']);
         $this->assertSame(2, $quality['excluded']);
         $labels = array_column($quality['reasons'], 'label');
-        $this->assertContains('Hanya ada laporan kedatangan, keberangkatan tidak ditemukan', $labels);
+        $this->assertContains('Laporan keberangkatan tidak ditemukan', $labels);
         $this->assertContains('Kecepatan di luar 1–25 knot', $labels);
     }
 
@@ -174,6 +174,75 @@ class ManagementInsightsTest extends TestCase
         $this->assertSame((float) $old['total_fuel_l'], (float) $new['total_fuel_l']);
     }
 
+    public function test_quality_reasons_partition_the_rows_exactly(): void
+    {
+        // Satu baris = satu alasan. Kalau sebuah baris bisa dihitung dua kali,
+        // jumlah "dipakai" + "tidak dipakai" tidak akan sama dengan total.
+        $this->leg('MNA', 'AMBON', 'TUAL', '2026-03-01 08:00', '2026-03-01 20:00', 300, 6000, 3000, 12);
+        $this->leg('MNB', 'AMBON', 'TUAL', '2026-03-02 08:00', '2026-03-02 20:00', 300, 6000, 3000, 12);
+        // tanpa keberangkatan
+        DB::table('voyages')->insert([
+            'source_key' => 'MNC-no-dep', 'vessel_id' => 'MNC', 'departure_port' => 'AMBON',
+            'destination' => 'TUAL', 'departure_at' => null, 'arrival_at' => '2026-03-03 08:00',
+            'distance_nm' => 300, 'total_mfo' => 100, 'total_hsd' => 100, 'source' => 'api',
+            'arrival_payload' => '{}', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        // kecepatan mustahil
+        $this->leg('MNA', 'TUAL', 'AMBON', '2026-03-04 08:00', '2026-03-04 09:00', 300, 6000, 3000, 1);
+
+        $quality = $this->scope()['quality'];
+
+        $this->assertSame(4, $quality['total']);
+        $this->assertSame($quality['total'], $quality['used'] + $quality['excluded'],
+            'Jumlah alasan harus tepat menutupi seluruh baris');
+        $this->assertSame(2, $quality['used']);
+        $this->assertSame(2, $quality['excluded']);
+    }
+
+    public function test_operations_reports_ton_mile_engine_load_and_cargo(): void
+    {
+        $d = Carbon::parse('2026-06-01 08:00');
+        $this->leg('MNA', 'JAKARTA', 'SURABAYA', $d->toDateTimeString(),
+            $d->copy()->addHours(30)->toDateTimeString(), 300, 6000, 3000, 30, null, 1000);
+        DB::table('vessels')->insert(['vessel_id' => 'MNA', 'vessel_name' => 'MNA', 'vc_main_power' => 2000]);
+        DB::table('vessel_consumption_daily')->insert([
+            ['report_date' => '2026-06-01', 'vessel_id' => 'MNA', 'session_type' => 'sea',
+                'me_mfo' => 3000, 'me_hsd' => 0, 'ae_mfo' => 0, 'ae_hsd' => 1000,
+                'boiler_mfo' => 0, 'boiler_hsd' => 0, 'genset_consum_hsd' => 0,
+                'daya_me_kw' => 1000, 'me_rpm' => 150, 'l_ae_rf' => 300, 'l_ae_rf_h' => 0,
+                'total_rf' => 4, 'crane_duration' => 3, 'jml_crane' => 2,
+                'synced_at' => now(), 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $ops = $this->scope('MNA', Carbon::parse('2026-06-01'), Carbon::parse('2026-06-30'))['operations'];
+
+        // 300 NM × 1.000 ton = 300.000 ton-mile; 9.000 L / 300.000 = 0,03 L/ton-mile
+        $this->assertSame(300000.0, $ops['ton_mile']['value']);
+        $this->assertSame(0.03, $ops['ton_mile']['litres_per_ton_mile']);
+        $this->assertSame(1, $ops['ton_mile']['voyages_with_tonnage']);
+
+        // 1.000 kW keluaran / 2.000 kW terpasang = 50%
+        $this->assertSame(50.0, $ops['engine_load']['load_pct']);
+        $this->assertSame(150.0, $ops['engine_load']['mean_rpm']);
+
+        $this->assertSame(300.0, $ops['cargo']['reefer_fuel_l']);
+        $this->assertSame(30.0, $ops['cargo']['reefer_share_pct'], '300 L reefer dari 1.000 L AE HSD');
+        $this->assertSame(75.0, $ops['cargo']['per_reefer_l'], '300 L untuk 4 unit reefer');
+    }
+
+    public function test_operations_degrade_gracefully_without_tonnage_or_power(): void
+    {
+        $d = Carbon::parse('2026-06-05 08:00');
+        $this->leg('MNA', 'JAKARTA', 'SURABAYA', $d->toDateTimeString(),
+            $d->copy()->addHours(30)->toDateTimeString(), 300, 6000, 3000, 30);
+
+        $ops = $this->scope('MNA', Carbon::parse('2026-06-01'), Carbon::parse('2026-06-30'))['operations'];
+
+        $this->assertNull($ops['ton_mile']['litres_per_ton_mile'], 'Tanpa tonase, intensitas tidak boleh dikarang');
+        $this->assertNull($ops['engine_load']['load_pct'], 'Tanpa daya terpasang, beban tidak boleh dikarang');
+        $this->assertSame(0, $ops['ton_mile']['voyages_with_tonnage']);
+    }
+
     private function scope(?string $vesselId = null, ?Carbon $start = null, ?Carbon $end = null): array
     {
         return app(ManagementInsights::class)->scope(
@@ -183,7 +252,7 @@ class ManagementInsightsTest extends TestCase
         );
     }
 
-    private function leg(string $vessel, string $from, string $to, string $departed, string $arrived, float $nm, float $mfo, float $hsd, float $atSea, ?int $tripId = null): void
+    private function leg(string $vessel, string $from, string $to, string $departed, string $arrived, float $nm, float $mfo, float $hsd, float $atSea, ?int $tripId = null, ?float $wbt = null): void
     {
         DB::table('voyages')->insert([
             'source_key' => $vessel.'-'.$from.'-'.$to.'-'.$arrived,
@@ -192,7 +261,7 @@ class ManagementInsightsTest extends TestCase
             'duration_hours' => (strtotime($arrived) - strtotime($departed)) / 3600,
             'distance_nm' => $nm, 'at_sea_hours' => $atSea,
             'average_speed_knots' => $nm / $atSea,
-            'total_mfo' => $mfo, 'total_hsd' => $hsd,
+            'total_mfo' => $mfo, 'total_hsd' => $hsd, 'total_wbt' => $wbt,
             'mfo_at_sea' => $mfo, 'hsd_at_sea' => $hsd,
             'trip_id' => $tripId,
             'source' => 'api', 'arrival_payload' => '{}', 'departure_payload' => '{}',

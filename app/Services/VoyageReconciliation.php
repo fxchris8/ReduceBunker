@@ -68,6 +68,10 @@ class VoyageReconciliation
 
         if ($coverage === 'none') {
             $verdict = 'tak dapat dibandingkan';
+        } elseif ($coverage === 'partial') {
+            // Cakupan parsial berarti tidak semua hari voyage punya laporan harian.
+            // Menjawab "selaras" di atas data separuh akan terlalu optimistis.
+            $verdict = 'data harian tidak lengkap';
         } else {
             $rep = $reported['mfo'] + $reported['hsd'];
             $sum = $daily['mfo'] + $daily['hsd'];
@@ -95,7 +99,7 @@ class VoyageReconciliation
             ->whereBetween('arrival_at', [$start->toDateTimeString(), $end->toDateTimeString()])
             ->orderByDesc('arrival_at')->limit($limit)->get();
 
-        $selaras = $ditinjau = $tanpa = $tidakDinilai = 0;
+        $selaras = $ditinjau = $tanpa = $tidakDinilai = $tidakLengkap = 0;
         $examples = [];
         foreach ($voyages as $v) {
             $hours = Carbon::parse($v->departure_at)->diffInMinutes(Carbon::parse($v->arrival_at)) / 60;
@@ -115,16 +119,22 @@ class VoyageReconciliation
                     $examples[] = ['id' => $r['voyage_id'], 'vessel' => $r['vessel_id'],
                         'route' => $r['route'], 'selisih_pct' => round(abs($rep - $sum) / max($rep, $sum, 1) * 100, 1)];
                 }
+            } elseif ($r['verdict'] === 'data harian tidak lengkap') {
+                $tidakLengkap++;
             } else {
                 $tanpa++;
             }
         }
 
         return [
-            'compared' => $voyages->count(), 'selaras' => $selaras, 'ditinjau' => $ditinjau, 'tanpa_data' => $tanpa,
-            'tidak_dinilai' => $tidakDinilai,
+            'compared' => $voyages->count(), 'selaras' => $selaras, 'ditinjau' => $ditinjau,
+            'tanpa_data' => $tanpa, 'tidak_dinilai' => $tidakDinilai,
+            'data_tidak_lengkap' => $tidakLengkap,
             'examples' => $examples,
-            'note' => 'Perbandingan ini jujur: laporan harian bisa melintasi batas voyage dan voyage mencakup manuver sehingga selisih bukan vonis.',
+            'limit_applied' => $limit,
+            'note' => 'Hanya voyage dengan cakupan laporan harian penuh yang diberi nilai "selaras". '
+                .'Laporan harian bisa melintasi batas voyage dan voyage mencakup manuver, sehingga selisih '
+                .'bukan vonis. Ringkasan dibatasi pada '.$limit.' voyage terbaru.',
         ];
     }
 }
