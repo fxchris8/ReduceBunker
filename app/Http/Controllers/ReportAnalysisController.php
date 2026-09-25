@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\MaritimeReportService;
+use App\Services\VoyageReconciliation;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -24,8 +25,15 @@ class ReportAnalysisController extends Controller
             throw ValidationException::withMessages(['start_date' => 'Tanggal mulai harus sebelum tanggal selesai.']);
         }
 
+        $analysis = $service->analyze($filters);
+        $reconciliation = app(VoyageReconciliation::class)->fleetSummary(
+            Carbon::parse($analysis['start_date'], 'Asia/Jakarta'),
+            Carbon::parse($analysis['end_date'], 'Asia/Jakarta')->endOfDay()
+        );
+
         return view('pages.report_analysis', [
-            'analysis' => $service->analyze($filters),
+            'analysis' => $analysis,
+            'reconciliation' => $reconciliation,
             'syncStatus' => DB::table('sync_progress')->orderByDesc('updated_at')->limit(4)->get(),
         ]);
     }
@@ -35,7 +43,7 @@ class ReportAnalysisController extends Controller
         $detail = $service->voyageDetail($id);
         abort_if($detail === null, 404);
 
-        return view('pages.report_analysis_voyage', ['detail' => $detail]);
+        return view('pages.report_analysis_voyage', ['detail' => $detail, 'reconciliation' => app(VoyageReconciliation::class)->forVoyage($id)]);
     }
 
     public function syncSummary(Request $request)
@@ -140,10 +148,18 @@ class ReportAnalysisController extends Controller
             $query->whereIn('id', array_keys($flags) ?: [-1]);
         }
 
+        $usedDepartures = [];
+        if ($type === 'departure') {
+            $usedDepartures = DB::table('voyages')->whereNotNull('departure_at')
+                ->select('vessel_id', 'departure_at')->distinct()->get()
+                ->mapWithKeys(fn ($row) => [$row->vessel_id.'|'.$row->departure_at => true])->all();
+        }
+
         return view('pages.report_analysis_data', [
             'type' => $type,
             'filters' => $filters,
             'flags' => $flags,
+            'usedDepartures' => $usedDepartures,
             'records' => $query->orderByDesc($dataset['date'])->orderByDesc('id')->paginate(50)->withQueryString(),
             'counts' => [
                 'voyage' => DB::table('voyages')->count(),

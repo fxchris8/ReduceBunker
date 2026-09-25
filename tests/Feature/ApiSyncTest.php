@@ -142,6 +142,27 @@ class ApiSyncTest extends TestCase
         }
     }
 
+    public function test_daily_sync_stores_reported_speed_and_position(): void
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        Http::fake([
+            'http://bunker.test/get-bunker-analysis' => Http::response(['data' => [
+                ['vesselid' => 'TST', 'me_mfo' => 5, 'ship_speed' => '6.06', 'steam_dist' => '142.4',
+                    'steam_time' => '23.5', 'position' => 'SELAT MAKASSAR'],
+            ]]),
+        ]);
+        try {
+            app(BunkerAnalysisService::class)->syncForDate(Carbon::parse('2026-08-01', 'Asia/Jakarta'));
+            $stored = DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')
+                ->where('report_date', '2026-08-01')->where('session_type', 'sea')->first();
+            $this->assertNotNull($stored);
+            $this->assertEqualsWithDelta(6.06, (float) $stored->ship_speed, 0.001);
+            $this->assertSame('SELAT MAKASSAR', $stored->position);
+        } finally {
+            DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')->delete();
+        }
+    }
+
     public function test_eav_noon_response_stores_single_arrival(): void
     {
         $attr = fn ($field, $value) => ['baseline' => null, 'fieldid' => '1', 'fieldname' => $field,

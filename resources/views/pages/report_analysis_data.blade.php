@@ -45,6 +45,8 @@
                         <th class="p-2">Departure kandidat</th><th class="p-2 text-right">NM / jam / knot efektif</th><th class="p-2 text-right">MFO / HSD voyage (L)</th>
                     @elseif(in_array($type, ['sea', 'port'], true))
                         <th class="p-2 text-right">NM / jam / knot dilaporkan</th><th class="p-2 text-right">MFO / HSD harian (L)</th>
+                    @elseif($type === 'departure')
+                        <th class="p-2">Status pakai</th>
                     @endif
                     <th class="p-2">Status kualitas</th><th class="p-2">Semua kolom sumber</th>
                 </tr></thead>
@@ -66,8 +68,10 @@
                             <td class="p-2 text-right">{{ $row->distance_nm === null ? '—' : number_format($row->distance_nm, 1, ',', '.') }} / {{ $row->departure_payload && $row->duration_hours !== null ? number_format($row->duration_hours, 1, ',', '.') : '—' }} / {{ $row->departure_payload && $row->average_speed_knots !== null ? number_format($row->average_speed_knots, 1, ',', '.') : '—' }}</td>
                             <td class="p-2 text-right">{{ number_format($row->total_mfo, 0, ',', '.') }} / {{ number_format($row->total_hsd, 0, ',', '.') }}</td>
                         @elseif(in_array($type, ['sea', 'port'], true))
-                            <td class="p-2 text-right">{{ $row->steam_dist === null ? '—' : number_format($row->steam_dist, 1, ',', '.') }} / {{ number_format($row->steam_time, 1, ',', '.') }} / {{ $row->ship_speed === null ? '—' : number_format($row->ship_speed, 1, ',', '.') }}</td>
+                            <td class="p-2 text-right">{{ $row->steam_dist === null ? '—' : number_format($row->steam_dist, 1, ',', '.') }} / {{ $row->steam_time === null ? '—' : number_format($row->steam_time, 1, ',', '.') }} / {{ $row->ship_speed === null ? '—' : number_format($row->ship_speed, 1, ',', '.') }}</td>
                             <td class="p-2 text-right">{{ number_format($row->me_mfo + $row->ae_mfo + $row->boiler_mfo, 0, ',', '.') }} / {{ number_format($row->me_hsd + $row->ae_hsd + $row->boiler_hsd + $row->genset_consum_hsd, 0, ',', '.') }}</td>
+                        @elseif($type === 'departure')
+                            <td class="p-2 text-sm">{{ isset($usedDepartures[$row->vessel_id.'|'.$row->departed_at]) ? 'Terpakai' : 'Belum terpakai' }}</td>
                         @endif
                         <td class="p-2">
                             @if($rowFlags)

@@ -137,7 +137,7 @@
             <div><p class="text-sm text-gray-600">HSD saat voyage</p><p class="text-2xl font-bold">{{ number_format($s['hsd_l'], 0, ',', '.') }} <span class="text-base font-normal">L</span></p></div>
             <div><p class="text-sm text-gray-600">Durasi pelayaran</p><p class="text-xl font-bold">{{ number_format($s['duration_hours'] / 24, 1, ',', '.') }} hari</p></div>
             <div><p class="text-sm text-gray-600">Kecepatan efektif voyage</p><p class="text-xl font-bold">{{ $s['speed_knots'] === null ? '—' : number_format($s['speed_knots'], 1, ',', '.') . ' knot' }}</p></div>
-            <div><p class="text-sm text-gray-600">Konsumsi per mil laut</p><p class="text-xl font-bold">{{ $s['liters_per_nm'] === null ? '—' : number_format($s['liters_per_nm'], 2, ',', '.') . ' L/NM' }}</p></div>
+            <div><p class="text-sm text-gray-600">Konsumsi per mil laut</p><p class="text-xl font-bold">{{ $s['liters_per_nm'] === null ? '—' : number_format($s['liters_per_nm'], 1, ',', '.') . ' L/NM' }}</p></div>
             <div><p class="text-sm text-gray-600">Kapal dalam pilihan</p><p class="text-xl font-bold">{{ count($analysis['by_vessel']) }}</p></div>
         </div>
         @if($s['voyages'] === 0)
@@ -283,6 +283,16 @@
                     <strong>HSD {{ $analysis['latest']['rob_hsd'] === null ? '—' : number_format($analysis['latest']['rob_hsd'], 0, ',', '.') . ' L' }}</strong>.
                 </p>
                 <p class="mt-1 text-xs text-gray-600">ROB berasal dari Arrival terakhir; bisa lebih lama daripada laporan harian terbaru.</p>
+                @if($analysis['latest']['rob_history'])
+                    <h3 class="mt-4 font-bold">Riwayat ROB (10 tiba terakhir)</h3>
+                    <table class="mt-2 w-full text-left text-sm">
+                        <thead class="border-b bg-gray-50"><tr><th class="p-2">Tiba</th><th class="p-2">Tujuan</th><th class="p-2 text-right">MFO (L)</th><th class="p-2 text-right">HSD (L)</th></tr></thead>
+                        <tbody>@foreach($analysis['latest']['rob_history'] as $robRow)
+                            <tr class="border-b"><td class="p-2">{{ \Carbon\Carbon::parse($robRow->arrival_at)->format('d/m/Y') }}</td><td class="p-2">{{ $robRow->destination }}</td><td class="p-2 text-right">{{ $robRow->rob_mfo === null ? '—' : number_format($robRow->rob_mfo, 0, ',', '.') }}</td><td class="p-2 text-right">{{ $robRow->rob_hsd === null ? '—' : number_format($robRow->rob_hsd, 0, ',', '.') }}</td></tr>
+                        @endforeach</tbody>
+                    </table>
+                    <p class="mt-1 text-xs text-gray-600">ROB = sisa stok saat tiba. Penurunan tajam antar tiba berurutan menandakan pemakaian/bunkering besar; kenaikan menandakan pengisian.</p>
+                @endif
             </div>
             <div class="rounded border border-gray-200 bg-white p-5">
                 <h2 class="text-lg font-bold">Kapal yang dipilih</h2>
@@ -351,7 +361,7 @@
             <div class="mt-3 max-h-[32rem] overflow-auto"><table class="w-full min-w-[680px] text-left text-sm">
                 <thead class="sticky top-0 border-b bg-gray-50"><tr><th class="p-3">Rute</th><th class="p-3 text-right">Voyage</th><th class="p-3 text-right">Jarak (NM)</th><th class="p-3 text-right">Durasi rata-rata (jam)</th><th class="p-3 text-right">L/NM</th></tr></thead>
                 <tbody>@forelse($analysis['by_route'] as $r)
-                    <tr class="border-b"><td class="p-3"><a class="font-semibold text-red-700 underline" href="{{ route('report.analysis', ['scope' => 'route', 'route_key' => $r['key'], 'start_date' => $analysis['start_date'], 'end_date' => $analysis['end_date']]) }}">{{ $r['origin'] }} → {{ $r['destination'] }}</a></td><td class="p-3 text-right">{{ $r['voyages'] }}</td><td class="p-3 text-right">{{ number_format($r['distance_nm'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($r['duration_hours'] / $r['voyages'], 1, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($r['liters_per_nm'], 2, ',', '.') }}</td></tr>
+                    <tr class="border-b"><td class="p-3"><a class="font-semibold text-red-700 underline" href="{{ route('report.analysis', ['scope' => 'route', 'route_key' => $r['key'], 'start_date' => $analysis['start_date'], 'end_date' => $analysis['end_date']]) }}">{{ $r['origin'] }} → {{ $r['destination'] }}</a></td><td class="p-3 text-right">{{ $r['voyages'] }}</td><td class="p-3 text-right">{{ number_format($r['distance_nm'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($r['duration_hours'] / $r['voyages'], 1, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($r['liters_per_nm'], 1, ',', '.') }}</td></tr>
                 @empty<tr><td colspan="5" class="p-4 text-center text-gray-600">Belum ada rute yang memenuhi filter.</td></tr>@endforelse</tbody>
             </table></div>
         </details>
@@ -364,7 +374,7 @@
             <div class="mt-3 max-h-[32rem] overflow-auto"><table class="w-full min-w-[680px] text-left text-sm">
                 <thead class="sticky top-0 border-b bg-gray-50"><tr><th class="p-3">Kapal</th><th class="p-3 text-right">Voyage</th><th class="p-3 text-right">Jarak (NM)</th><th class="p-3 text-right">MFO (L)</th><th class="p-3 text-right">HSD (L)</th><th class="p-3 text-right">ME (L)</th><th class="p-3 text-right">AE (L)</th><th class="p-3 text-right">L/NM</th>@if($scope === 'route')<th class="p-3">Pola</th>@endif</tr></thead>
                 <tbody>@forelse($analysis['by_vessel'] as $v)
-                    <tr class="border-b"><td class="p-3"><a class="font-semibold text-red-700 underline" href="{{ route('report.analysis', ['scope' => 'vessel', 'vessel_id' => $v['id'], 'start_date' => $analysis['start_date'], 'end_date' => $analysis['end_date']]) }}">{{ $v['name'] }} ({{ $v['id'] }})</a></td><td class="p-3 text-right">{{ $v['voyages'] }}</td><td class="p-3 text-right">{{ number_format($v['distance_nm'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v['mfo_l'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v['hsd_l'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v['me_l'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v['ae_l'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v['liters_per_nm'], 2, ',', '.') }}</td>@if($scope === 'route')<td class="p-3 text-sm">{{ $v['voyages'] >= 5 ? 'Dinilai' : 'Pola belum dinilai (<5 voyage)' }}</td>@endif</tr>
+                    <tr class="border-b"><td class="p-3"><a class="font-semibold text-red-700 underline" href="{{ route('report.analysis', ['scope' => 'vessel', 'vessel_id' => $v['id'], 'start_date' => $analysis['start_date'], 'end_date' => $analysis['end_date']]) }}">{{ $v['name'] }} ({{ $v['id'] }})</a></td><td class="p-3 text-right">{{ $v['voyages'] }}</td><td class="p-3 text-right">{{ number_format($v['distance_nm'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v['mfo_l'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v['hsd_l'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v['me_l'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v['ae_l'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($v['liters_per_nm'], 1, ',', '.') }}</td>@if($scope === 'route')<td class="p-3 text-sm">{{ $v['voyages'] >= 5 ? 'Dinilai' : 'Pola belum dinilai (<5 voyage)' }}</td>@endif</tr>
                 @empty<tr><td colspan="6" class="p-4 text-center text-gray-600">Belum ada kapal yang memenuhi filter.</td></tr>@endforelse</tbody>
             </table></div>
         </details>
@@ -378,7 +388,7 @@
                 <div class="mt-3 overflow-x-auto"><table class="w-full min-w-[720px] text-left text-sm">
                     <thead class="border-b bg-gray-50"><tr><th class="p-3">Kapal pembanding</th><th class="p-3 text-right">GT</th><th class="p-3 text-right">kW</th><th class="p-3 text-right">Rute sama</th><th class="p-3 text-right">Voyage pembanding</th><th class="p-3 text-right">Kapal dipilih L/NM</th><th class="p-3 text-right">Pembanding L/NM</th></tr></thead>
                     <tbody>@foreach($analysis['similar_ships'] as $peer)
-                        <tr class="border-b"><td class="p-3">{{ $peer['name'] }} ({{ $peer['id'] }})</td><td class="p-3 text-right">{{ number_format($peer['gt'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($peer['power_kw'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ $peer['shared_routes'] }}</td><td class="p-3 text-right">{{ $peer['peer_voyages'] }}</td><td class="p-3 text-right">{{ number_format($peer['selected']['liters_per_nm'], 2, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($peer['peer_liters_per_nm'], 2, ',', '.') }}</td></tr>
+                        <tr class="border-b"><td class="p-3">{{ $peer['name'] }} ({{ $peer['id'] }})</td><td class="p-3 text-right">{{ number_format($peer['gt'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($peer['power_kw'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ $peer['shared_routes'] }}</td><td class="p-3 text-right">{{ $peer['peer_voyages'] }}</td><td class="p-3 text-right">{{ number_format($peer['selected']['liters_per_nm'], 1, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($peer['peer_liters_per_nm'], 1, ',', '.') }}</td></tr>
                     @endforeach</tbody>
                 </table></div>
             @else
@@ -392,7 +402,7 @@
         <div class="mt-3 overflow-x-auto"><table class="w-full min-w-[650px] text-left text-sm">
             <thead class="border-b bg-gray-50"><tr><th class="p-3">Bulan tiba</th><th class="p-3 text-right">Voyage</th><th class="p-3 text-right">Jarak (NM)</th><th class="p-3 text-right">MFO (L)</th><th class="p-3 text-right">HSD (L)</th><th class="p-3 text-right">L/NM</th></tr></thead>
             <tbody>@forelse($analysis['monthly'] as $month)
-                <tr class="border-b"><td class="p-3">{{ $month['month'] }}</td><td class="p-3 text-right">{{ $month['voyages'] }}</td><td class="p-3 text-right">{{ number_format($month['distance_nm'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($month['mfo_l'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($month['hsd_l'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($month['liters_per_nm'], 2, ',', '.') }}</td></tr>
+                <tr class="border-b"><td class="p-3">{{ $month['month'] }}</td><td class="p-3 text-right">{{ $month['voyages'] }}</td><td class="p-3 text-right">{{ number_format($month['distance_nm'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($month['mfo_l'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($month['hsd_l'], 0, ',', '.') }}</td><td class="p-3 text-right">{{ number_format($month['liters_per_nm'], 1, ',', '.') }}</td></tr>
             @empty<tr><td colspan="6" class="p-4 text-center text-gray-600">Belum ada data bulanan.</td></tr>@endforelse</tbody>
         </table></div>
     </details>

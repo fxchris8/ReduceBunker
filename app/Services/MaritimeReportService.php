@@ -228,6 +228,11 @@ class MaritimeReportService
             $latest = [
                 'voyage' => $last, 'rob_mfo' => $rob?->rob_mfo, 'rob_hsd' => $rob?->rob_hsd,
                 'rob_date' => $rob?->arrival_at,
+                'rob_history' => DB::table('voyages')->where('vessel_id', $vesselId)
+                    ->where('arrival_at', '<=', $end)->whereNotNull('arrival_at')
+                    ->where(fn ($query) => $query->whereNotNull('rob_mfo')->orWhereNotNull('rob_hsd'))
+                    ->orderByDesc('arrival_at')->limit(10)
+                    ->get(['arrival_at', 'destination', 'rob_mfo', 'rob_hsd'])->all(),
                 'reports' => $latestReportDate
                     ? DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId)
                         ->where('report_date', $latestReportDate)->orderBy('session_type')->get()->all()
@@ -296,6 +301,9 @@ class MaritimeReportService
 
         return [
             'voyage' => $row, 'verified' => $verified, 'future_arrival' => $futureArrival,
+            'reported_duration_hours' => is_array($arrivalPayload)
+                ? $this->parseDecimal($arrivalPayload['DURATION AT SEA (HOURS)'] ?? null)
+                : null,
             'vessel_name' => $names[$row->vessel_id] ?? $specs[$row->vessel_id]['name'] ?? $row->vessel_id,
             'hours' => $hours === null ? null : round($hours, 1),
             'speed_knots' => $speed === null ? null : round($speed, 1),
@@ -483,26 +491,7 @@ class MaritimeReportService
     {
         // Kunci persis mengikuti importer (ImportBunkerExcel + SummaryReportService);
         // angka mengikuti number(): pemisah terakhir menang ('1.508,3' maupun '1,508.3' → 1508.3).
-        $num = function ($key) use ($payload) {
-            $value = $payload[$key] ?? null;
-            if ($value === null || $value === '') {
-                return 0.0;
-            }
-            if (is_numeric($value)) {
-                return (float) $value;
-            }
-            $value = trim((string) $value);
-            $lastComma = strrpos($value, ',');
-            $lastDot = strrpos($value, '.');
-            if ($lastComma !== false && ($lastDot === false || $lastComma > $lastDot)) {
-                $value = str_replace('.', '', $value);
-                $value = str_replace(',', '.', $value);
-            } else {
-                $value = str_replace(',', '', $value);
-            }
-
-            return is_numeric($value) ? (float) $value : 0.0;
-        };
+        $num = fn ($key) => $this->parseDecimal($payload[$key] ?? null) ?? 0.0;
         $sum = fn (array $keys) => round(array_sum(array_map($num, $keys)), 2);
 
         return [
@@ -513,6 +502,27 @@ class MaritimeReportService
             'other' => $sum(['BOILER MFO CONSUMPTION AT SEA', 'BOILER MFO CONSUMPTION AT MANEUVERING',
                 'BOILER HSD CONSUMPTION AT SEA', 'BOILER HSD CONSUMPTION AT MANEUVERING']),
         ];
+    }
+
+    private function parseDecimal(mixed $value): ?float
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (is_numeric($value)) {
+            return (float) $value;
+        }
+        $value = trim((string) $value);
+        $lastComma = strrpos($value, ',');
+        $lastDot = strrpos($value, '.');
+        if ($lastComma !== false && ($lastDot === false || $lastComma > $lastDot)) {
+            $value = str_replace('.', '', $value);
+            $value = str_replace(',', '.', $value);
+        } else {
+            $value = str_replace(',', '', $value);
+        }
+
+        return is_numeric($value) ? (float) $value : null;
     }
 
     public function engineFuelTotal(mixed ...$payloads): array

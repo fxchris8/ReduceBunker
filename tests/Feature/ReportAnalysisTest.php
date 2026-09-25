@@ -168,6 +168,27 @@ class ReportAnalysisTest extends TestCase
             ->assertOk()->assertSee('belum terverifikasi');
     }
 
+    public function test_voyage_detail_includes_reported_duration(): void
+    {
+        $detail = app(MaritimeReportService::class)->voyageDetail(76);
+        $this->assertNotNull($detail);
+        $this->assertEqualsWithDelta(12.9, $detail['reported_duration_hours'], 0.01);
+    }
+
+    public function test_departure_explorer_shows_usage_status(): void
+    {
+        $this->actingAs($this->user())->get('/report-analysis/data?type=departure')
+            ->assertOk()->assertSee('Terpakai')->assertSee('Belum terpakai');
+    }
+
+    public function test_vessel_scope_shows_rob_history(): void
+    {
+        $analysis = app(MaritimeReportService::class)->analyze(['scope' => 'vessel', 'vessel_id' => 'RET']);
+        $this->assertNotEmpty($analysis['latest']['rob_history']);
+        $this->actingAs($this->user())->get('/report-analysis?scope=vessel&vessel_id=RET')
+            ->assertOk()->assertSee('Riwayat ROB');
+    }
+
     public function test_route_scope_shows_vessels_with_engine_split_and_assessment(): void
     {
         $this->actingAs($this->user())->get('/report-analysis?scope=route&route_key=MAKASSAR%7CTIMIKA')
@@ -204,7 +225,8 @@ class ReportAnalysisTest extends TestCase
     }
 
     public function test_timeline_and_detail_exclude_future_arrivals(): void
-    {    $future = DB::table('voyages')->where('arrival_at', '>', today('Asia/Jakarta')->toDateTimeString())
+    {
+        $future = DB::table('voyages')->where('arrival_at', '>', today('Asia/Jakarta')->toDateTimeString())
             ->whereNotNull('departure_payload')->first();
         $this->assertNotNull($future);
         $detail = app(MaritimeReportService::class)->voyageDetail($future->id);
@@ -249,5 +271,18 @@ class ReportAnalysisTest extends TestCase
         $this->assertGreaterThan(0, $expected);
         $analysis = app(MaritimeReportService::class)->analyze();
         $this->assertSame($expected, $analysis['quality']['future_arrival']);
+    }
+
+    public function test_voyage_detail_shows_maneuver_duration(): void
+    {
+        $voyage = DB::table('voyages')->whereNotNull('departure_at')->whereNotNull('arrival_at')
+            ->orderBy('id')->limit(50)->get()->first(function ($row) {
+                return DB::table('vessel_consumption_daily')->where('vessel_id', $row->vessel_id)
+                    ->whereBetween('report_date', [substr($row->departure_at, 0, 10), substr($row->arrival_at, 0, 10)])
+                    ->exists();
+            });
+        $this->assertNotNull($voyage);
+        $this->actingAs($this->user())->get(route('report.analysis.voyage', $voyage->id))
+            ->assertOk()->assertSee('Manuver');
     }
 }

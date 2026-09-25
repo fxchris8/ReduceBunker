@@ -57,7 +57,7 @@ class BunkerAnalysisService
                     array_merge(
                         self::CONSUMPTION_COLUMNS,
                         self::TEXT_COLUMNS,
-                        ['raw_payload', 'synced_at', 'updated_at']
+                        ['ship_speed', 'position', 'raw_payload', 'synced_at', 'updated_at']
                     )
                 );
             }
@@ -151,8 +151,18 @@ class BunkerAnalysisService
                 $aggregated[$vesselId] = array_merge(
                     array_fill_keys(self::CONSUMPTION_COLUMNS, 0.0),
                     array_fill_keys(self::TEXT_COLUMNS, null),
-                    ['raw_payload' => json_encode($report, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]
+                    ['ship_speed' => null, 'position' => null,
+                        'raw_payload' => json_encode($report, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]
                 );
+            }
+
+            $speed = $this->toFloatOrNull($report['ship_speed'] ?? null);
+            if ($speed !== null && $aggregated[$vesselId]['ship_speed'] === null) {
+                $aggregated[$vesselId]['ship_speed'] = $speed;
+            }
+            $position = trim((string) ($report['position'] ?? ''));
+            if ($aggregated[$vesselId]['position'] === null && $position !== '') {
+                $aggregated[$vesselId]['position'] = $position;
             }
 
             foreach (self::CONSUMPTION_COLUMNS as $column) {
@@ -182,6 +192,30 @@ class BunkerAnalysisService
             $aggregated,
             array_keys($aggregated)
         );
+    }
+
+    private function toFloatOrNull(mixed $value): ?float
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (is_numeric($value)) {
+            return (float) $value;
+        }
+
+        // Pemisah terakhir menang, sama seperti toFloat().
+        $value = trim((string) $value);
+        $lastComma = strrpos($value, ',');
+        $lastDot = strrpos($value, '.');
+        if ($lastComma !== false && ($lastDot === false || $lastComma > $lastDot)) {
+            $value = str_replace('.', '', $value);
+            $value = str_replace(',', '.', $value);
+        } else {
+            $value = str_replace(',', '', $value);
+        }
+
+        return is_numeric($value) ? (float) $value : null;
     }
 
     private function toFloat(mixed $value): float
