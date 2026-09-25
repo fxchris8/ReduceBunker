@@ -106,7 +106,8 @@ class ApiSyncTest extends TestCase
     }
 
     public function test_arrival_rows_missing_key_fields_are_counted_as_skipped(): void
-    {        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
         Http::fake([
             'http://bunker.test/get-summary-noon-report' => Http::response(['data' => [
                 ['vesselid' => 'TST', 'DESTINATION' => 'TUAL', 'ARRIVAL DATE' => '09/06/2026 23:30'],
@@ -138,6 +139,39 @@ class ApiSyncTest extends TestCase
         } finally {
             DB::table('sync_progress')->where('sync_type', 'daily')
                 ->whereIn('target_date', ['2026-08-02', '2026-08-03', '2026-08-04', '2026-08-05'])->delete();
+        }
+    }
+
+    public function test_eav_noon_response_stores_single_arrival(): void
+    {
+        $attr = fn ($field, $value) => ['baseline' => null, 'fieldid' => '1', 'fieldname' => $field,
+            'reportname' => 'ARRIVAL REPORT', 'tanggal' => '2026-09-18T01:50:04Z',
+            'value' => $value, 'vesselid' => 'TST'];
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        Http::fake([
+            'http://bunker.test/get-summary-noon-report' => Http::response(['data' => [
+                $attr('DEPARTURE PORT', 'Ambon'),
+                $attr('DESTINATION', 'Tual'),
+                $attr('ARRIVAL DATE', '17-09-2026 23:48'),
+                $attr('ARRIVAL DATE', '17-09-2026 23:48'),
+                $attr('TOTAL STEAM. DIST.', '300'),
+                $attr('M/E MFO CONSUMPTION AT SEA', '1000'),
+                $attr('ROB HSD', '15643'),
+                $attr('ROB MFO', '51828'),
+            ]]),
+        ]);
+        try {
+            $result = app(SummaryReportService::class)->syncForDate(Carbon::parse('2026-09-18', 'Asia/Jakarta'));
+            $this->assertSame(1, $result['arrivals']);
+            $this->assertSame(0, $result['arrivals_skipped']);
+            $stored = DB::table('voyages')->where('vessel_id', 'TST')->get();
+            $this->assertCount(1, $stored);
+            $this->assertSame('AMBON', $stored[0]->departure_port);
+            $this->assertEqualsWithDelta(1000.0, (float) $stored[0]->total_mfo, 0.01);
+            $this->assertEqualsWithDelta(15643.0, (float) $stored[0]->rob_hsd, 0.01);
+            $this->assertEqualsWithDelta(51828.0, (float) $stored[0]->rob_mfo, 0.01);
+        } finally {
+            DB::table('voyages')->where('vessel_id', 'TST')->delete();
         }
     }
 }

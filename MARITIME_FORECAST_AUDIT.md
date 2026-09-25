@@ -196,7 +196,16 @@ Aturan: MFO voyage ≤100 L, jarak ≥100 NM, kapal memiliki ≥20 laporan At Se
 4. **ROB vs konsumsi**: kolom resmi pembelian + cadangan operasional dihitung bagaimana?
 5. **Checklist saat wifi tersedia**: (a) `bunker:sync-daily --date=HARI_INI` dan `--month` + lihat progress di console dan widget "Sinkron API terakhir"; (b) bandingkan 1 kapal (cth TIT) API vs Excel; (c) pastikan `sync_progress` terisi `done`; (d) API hanya untuk tanggal lampau — pastikan tak ada arrival masa depan baru dari API.
 
-Asumsi blind-API yang dipakai (mudah revert bila salah): body noon memakai `tanggal_start/tanggal_end/report_id[/vessel_code]`; `BunkerAnalysisService` memakai base_url config (sebelumnya konstanta mengabaikan env!); payload mentah EAV disimpan utuh di `raw_payload` harian.
+## Format API EAV (terkonfirmasi dari respons asli 24 September 2026)
+
+Setiap baris = satu atribut: `{baseline, fieldid, fieldname, reportname, tanggal, value, vesselid}`.
+Contoh `report_id=13` → `reportname: "ARRIVAL REPORT"` — dengan ini mapping **12=Departure, 13=Arrival terbukti benar** dari dua sisi (payload tersimpan + respons live).
+
+- Satu laporan logis = banyak baris dengan `(vesselid, tanggal, reportname)` sama; `tanggal` = waktu submit (`2026-09-18T01:50:04Z`), bukan tanggal kejadian.
+- Nama field sama dengan header Excel (`DEPARTURE PORT`, `ARRIVAL DATE`, `ROB HSD`...), plus field baru (sounding, TOTAL WBT).
+- Duplikat atribut ada (`ARRIVAL DATE` 3× nilai sama).
+- `App\Services\Eav::pivot()` melipatnya menjadi record datar per laporan (duplikat: nilai terakhir menang; alias huruf-kecil ditambahkan agar lolos ke agregat harian); baris non-EAV diteruskan apa adanya. Dipakai kedua endpoint (noon + bunker-analysis).
+- Kasus 14:32 "238 fetched, 0 stored": respons berisi atribut terpisah sehingga parser lama (mencari kolom datar) membuang semua; setelah pivot, bentuk yang sama tersimpan 1 voyage per laporan (dibuktikan test `test_eav_noon_response_stores_single_arrival`).
 
 ## Cara verifikasi dan tindak lanjut
 

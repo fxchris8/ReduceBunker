@@ -109,7 +109,7 @@ class BunkerAnalysisService
             throw new RuntimeException(sprintf('Format data API report_id %d tidak valid.', $reportId));
         }
 
-        return $data;
+        return Eav::pivot($data);
     }
 
     /**

@@ -45,7 +45,7 @@ class SummaryReportService
             throw new RuntimeException("Gagal mengambil summary report {$reportId}.");
         }
 
-        return $response->json('data');
+        return Eav::pivot($response->json('data'));
     }
 
     private function storeDepartures(array $rows): void
