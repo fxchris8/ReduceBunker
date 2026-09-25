@@ -512,6 +512,225 @@
         @endif
     </section>
 
+    <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="spine-title">
+        <h2 id="spine-title" class="text-lg font-bold">Sumbu hari operasional</h2>
+        <p class="mt-1 text-sm text-gray-600">
+            Satu baris per kapal per hari, menyatukan laporan harian 14 dan 16 lalu menandai voyage mana
+            yang memuatnya. Laporan noon dan laporan harian adalah pengukuran berbeda, jadi total keduanya
+            tidak dijumlahkan.
+        </p>
+
+        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm text-gray-600">Kapal-hari tercatat</p>
+                <p class="mt-1 text-2xl font-bold">{{ number_format($spine['days_total'], 0, ',', '.') }}</p>
+                <p class="text-xs text-gray-600">dari {{ number_format($spine['vessels'], 0, ',', '.') }} kapal</p>
+            </div>
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm text-gray-600">Hari yang tercakup voyage</p>
+                <p class="mt-1 text-2xl font-bold">{{ number_format($spine['days_in_leg'], 0, ',', '.') }}</p>
+                <p class="text-xs text-gray-600">
+                    {{ number_format($spine['days_without_leg'], 0, ',', '.') }} hari di luar voyage
+                </p>
+            </div>
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm text-gray-600">Voyage tanpa laporan harian</p>
+                <p class="mt-1 text-2xl font-bold">{{ number_format($spine['legs_with_no_days'], 0, ',', '.') }}</p>
+                <p class="text-xs text-gray-600">dari {{ number_format($spine['legs_total'], 0, ',', '.') }} voyage</p>
+            </div>
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm text-gray-600">Konsumsi harian terukur</p>
+                <p class="mt-1 text-2xl font-bold">
+                    {{ number_format($spine['fuel']['at_sea_l'] + $spine['fuel']['in_port_l'], 0, ',', '.') }}
+                </p>
+                <p class="text-xs text-gray-600">
+                    laut {{ number_format($spine['fuel']['at_sea_l'], 0, ',', '.') }} L ·
+                    pelabuhan {{ number_format($spine['fuel']['in_port_l'], 0, ',', '.') }} L
+                </p>
+            </div>
+        </div>
+
+        @if ($spine['recent'] !== [])
+            <details class="mt-4">
+                <summary class="cursor-pointer text-sm font-semibold text-gray-700">
+                    Lihat 30 hari operasional terakhir
+                </summary>
+                <div class="mt-2 max-h-96 overflow-y-auto">
+                    <table class="min-w-full text-sm">
+                        <thead>
+                            <tr class="border-b text-left">
+                                <th class="py-2 pr-3">Tanggal</th>
+                                <th class="py-2 pr-3">Kapal</th>
+                                <th class="py-2 pr-3">Keadaan</th>
+                                <th class="py-2 pr-3">L/NM</th>
+                                <th class="py-2 pr-3">Kecepatan</th>
+                                <th class="py-2 pr-3">Jarak</th>
+                                <th class="py-2 pr-3">Bahan bakar</th>
+                                <th class="py-2">Voyage</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($spine['recent'] as $day)
+                                <tr class="border-b">
+                                    <td class="py-2 pr-3 whitespace-nowrap">{{ $day['date'] }}</td>
+                                    <td class="py-2 pr-3 font-medium">{{ $day['vessel_id'] }}</td>
+                                    <td class="py-2 pr-3">{{ ['di_laut' => 'Di laut', 'di_pelabuhan' => 'Di pelabuhan', 'campuran' => 'Campuran'][ $day['state'] ] ?? $day['state'] }}</td>
+                                    <td class="py-2 pr-3">{{ $fmt($day['l_per_nm'], 1) }}</td>
+                                    <td class="py-2 pr-3">{{ $day['speed'] !== null ? $fmt($day['speed'], 1).' kn' : '—' }}</td>
+                                    <td class="py-2 pr-3">{{ $fmt($day['steam_dist'], 1).' NM' }}</td>
+                                    <td class="py-2 pr-3">{{ number_format($day['total'], 0, ',', '.').' L' }}</td>
+                                    <td class="py-2">{{ $day['leg_route'] ?? 'di luar voyage' }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        @endif
+
+        <p class="mt-3 text-xs text-gray-600">{{ $spine['fuel']['note'] }}</p>
+    </section>
+
+    <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="inventory-title">
+        <h2 id="inventory-title" class="text-lg font-bold">Rekonsiliasi inventaris</h2>
+        <p class="mt-1 text-sm text-gray-600">{{ $spine['inventory']['note'] }}</p>
+
+        @if ($spine['inventory']['vessels_with_data'] === 0)
+            <p class="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-gray-700">
+                Belum bisa dihitung. Data saat ini hanya memuat
+                <strong>{{ $spine['inventory']['distinct_dates'] }}</strong> tanggal laporan, sedangkan
+                rekonsiliasi butuh minimal dua tanggal berurutan untuk membandingkan saldo.
+            </p>
+        @else
+            <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                <div class="rounded border border-gray-200 p-3">
+                    <p class="text-sm font-semibold">Saldo bertambah tanpa keterangan</p>
+                    <ul class="mt-2 space-y-1 text-sm">
+                        @forelse ($spine['inventory']['largest_positive'] as $row)
+                            <li>{{ $row['vessel_id'] }}: {{ number_format($row['unexplained_l'], 0, ',', '.') }} L
+                                dari {{ $row['comparable_days'] }} hari pembanding</li>
+                        @empty
+                            <li class="text-gray-600">Tidak ada dalam ambang pembulatan.</li>
+                        @endforelse
+                    </ul>
+                </div>
+                <div class="rounded border border-gray-200 p-3">
+                    <p class="text-sm font-semibold">Saldo berkurang tanpa keterangan</p>
+                    <ul class="mt-2 space-y-1 text-sm">
+                        @forelse ($spine['inventory']['largest_negative'] as $row)
+                            <li>{{ $row['vessel_id'] }}: {{ number_format($row['unexplained_l'], 0, ',', '.') }} L
+                                dari {{ $row['comparable_days'] }} hari pembanding</li>
+                        @empty
+                            <li class="text-gray-600">Tidak ada dalam ambang pembulatan.</li>
+                        @endforelse
+                    </ul>
+                </div>
+            </div>
+        @endif
+        <p class="mt-2 text-xs text-gray-600">Ambang pembulatan pengukuran: {{ $spine['inventory']['noise_threshold_l'] }} liter.</p>
+    </section>
+
+    <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="remarks-title">
+        <h2 id="remarks-title" class="text-lg font-bold">Isi catatan lapangan (REMARKS)</h2>
+        <p class="mt-1 text-sm text-gray-600">
+            Kolom REMARKS ditulis manusia dan formatnya berubah-ubah. Yang sudah pasti maknanya diuraikan;
+            sisanya ditampilkan apa adanya supaya bisa ditanyakan ke pihak yang mengisi laporan.
+        </p>
+
+        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm text-gray-600">Tahap labuh yang terbaca</p>
+                <p class="mt-1 text-2xl font-bold">{{ number_format($management['remarks']['legs_with_events'], 0, ',', '.') }}</p>
+                <p class="text-xs text-gray-600">dari {{ number_format($management['remarks']['legs_with_remarks'], 0, ',', '.') }} voyage bercatatan</p>
+            </div>
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm text-gray-600">Koreksi ROB manual</p>
+                <p class="mt-1 text-2xl font-bold">{{ count($management['remarks']['rob_revisions']) }}</p>
+                <p class="text-xs text-gray-600">Menjelaskan sebagian selisih inventaris.</p>
+            </div>
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm text-gray-600">Pengisian oli mesin tercatat</p>
+                <p class="mt-1 text-2xl font-bold">{{ number_format($management['remarks']['oil_topups_l'], 0, ',', '.') }}</p>
+                <p class="text-xs text-gray-600">liter oli dari catatan "tambah LO".</p>
+            </div>
+            <div class="rounded border border-gray-200 p-3">
+                <p class="text-sm text-gray-600">Pemeriksaan suhu bantalan</p>
+                <p class="mt-1 text-2xl font-bold">{{ count($management['remarks']['bearing_temperatures']) }}</p>
+                <p class="text-xs text-gray-600">catatan yang memuat suhu main bearing.</p>
+            </div>
+        </div>
+
+        @if ($management['remarks']['phases'] !== [])
+            <div class="mt-4">
+                <p class="text-sm font-semibold">Tahap labuh yang berhasil dibaca</p>
+                <div class="mt-2 flex flex-wrap gap-2">
+                    @foreach ($management['remarks']['phases'] as $phase)
+                        <span class="rounded border border-gray-300 bg-gray-50 px-3 py-1 text-xs">
+                            {{ $phase['label'] }}: <strong>{{ $phase['count'] }}</strong>
+                        </span>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
+        @if ($management['remarks']['rob_revisions'] !== [])
+            <div class="mt-4 overflow-x-auto">
+                <p class="text-sm font-semibold">Koreksi ROB yang dicatat manual</p>
+                <table class="mt-2 min-w-full text-sm">
+                    <thead>
+                        <tr class="border-b text-left">
+                            <th class="py-2 pr-3">Kapal</th>
+                            <th class="py-2 pr-3">Rute</th>
+                            <th class="py-2 pr-3">Jenis</th>
+                            <th class="py-2 pr-3">Tanggal acuan</th>
+                            <th class="py-2">Nilai</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($management['remarks']['rob_revisions'] as $revision)
+                            <tr class="border-b">
+                                <td class="py-2 pr-3 font-medium">{{ $revision['vessel_id'] }}</td>
+                                <td class="py-2 pr-3">{{ $revision['route'] }}</td>
+                                <td class="py-2 pr-3">{{ $revision['fuel'] }}</td>
+                                <td class="py-2 pr-3">{{ $revision['date'] ?? 'tidak dicatat' }}</td>
+                                <td class="py-2">{{ number_format($revision['value'], 0, ',', '.') }} L</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+
+        @if ($management['remarks']['bearing_temperatures'] !== [])
+            <div class="mt-4">
+                <p class="text-sm font-semibold">Suhu bantalan mesin tercatat</p>
+                <ul class="mt-2 space-y-1 text-sm text-gray-700">
+                    @foreach ($management['remarks']['bearing_temperatures'] as $bearing)
+                        <li>
+                            {{ $bearing['vessel_id'] }} · {{ $bearing['route'] }} ·
+                            {{ implode(', ', $bearing['values']) }} °C
+                            (tertinggi {{ $fmt($bearing['max'], 0) }} °C)
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        @if ($management['remarks']['unknown_codes'] !== [])
+            <div class="mt-4 rounded border border-amber-300 bg-amber-50 p-3">
+                <p class="text-sm font-semibold">Kode event yang maknanya belum dikonfirmasi</p>
+                <p class="mt-1 text-xs text-gray-700">{{ $management['remarks']['note'] }}</p>
+                <div class="mt-2 flex flex-wrap gap-2">
+                    @foreach ($management['remarks']['unknown_codes'] as $unknown)
+                        <span class="rounded border border-amber-300 bg-white px-2 py-1 text-xs">
+                            {{ $unknown['code'] }}: <strong>{{ $unknown['count'] }}</strong>
+                        </span>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+    </section>
+
     <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="operations-title">
         <h2 id="operations-title" class="text-lg font-bold">Ukuran operasi</h2>
         <p class="mt-1 text-sm text-gray-600">

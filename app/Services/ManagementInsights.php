@@ -36,6 +36,7 @@ class ManagementInsights
             'headline' => $this->headline($vesselId, $start, $end),
             'quality' => $this->quality($vesselId, $start, $end),
             'pairing' => $this->pairing($vesselId, $start, $end),
+            'remarks' => $this->remarks($vesselId, $start, $end),
             'efficiency' => $this->efficiency($start, $end),
             'wastage' => $this->wastage($vesselId, $start, $end),
             'operations' => $this->operations($vesselId, $start, $end),
@@ -120,6 +121,77 @@ class ManagementInsights
             'voyage_number_note' => 'Nomor voyage adalah penghitung berjalan per kapal dan berulang tiap tahun, '
                 .'jadi tidak bisa dibandingkan antar kapal. Bentuknya sudah dinormalisasi, tetapi angka aslinya '
                 .'disimpan apa adanya supaya mudah ditelusuri.',
+        ];
+    }
+
+    /**
+     * Ringkasan isi kolom REMARKS: Tahapan labuh, koreksi ROB manual, dan
+     * suhu bantalan mesin. Kolom ini ditulis manusia dengan format berbeda
+     * tiap kali, jadi hanya isi yang maknanya pasti yang ditafsirkan.
+     *
+     * @return array<string, mixed>
+     */
+    private function remarks(?string $vesselId, Carbon $start, Carbon $end): array
+    {
+        $parser = app(RemarksParser::class);
+        $legs = $this->legQuery($start, $end, $vesselId)
+            ->where(fn ($q) => $q->whereNotNull('remarks')->orWhereNotNull('remarks_duration'))
+            ->orderBy('arrival_at')->get(['vessel_id', 'departure_port', 'destination', 'arrival_at',
+                'remarks', 'remarks_duration']);
+
+        $phaseCounts = [];
+        $unknown = [];
+        $robRevisions = [];
+        $bearings = [];
+        $oilTopups = 0.0;
+        $withEvents = 0;
+
+        foreach ($legs as $leg) {
+            $parsed = $parser->parse(
+                $leg->remarks,
+                $leg->remarks_duration,
+                $leg->arrival_at ? Carbon::parse($leg->arrival_at) : null
+            );
+            if ($parsed['events'] === []) {
+                continue;
+            }
+            $withEvents++;
+            foreach ($parsed['phases'] as $phase => $data) {
+                $phaseCounts[$phase] = ['label' => $data['label'], 'count' => ($phaseCounts[$phase]['count'] ?? 0) + $data['count']];
+            }
+            foreach ($parsed['unknown_codes'] as $item) {
+                $unknown[$item['code']] = ($unknown[$item['code']] ?? 0) + $item['count'];
+            }
+            foreach ($parsed['rob_revisions'] as $revision) {
+                $robRevisions[] = ['vessel_id' => $leg->vessel_id,
+                    'route' => $leg->departure_port.' → '.$leg->destination] + $revision;
+            }
+            if ($parsed['bearing_temperatures'] !== []) {
+                $bearings[] = [
+                    'vessel_id' => $leg->vessel_id,
+                    'route' => $leg->departure_port.' → '.$leg->destination,
+                    'arrival_at' => $leg->arrival_at,
+                    'values' => $parsed['bearing_temperatures'],
+                    'max' => max($parsed['bearing_temperatures']),
+                ];
+            }
+            $oilTopups += $parsed['oil_topups_l'];
+        }
+
+        uasort($phaseCounts, fn ($a, $b) => $b['count'] <=> $a['count']);
+        uasort($unknown, fn ($a, $b) => $b <=> $a);
+
+        return [
+            'legs_with_remarks' => $legs->count(),
+            'legs_with_events' => $withEvents,
+            'phases' => $phaseCounts,
+            'unknown_codes' => array_map(fn ($code, $n) => ['code' => $code, 'count' => $n],
+                array_keys($unknown), array_values($unknown)),
+            'rob_revisions' => $robRevisions,
+            'bearing_temperatures' => $bearings,
+            'oil_topups_l' => round($oilTopups, 1),
+            'note' => 'Kode event yang maknanya belum pasti tidak ditebak di sini. Daftar kode yang masih '
+                .'perlu konfirmasi ada di bawah, supaya bisa ditanyakan ke pihak yang mengisi laporan.',
         ];
     }
 

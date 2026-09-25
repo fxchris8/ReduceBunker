@@ -24,6 +24,15 @@ class BunkerAnalysisService
         'ae_paralel_duration'
     ];
 
+    /**
+     * Sisa onboard (ROB) bukan konsumsi, jadi tidak dijumlahkan. Nilai ini
+     * disimpan terpisah karena menjadi dasar rekonsiliasi inventaris.
+     */
+    private const ROB_COLUMNS = [
+        'rob_mfo',
+        'rob_hsd',
+    ];
+
     private const TEXT_COLUMNS = [
         'deck_daily_work',
         'engine_daily_work',
@@ -128,6 +137,7 @@ class BunkerAnalysisService
                 ['report_date', 'vessel_id', 'session_type'],
                 array_merge(
                     self::CONSUMPTION_COLUMNS,
+                    self::ROB_COLUMNS,
                     self::mappedReportColumns(),
                     self::TEXT_COLUMNS,
                     self::REPORT_TEXT_COLUMNS,
@@ -244,6 +254,7 @@ class BunkerAnalysisService
             if (! isset($aggregated[$vesselId])) {
                 $aggregated[$vesselId] = array_merge(
                     array_fill_keys(self::CONSUMPTION_COLUMNS, 0.0),
+                    array_fill_keys(self::ROB_COLUMNS, null),
                     array_fill_keys(self::mappedReportColumns(), 0.0),
                     array_fill_keys(self::TEXT_COLUMNS, null),
                     array_fill_keys(self::REPORT_TEXT_COLUMNS, null),
@@ -266,6 +277,12 @@ class BunkerAnalysisService
             $speed = $this->toFloatOrNull($report['ship_speed'] ?? null);
             if ($speed !== null && $aggregated[$vesselId]['ship_speed'] === null) {
                 $aggregated[$vesselId]['ship_speed'] = $speed;
+            }
+            foreach (self::ROB_COLUMNS as $column) {
+                $rob = $this->toFloatOrNull($report[$column] ?? null);
+                if ($rob !== null) {
+                    $aggregated[$vesselId][$column] = $rob;
+                }
             }
             $position = trim((string) ($report['position'] ?? $report['pos'] ?? ''));
             if ($aggregated[$vesselId]['position'] === null && $position !== '') {

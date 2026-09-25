@@ -48,6 +48,16 @@ class ReportAnalysisController extends Controller
             Carbon::parse($analysis['end_date'], 'Asia/Jakarta'),
             $vesselId
         );
+        $inventory = app(\App\Services\InventoryReconciliation::class)->fleet(
+            Carbon::parse($analysis['start_date'], 'Asia/Jakarta'),
+            Carbon::parse($analysis['end_date'], 'Asia/Jakarta')
+        );
+        $spine = app(\App\Services\OperationalDaySpine::class)->build(
+            Carbon::parse($analysis['start_date'], 'Asia/Jakarta'),
+            Carbon::parse($analysis['end_date'], 'Asia/Jakarta'),
+            $vesselId
+        );
+        $spine['inventory'] = $inventory;
 
         return view('pages.report_analysis', [
             'analysis' => $analysis,
@@ -56,6 +66,7 @@ class ReportAnalysisController extends Controller
             'insights' => $insights,
             'management' => $management,
             'dailyAnomalies' => $dailyAnomalies,
+            'spine' => $spine,
         ]);
     }
 
