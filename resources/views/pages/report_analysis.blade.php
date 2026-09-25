@@ -13,6 +13,7 @@
         <h1 class="text-2xl font-bold text-gray-900">Analisis Laporan Maritim</h1>
         <p class="mt-1 text-sm text-gray-600">Voyage dari Arrival yang punya kandidat Departure sumber (kapal, tujuan, waktu ≤30 hari). Pasangan belum bisa diverifikasi dengan nomor voyage karena Arrival tidak menyimpannya; catatan tanpa Departure sumber dikecualikan. At Sea dan In Port ditampilkan terpisah agar konsumsi tidak terhitung dua kali.</p>
         <a href="{{ route('report.analysis.data') }}" class="mt-3 inline-block rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Lihat semua data dan flag anomali</a>
+        <p class="mt-2 text-xs text-gray-600"><span id="api-status-dot" class="mr-1 inline-block h-2 w-2 rounded-full bg-gray-400"></span><span id="api-status-text">Memeriksa koneksi API SPIL…</span></p>
         @if(isset($syncStatus) && count($syncStatus))
             <p class="mt-2 text-xs text-gray-600">Sinkron API terakhir:
                 @foreach($syncStatus as $sync)
@@ -419,4 +420,25 @@
         <p class="mt-2 text-xs text-gray-600">Menampilkan hingga 50 voyage terbaru; angka ringkasan menggunakan seluruh voyage yang lolos filter.</p>
     </details>
 </div>
+<script>
+(function () {
+    var dot = document.getElementById('api-status-dot');
+    var text = document.getElementById('api-status-text');
+    if (!dot || !text) return;
+    function check() {
+        axios.get('{{ route('report.analysis.api-status') }}', { timeout: 15000 }).then(function (res) {
+            var online = res.data && res.data.online;
+            dot.className = 'mr-1 inline-block h-2 w-2 rounded-full ' + (online ? 'bg-green-600' : 'bg-amber-500');
+            text.textContent = online
+                ? 'API SPIL terhubung (' + res.data.latency_ms + ' ms). Data siap disinkronkan.'
+                : ((res.data && res.data.message) || 'API SPIL tidak terjangkau.');
+        }).catch(function () {
+            dot.className = 'mr-1 inline-block h-2 w-2 rounded-full bg-amber-500';
+            text.textContent = 'API SPIL tidak terjangkau. Periksa wifi/VPN perusahaan.';
+        });
+    }
+    check();
+    setInterval(check, 60000);
+})();
+</script>
 @endsection

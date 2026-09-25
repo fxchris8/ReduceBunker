@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\BunkerApiStatus;
 use App\Services\MaritimeReportService;
 use App\Services\VoyageReconciliation;
 use Carbon\Carbon;
@@ -171,5 +172,10 @@ class ReportAnalysisController extends Controller
                 'port' => DB::table('vessel_consumption_daily')->where('session_type', 'port')->count(),
             ],
         ]);
+    }
+
+    public function apiStatus(BunkerApiStatus $status)
+    {
+        return response()->json($status->ping());
     }
 }
