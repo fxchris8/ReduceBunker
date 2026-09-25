@@ -130,6 +130,302 @@
         <p class="rounded border border-red-300 bg-white p-3 text-red-700">{{ $errors->first() }}</p>
     @endif
 
+    @php
+        $headline = (array) ($insights['headline'] ?? []);
+        $fuelSplit = (array) ($insights['fuel_split'] ?? []);
+        $timeSplit = (array) ($insights['time_split'] ?? []);
+        $trend = (array) ($insights['trend'] ?? []);
+        $routeRows = (array) ($insights['routes'] ?? []);
+        $portRows = (array) ($insights['ports'] ?? []);
+        $efficiencyRows = (array) ($insights['efficiency'] ?? []);
+        $fuelAtSea = (array) ($fuelSplit['at_sea'] ?? []);
+        $fuelInPort = (array) ($fuelSplit['in_port'] ?? []);
+        $fuelGrandTotal = (float) ($fuelAtSea['total'] ?? 0) + (float) ($fuelInPort['total'] ?? 0);
+        $seaFuelPct = $fuelGrandTotal > 0 && ($fuelAtSea['total'] ?? null) !== null
+            ? (float) $fuelAtSea['total'] / $fuelGrandTotal * 100
+            : null;
+        $timeAtSeaPct = $timeSplit['at_sea_pct'] ?? null;
+        $voyageCount = $headline['voyages'] ?? null;
+        $changePct = $trend['change_pct'] ?? null;
+        $voyagesNow = $trend['voyages_now'] ?? null;
+        $voyagesPrevious = $trend['voyages_previous'] ?? null;
+        $distanceThousands = ($headline['total_nm'] ?? null) === null ? null : $headline['total_nm'] / 1000;
+        $fuelMillions = ($headline['total_fuel_l'] ?? null) === null ? null : $headline['total_fuel_l'] / 1000000;
+        $fmt = static function ($value, $decimals = 1) {
+            return $value === null ? '—' : number_format((float) $value, $decimals, ',', '.');
+        };
+        $unit = static function ($value, $suffix, $decimals = 1) use ($fmt) {
+            return $value === null ? '—' : $fmt($value, $decimals).' '.$suffix;
+        };
+        $signedPct = static function ($value) use ($fmt) {
+            if ($value === null) {
+                return '—';
+            }
+            return ((float) $value > 0 ? '+' : '').$fmt((float) $value, 1).'%';
+        };
+        $range = static function ($min, $max) use ($fmt) {
+            return ($min === null && $max === null)
+                ? '—'
+                : ($min === null ? '—' : $fmt($min, 1)).'–'.($max === null ? '—' : $fmt($max, 1));
+        };
+        $qualifyingRoutes = array_values(array_filter($routeRows, fn ($route) => (int) ($route['voyages'] ?? 0) >= 3));
+        $mostFuelRoute = collect($qualifyingRoutes)
+            ->filter(fn ($route) => ($route['total_fuel_l'] ?? null) !== null)
+            ->sortByDesc(fn ($route) => (float) $route['total_fuel_l'])
+            ->first();
+        $efficientRoute = collect($qualifyingRoutes)
+            ->filter(fn ($route) => ($route['avg_l_per_nm'] ?? null) !== null)
+            ->sortBy(fn ($route) => (float) $route['avg_l_per_nm'])
+            ->first();
+        $longestPort = $portRows[0] ?? null;
+        $worstVessel = collect($efficiencyRows)
+            ->filter(fn ($row) => ($row['vs_fleet_pct'] ?? null) !== null && (float) $row['vs_fleet_pct'] > 0)
+            ->last();
+        $findings = [];
+        if ($mostFuelRoute) {
+            $routeName = ($mostFuelRoute['origin'] ?? '—').' → '.($mostFuelRoute['destination'] ?? '—');
+            $findings[] = ['label' => 'Rute paling boros', 'lines' => [[
+                'text' => 'Rute '.$routeName.' memakai '.$fmt($mostFuelRoute['total_fuel_l'] ?? null, 0).' liter ('.$fmt($mostFuelRoute['voyages'] ?? null, 0).' perjalanan, rata-rata '.$fmt($mostFuelRoute['avg_l_per_nm'] ?? null, 1).' liter per mil laut).',
+            ]]];
+        }
+        if ($efficientRoute) {
+            $routeName = ($efficientRoute['origin'] ?? '—').' → '.($efficientRoute['destination'] ?? '—');
+            $findings[] = ['label' => 'Rute paling hemat', 'lines' => [[
+                'text' => 'Rute '.$routeName.' paling hemat: rata-rata '.$fmt($efficientRoute['avg_l_per_nm'] ?? null, 1).' liter per mil laut ('.$fmt($efficientRoute['voyages'] ?? null, 0).' perjalanan).',
+            ]]];
+        }
+        $operationalFindings = [];
+        if ($longestPort) {
+            $operationalFindings[] = ['label' => 'Pelabuhan terlama', 'text' => 'Kapal rata-rata '.$fmt($longestPort['avg_days'] ?? null, 1).' hari di '.($longestPort['port'] ?? '—').' ('.$fmt($longestPort['calls'] ?? null, 0).' kunjungan).'];
+        }
+        if ($worstVessel) {
+            $operationalFindings[] = ['label' => 'Kapal paling boros', 'text' => 'Kapal '.($worstVessel['vessel_id'] ?? '—').' memakai '.$fmt($worstVessel['vs_fleet_pct'] ?? null, 1).'% lebih banyak dari rata-rata Armada.'];
+        }
+        $remainingFindings = 3 - count($findings);
+        if (count($operationalFindings) <= $remainingFindings) {
+            foreach ($operationalFindings as $operationalFinding) {
+                $findings[] = ['label' => $operationalFinding['label'], 'lines' => [['text' => $operationalFinding['text']]]];
+            }
+        } elseif ($operationalFindings) {
+            $findings[] = ['label' => 'Temuan operasional', 'lines' => array_map(fn ($item) => ['text' => $item['label'].': '.$item['text']], $operationalFindings)];
+        }
+        $findings = array_slice($findings, 0, 3);
+    @endphp
+
+    <section class="rounded border border-gray-200 bg-white p-6" aria-labelledby="management-summary-title">
+        <h2 id="management-summary-title" class="text-lg font-bold">Ringkasan untuk Manajemen</h2>
+        <div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div class="rounded border border-gray-200 bg-white p-5">
+                <p class="text-sm text-gray-600">Total Perjalanan</p>
+                <p class="mt-2 text-3xl font-bold">{{ $fmt($voyageCount, 0) }}</p>
+            </div>
+            <div class="rounded border border-gray-200 bg-white p-5">
+                <p class="text-sm text-gray-600">Total Jarak (ribu NM)</p>
+                <p class="mt-2 text-3xl font-bold">{{ $unit($distanceThousands, 'ribu NM', 1) }}</p>
+            </div>
+            <div class="rounded border border-gray-200 bg-white p-5">
+                <p class="text-sm text-gray-600">Rata-rata Kecepatan (knot)</p>
+                <p class="mt-2 text-3xl font-bold">{{ $unit($headline['avg_speed_knots'] ?? null, 'knot', 1) }}</p>
+            </div>
+            <div class="rounded border border-gray-200 bg-white p-5">
+                <p class="text-sm text-gray-600">Total Bahan Bakar (juta L)</p>
+                <p class="mt-2 text-3xl font-bold">{{ $unit($fuelMillions, 'juta L', 1) }}</p>
+            </div>
+            <div class="rounded border border-gray-200 bg-white p-5">
+                <p class="text-sm text-gray-600">Rata-rata Konsumsi</p>
+                <p class="mt-2 text-3xl font-bold">{{ $unit($headline['avg_l_per_nm'] ?? null, 'liter per mil laut', 1) }}</p>
+            </div>
+            <div class="rounded border border-gray-200 bg-white p-5">
+                <p class="text-sm text-gray-600">Waktu di Laut (%)</p>
+                <p class="mt-2 text-3xl font-bold">{{ $timeAtSeaPct === null ? '—' : $fmt($timeAtSeaPct, 1).'%' }}</p>
+            </div>
+        </div>
+        @if((int) $voyageCount === 0)
+            <p class="mt-4 text-sm font-semibold text-red-700">Belum ada perjalanan pada periode ini.</p>
+        @endif
+        <p class="mt-4 text-sm text-gray-600">
+            @if($seaFuelPct === null)
+                Belum ada data bahan bakar untuk membandingkan kegiatan di laut dan di pelabuhan.
+            @else
+                {{ $fmt($seaFuelPct, 1) }}% bahan bakar dibakar di laut; sisanya dibakar di pelabuhan.
+            @endif
+        </p>
+        <div class="mt-5 rounded border border-gray-200 bg-gray-50 p-5">
+            <p class="text-sm font-semibold text-gray-600">Perubahan dibanding periode sebelumnya</p>
+            @if($changePct === null)
+                <p class="mt-2 text-2xl font-bold text-gray-600">Belum ada pembanding</p>
+            @elseif((float) $changePct < 0)
+                <p class="mt-2 text-2xl font-bold text-green-700">Konsumsi turun {{ $fmt(abs((float) $changePct), 1) }}% — hemat</p>
+            @elseif((float) $changePct > 0)
+                <p class="mt-2 text-2xl font-bold text-red-700">Konsumsi naik {{ $fmt((float) $changePct, 1) }}% — boros</p>
+            @else
+                <p class="mt-2 text-2xl font-bold text-gray-600">Konsumsi tetap sama</p>
+            @endif
+            <p class="mt-2 text-sm text-gray-600">Perjalanan periode ini: <strong>{{ $fmt($voyagesNow, 0) }}</strong> · periode sebelumnya: <strong>{{ $fmt($voyagesPrevious, 0) }}</strong></p>
+        </div>
+    </section>
+
+    <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="key-findings-title">
+        <h2 id="key-findings-title" class="text-lg font-bold">Temuan Penting</h2>
+        @if($findings)
+            <ul class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                @foreach($findings as $finding)
+                    <li class="rounded border border-gray-200 p-4">
+                        <p class="text-sm font-semibold text-red-700">{{ $finding['label'] }}</p>
+                        @foreach($finding['lines'] as $line)
+                            <p class="mt-1 text-sm leading-relaxed">{{ $line['text'] }}</p>
+                        @endforeach
+                    </li>
+                @endforeach
+            </ul>
+            @if(count($findings) < 2)
+                <p class="mt-3 text-sm text-gray-600">Belum cukup data untuk membandingkan.</p>
+            @endif
+        @else
+            <p class="mt-3 text-sm text-gray-600">Belum cukup data untuk membandingkan.</p>
+        @endif
+    </section>
+
+    @php
+        $detailRoutes = array_slice($routeRows, 0, 20);
+        $fuelRows = [
+            ['label' => 'Di Laut', 'data' => $fuelAtSea],
+            ['label' => 'Di Pelabuhan', 'data' => $fuelInPort],
+        ];
+    @endphp
+
+    <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="detail-summary-title">
+        <h2 id="detail-summary-title" class="text-lg font-bold">Rincian</h2>
+        <p class="mt-1 text-sm text-gray-600">Rincian perhitungan tersedia di bawah ini.</p>
+        <details class="mt-4">
+            <summary class="cursor-pointer text-lg font-bold text-red-700">Buka rincian</summary>
+            <div class="mt-4 space-y-5">
+                <section class="rounded border border-gray-200 bg-white p-5">
+                    <h3 class="text-lg font-bold">Rata-rata Durasi Per Rute</h3>
+                    <p class="mt-1 text-sm text-gray-600">Rute dengan jumlah perjalanan terbanyak, hingga 20 rute.</p>
+                    <div class="mt-3 overflow-x-auto">
+                        <table class="w-full min-w-[760px] text-left text-sm">
+                            <thead class="border-b bg-gray-50">
+                                <tr>
+                                    <th class="p-3">Rute</th>
+                                    <th class="p-3 text-right">Perjalanan</th>
+                                    <th class="p-3 text-right">Rata-rata jam</th>
+                                    <th class="p-3 text-right">Min–Max jam</th>
+                                    <th class="p-3 text-right">Rata-rata knot</th>
+                                    <th class="p-3 text-right">Rata-rata liter per mil laut</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($detailRoutes as $route)
+                                    <tr class="border-b">
+                                        <td class="p-3">{{ $route['origin'] ?? '—' }} → {{ $route['destination'] ?? '—' }}</td>
+                                        <td class="p-3 text-right">{{ $fmt($route['voyages'] ?? null, 0) }}</td>
+                                        <td class="p-3 text-right">{{ $fmt($route['avg_hours'] ?? null, 1) }}</td>
+                                        <td class="p-3 text-right">{{ $range($route['min_hours'] ?? null, $route['max_hours'] ?? null) }}</td>
+                                        <td class="p-3 text-right">{{ $fmt($route['avg_speed_knots'] ?? null, 1) }}</td>
+                                        <td class="p-3 text-right">{{ $fmt($route['avg_l_per_nm'] ?? null, 1) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="6" class="p-4 text-center text-gray-600">Belum ada data rute.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="rounded border border-gray-200 bg-white p-5">
+                    <h3 class="text-lg font-bold">Lama Berlabuh per Pelabuhan</h3>
+                    <p class="mt-1 text-sm text-gray-600">Rata-rata lama kapal berada di pelabuhan.</p>
+                    <div class="mt-3 overflow-x-auto">
+                        <table class="w-full min-w-[620px] text-left text-sm">
+                            <thead class="border-b bg-gray-50">
+                                <tr>
+                                    <th class="p-3">Pelabuhan</th>
+                                    <th class="p-3 text-right">Kunjungan</th>
+                                    <th class="p-3 text-right">Rata-rata hari</th>
+                                    <th class="p-3 text-right">Rata-rata jam</th>
+                                    <th class="p-3 text-right">Terlama</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($portRows as $port)
+                                    <tr class="border-b">
+                                        <td class="p-3">{{ $port['port'] ?? '—' }}</td>
+                                        <td class="p-3 text-right">{{ $fmt($port['calls'] ?? null, 0) }}</td>
+                                        <td class="p-3 text-right">{{ $fmt($port['avg_days'] ?? null, 1) }}</td>
+                                        <td class="p-3 text-right">{{ $fmt($port['avg_hours'] ?? null, 1) }}</td>
+                                        <td class="p-3 text-right">{{ $unit($port['max_hours'] ?? null, 'jam', 1) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="5" class="p-4 text-center text-gray-600">Belum ada data pelabuhan.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="rounded border border-gray-200 bg-white p-5">
+                    <h3 class="text-lg font-bold">Konsumsi: di Laut vs di Pelabuhan</h3>
+                    <p class="mt-1 text-sm text-gray-600">Persentase dihitung dari total bahan bakar pada kedua kegiatan.</p>
+                    <div class="mt-3 overflow-x-auto">
+                        <table class="w-full min-w-[560px] text-left text-sm">
+                            <thead class="border-b bg-gray-50">
+                                <tr>
+                                    <th class="p-3">Kegiatan</th>
+                                    <th class="p-3 text-right">MFO</th>
+                                    <th class="p-3 text-right">HSD</th>
+                                    <th class="p-3 text-right">Total</th>
+                                    <th class="p-3 text-right">%</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($fuelRows as $fuelRow)
+                                    @php $fuelData = (array) $fuelRow['data']; @endphp
+                                    <tr class="border-b">
+                                        <td class="p-3">{{ $fuelRow['label'] }}</td>
+                                        <td class="p-3 text-right">{{ $fmt($fuelData['mfo'] ?? null, 0) }}</td>
+                                        <td class="p-3 text-right">{{ $fmt($fuelData['hsd'] ?? null, 0) }}</td>
+                                        <td class="p-3 text-right">{{ $fmt($fuelData['total'] ?? null, 0) }}</td>
+                                        <td class="p-3 text-right">{{ $fuelGrandTotal > 0 && ($fuelData['total'] ?? null) !== null ? $fmt((float) $fuelData['total'] / $fuelGrandTotal * 100, 1).'%' : '—' }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="rounded border border-gray-200 bg-white p-5">
+                    <h3 class="text-lg font-bold">Perkapal terhadap Rata-rata Armada</h3>
+                    <p class="mt-1 text-sm text-gray-600">Perbedaan konsumsi tiap kapal dibandingkan dengan rata-rata Armada.</p>
+                    <div class="mt-3 overflow-x-auto">
+                        <table class="w-full min-w-[560px] text-left text-sm">
+                            <thead class="border-b bg-gray-50">
+                                <tr>
+                                    <th class="p-3">Kapal</th>
+                                    <th class="p-3 text-right">Perjalanan</th>
+                                    <th class="p-3 text-right">Liter per mil laut</th>
+                                    <th class="p-3 text-right">Selisih terhadap Armada</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($efficiencyRows as $vessel)
+                                    <tr class="border-b">
+                                        <td class="p-3">{{ $vessel['vessel_id'] ?? '—' }}</td>
+                                        <td class="p-3 text-right">{{ $fmt($vessel['voyages'] ?? null, 0) }}</td>
+                                        <td class="p-3 text-right">{{ $fmt($vessel['l_per_nm'] ?? null, 1) }}</td>
+                                        <td class="p-3 text-right">{{ $signedPct($vessel['vs_fleet_pct'] ?? null) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="4" class="p-4 text-center text-gray-600">Belum ada data perkapal.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </details>
+    </section>
+
     <section class="rounded border-l-4 border-red-700 bg-white p-5" aria-labelledby="executive-title">
         <h2 id="executive-title" class="text-xl font-bold">Ringkasan untuk keputusan</h2>
         <ul class="mt-3 space-y-2 text-base leading-relaxed">
@@ -222,14 +518,13 @@
 
     <section class="rounded border border-gray-200 bg-white p-5" aria-labelledby="quality-title">
         <h2 id="quality-title" class="text-lg font-bold">Cakupan dan kualitas data</h2>
-        <p class="mt-2 rounded bg-gray-50 p-3 text-sm">Asal voyage yang masuk ringkasan:
-            @forelse($analysis['source_counts'] as $source => $count)<strong>{{ strtoupper($source ?: 'tidak diketahui') }}: {{ number_format($count, 0, ',', '.') }}</strong>{{ $loop->last ? '.' : '; ' }}
-            @empty belum ada voyage dalam filter.
+        <p class="mt-2 rounded bg-gray-50 p-3 text-sm">Asal data perjalanan yang masuk ringkasan:
+            @forelse($analysis['source_counts'] as $source => $count)<strong>{{ $source === 'api' ? 'Data dari server SPIL' : 'Data historis' }}: {{ number_format($count, 0, ',', '.') }}</strong>{{ $loop->last ? '.' : '; ' }}
+            @empty belum ada perjalanan dalam filter.
             @endforelse
-            @if(!isset($analysis['source_counts']['api'])) Data voyage API belum tersedia dalam pilihan ini; interpretasi model untuk data API perlu divalidasi lagi.@endif
         </p>
-        <p class="mt-1 text-sm text-gray-600">Kecepatan efektif voyage = jarak tempuh (NM) ÷ ((Arrival − Departure) dalam jam). Contoh: 240 NM ÷ 20 jam = 12 knot. Nilai ini dapat mencakup waktu tunggu/operasi dan bukan kecepatan kapal saat benar-benar berlayar. Kecepatan armada dihitung dari total NM ÷ total jam, bukan rata-rata angka knot per baris. Untuk At Sea, speed pembanding = steam distance ÷ steam time, lalu dibandingkan dengan ship_speed tersimpan. Selisihnya tidak membuktikan kesalahan alat karena definisi speed bisa berbeda.</p>
-        <p class="mt-1 text-xs text-gray-600">Catatan asal data: ship_speed tersimpan dapat berasal dari impor historis; sinkronisasi API harian kini ikut menyimpan ship_speed dan posisi laporan, tetapi baris lama dari impor historis bisa masih berupa hasil hitungan jarak/waktu. Gunakan hasil jarak/jam untuk pemeriksaan utama bila ragu.</p>
+        <p class="mt-1 text-sm text-gray-600">Kecepatan perjalanan dihitung dari jarak dibagi lama perjalanan. Angka ini bisa lebih kecil daripada kecepatan sebenarnya karena masih Includes waktu menunggu di pelabuhan. Kecepatan Armada dihitung dari total jarak dibagi total waktu, bukan rata-rata per perjalanan.</p>
+        <p class="mt-1 text-xs text-gray-600">Kecepatan harian yang tersimpan bisa berasal dari data lama yang dihitung dari jarak dan waktu, sedangkan data terbaru memakai angka yang dilaporkan kapal. Bila keduanya berbeda, yang dihitung ulang dari jarak dan waktu lebih bisa dipercaya.</p>
         <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             <p class="rounded border border-gray-200 p-3"><span class="block text-sm text-gray-600">Terpotong di awal</span><strong class="text-xl">{{ $q['clipped_start'] }}</strong></p>
             <p class="rounded border border-gray-200 p-3"><span class="block text-sm text-gray-600">Terpotong di akhir</span><strong class="text-xl">{{ $q['clipped_end'] }}</strong></p>
@@ -275,7 +570,7 @@
                 <div class="mt-3 max-h-[36rem] overflow-auto"><table class="w-full min-w-[1250px] text-left text-sm">
                     <thead class="sticky top-0 border-b bg-gray-50"><tr><th class="p-2">ID</th><th class="p-2">Jenis</th><th class="p-2">Sumber</th><th class="p-2">Kapal</th><th class="p-2">Rute / posisi</th><th class="p-2">Departure / tanggal</th><th class="p-2">Arrival</th><th class="p-2 text-right">NM</th><th class="p-2 text-right">Jam</th><th class="p-2 text-right">Knot</th><th class="p-2">Alasan / yang perlu diperiksa</th></tr></thead>
                     <tbody>@foreach($analysis['anomalies'] as $a)
-                        <tr class="border-b align-top"><td class="p-2">{{ $a['id'] }}</td><td class="p-2 font-semibold">{{ $a['type'] }}</td><td class="p-2">{{ $a['source'] }}</td><td class="p-2">{{ $a['vessel'] }}</td><td class="p-2">{{ $a['route'] }}</td><td class="p-2">{{ $a['departure'] ?? '—' }}</td><td class="p-2">{{ $a['arrival'] ?? '—' }}</td><td class="p-2 text-right">{{ $a['distance_nm'] === null ? '—' : number_format($a['distance_nm'], 1, ',', '.') }}</td><td class="p-2 text-right">{{ $a['hours'] === null ? '—' : number_format($a['hours'], 1, ',', '.') }}</td><td class="p-2 text-right">{{ $a['speed'] === null ? '—' : number_format($a['speed'], 1, ',', '.') }}</td><td class="p-2">{{ $a['reason'] }}</td></tr>
+                        <tr class="border-b align-top"><td class="p-2">{{ $a['id'] }}</td><td class="p-2 font-semibold">{{ $a['type'] }}</td><td class="p-2">{{ $a['source'] === 'api' ? 'Server SPIL' : ($a['source'] === 'DB harian' ? 'Laporan harian' : 'Data historis') }}</td><td class="p-2">{{ $a['vessel'] }}</td><td class="p-2">{{ $a['route'] }}</td><td class="p-2">{{ $a['departure'] ?? '—' }}</td><td class="p-2">{{ $a['arrival'] ?? '—' }}</td><td class="p-2 text-right">{{ $a['distance_nm'] === null ? '—' : number_format($a['distance_nm'], 1, ',', '.') }}</td><td class="p-2 text-right">{{ $a['hours'] === null ? '—' : number_format($a['hours'], 1, ',', '.') }}</td><td class="p-2 text-right">{{ $a['speed'] === null ? '—' : number_format($a['speed'], 1, ',', '.') }}</td><td class="p-2">{{ $a['reason'] }}</td></tr>
                     @endforeach</tbody>
                 </table></div>
             @else

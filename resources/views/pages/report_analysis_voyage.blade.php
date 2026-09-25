@@ -78,20 +78,34 @@
     <section class="rounded border border-gray-200 bg-white p-5">
         <h2 class="text-xl font-bold">Laporan harian dalam rentang voyage ({{ count($detail['daily']) }})</h2>
         <table class="mt-3 w-full text-left text-sm">
-            <thead><tr class="border-b border-gray-200 text-gray-500"><th class="py-2">Tanggal</th><th class="py-2">Sesi</th><th class="py-2 text-right">Jarak (NM)</th><th class="py-2 text-right">Jam</th><th class="py-2 text-right">Speed</th><th class="py-2 text-right">Manuver (jam)</th><th class="py-2">Posisi</th></tr></thead>
-            <tbody>
-                @foreach($detail['daily'] as $d)
-                <tr class="border-b border-gray-100">
-                    <td class="py-2">{{ $d->report_date }}</td>
-                    <td class="py-2">{{ $d->session_type === 'sea' ? 'At Sea' : 'In Port' }}</td>
-                    <td class="py-2 text-right">{{ $d->steam_dist === null ? '—' : number_format($d->steam_dist, 1, ',', '.') }}</td>
-                    <td class="py-2 text-right">{{ $d->steam_time === null ? '—' : number_format($d->steam_time, 1, ',', '.') }}</td>
-                    <td class="py-2 text-right">{{ $d->ship_speed === null ? '—' : number_format($d->ship_speed, 1, ',', '.') }}</td>
-                    <td class="py-2 text-right">{{ $d->duration_manuev === null || $d->duration_manuev == 0 ? '—' : number_format($d->duration_manuev, 1, ',', '.') }}</td>
-                    <td class="py-2">{{ $d->position ?? '—' }}</td>
-                </tr>
-                @endforeach
-            </tbody>
+             <thead><tr class="border-b border-gray-200 text-gray-500"><th class="py-2">Tanggal</th><th class="py-2">Sesi</th><th class="py-2 text-right">Jarak (NM)</th><th class="py-2 text-right">Jam</th><th class="py-2 text-right">Speed</th><th class="py-2 text-right">ME</th><th class="py-2 text-right">AE</th><th class="py-2 text-right">Lainnya</th><th class="py-2 text-right">Manuver (jam)</th><th class="py-2">Posisi</th></tr></thead>
+             <tbody>
+                 @foreach($detail['daily'] as $d)
+                 @php
+                     $meFuel = $d->me_mfo === null && $d->me_hsd === null
+                         ? null
+                         : (float) ($d->me_mfo ?? 0) + (float) ($d->me_hsd ?? 0);
+                     $aeFuel = $d->ae_mfo === null && $d->ae_hsd === null
+                         ? null
+                         : (float) ($d->ae_mfo ?? 0) + (float) ($d->ae_hsd ?? 0);
+                     $otherFuel = $d->boiler_mfo === null && $d->boiler_hsd === null && $d->genset_consum_hsd === null
+                         ? null
+                         : (float) ($d->boiler_mfo ?? 0) + (float) ($d->boiler_hsd ?? 0) + (float) ($d->genset_consum_hsd ?? 0);
+                 @endphp
+                 <tr class="border-b border-gray-100">
+                     <td class="py-2">{{ $d->report_date }}</td>
+                     <td class="py-2">{{ $d->session_type === 'sea' ? 'At Sea' : 'In Port' }}</td>
+                     <td class="py-2 text-right">{{ $d->steam_dist === null ? '—' : number_format($d->steam_dist, 1, ',', '.') }}</td>
+                     <td class="py-2 text-right">{{ $d->steam_time === null ? '—' : number_format($d->steam_time, 1, ',', '.') }}</td>
+                     <td class="py-2 text-right">{{ $d->ship_speed === null ? '—' : number_format($d->ship_speed, 1, ',', '.') }}</td>
+                     <td class="py-2 text-right">{{ $meFuel === null ? '—' : number_format($meFuel, 0, ',', '.') }}</td>
+                     <td class="py-2 text-right">{{ $aeFuel === null ? '—' : number_format($aeFuel, 0, ',', '.') }}</td>
+                     <td class="py-2 text-right">{{ $otherFuel === null ? '—' : number_format($otherFuel, 0, ',', '.') }}</td>
+                     <td class="py-2 text-right">{{ $d->duration_manuev === null || $d->duration_manuev == 0 ? '—' : number_format($d->duration_manuev, 1, ',', '.') }}</td>
+                     <td class="py-2">{{ $d->position ?? '—' }}</td>
+                 </tr>
+                 @endforeach
+             </tbody>
         </table>
     </section>
     @endif

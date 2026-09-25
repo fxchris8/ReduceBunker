@@ -1,0 +1,212 @@
+<?php
+
+namespace App\Services;
+
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Ringkasan bisnis dari keempat dokumen laporan maritim.
+ * Semua angka memakai data yang sudah lolos validasi (voyage dengan jam
+ * keberangkatan & kedatangan yang masuk akal; laporan harian yang ada).
+ */
+class BusinessInsights
+{
+    private const MAX_PORT_STAY_HOURS = 24 * 60;
+    private const MIN_VOYAGES_FOR_EFFICIENCY = 5;
+
+    public function fleet(Carbon $start, Carbon $end): array
+    {
+        $voyages = $this->validVoyages($start, $end);
+        $previous = $this->validVoyages($start->copy()->subDays($start->diffInDays($end) + 1), $start->copy()->subDay());
+
+        return [
+            'headline' => $this->headline($voyages),
+            'routes' => $this->routes($voyages),
+            'vessel_routes' => $this->vesselRoutes($voyages),
+            'ports' => $this->portStays($voyages),
+            'fuel_split' => $this->fuelSplit($start, $end),
+            'efficiency' => $this->efficiency($voyages),
+            'time_split' => $this->timeSplit($voyages),
+            'trend' => $this->trend($voyages, $previous),
+        ];
+    }
+
+    /** @return \Illuminate\Support\Collection<int, object> */
+    private function validVoyages(Carbon $start, Carbon $end)
+    {
+        return DB::table('voyages')
+            ->whereNotNull('departure_at')->whereNotNull('arrival_at')->whereNotNull('departure_payload')
+            ->where('distance_nm', '>', 0)
+            ->where('arrival_at', '>=', $start->copy()->startOfDay()->toDateTimeString())
+            ->where('arrival_at', '<=', min($end->copy()->endOfDay(), now()))
+            ->orderBy('vessel_id')->orderBy('arrival_at')
+            ->get();
+    }
+
+    private function headline($voyages): array
+    {
+        $distance = (float) $voyages->sum('distance_nm');
+        $hours = $voyages->sum(function ($row) {
+            return (strtotime($row->arrival_at) - strtotime($row->departure_at)) / 3600;
+        });
+        $fuel = $voyages->sum(function ($row) {
+            return (float) $row->total_mfo + (float) $row->total_hsd;
+        });
+
+        return [
+            'voyages' => $voyages->count(),
+            'total_nm' => round($distance, 1),
+            'total_hours' => round($hours, 1),
+            'total_fuel_l' => round($fuel),
+            'avg_l_per_nm' => $distance > 0 ? round($fuel / $distance, 2) : null,
+            'avg_speed_knots' => $hours > 0 ? round($distance / $hours, 1) : null,
+        ];
+    }
+
+    private function routes($voyages): array
+    {
+        return $voyages->groupBy(fn ($row) => $row->departure_port.'|'.$row->destination)
+            ->map(function ($rows, $key) {
+                [$origin, $destination] = explode('|', $key, 2);
+                $stats = $this->aggregate($rows);
+
+                return ['origin' => $origin, 'destination' => $destination, ...$stats];
+            })
+            ->sortByDesc('voyages')->values()->all();
+    }
+
+    private function vesselRoutes($voyages): array
+    {
+        return $voyages->groupBy(fn ($row) => $row->vessel_id.'|'.$row->departure_port.'|'.$row->destination)
+            ->map(function ($rows, $key) {
+                [$vesselId, $origin, $destination] = explode('|', $key, 3);
+                $stats = $this->aggregate($rows);
+
+                return ['vessel_id' => $vesselId, 'origin' => $origin, 'destination' => $destination, ...$stats];
+            })
+            ->filter(fn ($row) => $row['voyages'] > 0)
+            ->sortByDesc('voyages')->values()->all();
+    }
+
+    /** @return array{voyages:int,total_nm:float,total_hours:float,avg_hours:float,min_hours:float,max_hours:float,avg_speed_knots:float,avg_l_per_nm:float,total_fuel_l:float} */
+    private function aggregate($rows): array
+    {
+        $hours = $rows->map(fn ($row) => (strtotime($row->arrival_at) - strtotime($row->departure_at)) / 3600)->all();
+        $distance = (float) $rows->sum('distance_nm');
+        $fuel = (float) $rows->sum(fn ($row) => (float) $row->total_mfo + (float) $row->total_hsd);
+        $totalHours = array_sum($hours);
+
+        return [
+            'voyages' => $rows->count(),
+            'total_nm' => round($distance, 1),
+            'total_hours' => round($totalHours, 1),
+            'avg_hours' => round($totalHours / max(1, count($hours)), 1),
+            'min_hours' => $hours ? round(min($hours), 1) : 0,
+            'max_hours' => $hours ? round(max($hours), 1) : 0,
+            'avg_speed_knots' => $totalHours > 0 ? round($distance / $totalHours, 1) : null,
+            'avg_l_per_nm' => $distance > 0 ? round($fuel / $distance, 2) : null,
+            'total_fuel_l' => round($fuel),
+        ];
+    }
+
+    /**
+     * Lama di pelabuhan = antara tiba di satu pelabuhan dan berangkat lagi.
+     * Ini waktu kalender (termasukMU, bongkar muat, menunggu) — bukan jam tambatan saja.
+     */
+    private function portStays($voyages): array
+    {
+        $byVessel = $voyages->groupBy('vessel_id');
+        $stays = [];
+        foreach ($byVessel as $vesselRows) {
+            $sorted = $vesselRows->sortBy('arrival_at')->values();
+            for ($i = 0; $i < $sorted->count() - 1; $i++) {
+                $arrival = $sorted[$i];
+                $next = $sorted[$i + 1];
+                $hours = (strtotime($next->departure_at) - strtotime($arrival->arrival_at)) / 3600;
+                if ($hours > 0 && $hours <= self::MAX_PORT_STAY_HOURS) {
+                    $stays[] = ['port' => $arrival->destination, 'hours' => $hours, 'vessel_id' => $arrival->vessel_id];
+                }
+            }
+        }
+        if ($stays === []) {
+            return [];
+        }
+
+        return collect($stays)->groupBy('port')->map(function ($rows, $port) {
+            $avg = $rows->avg('hours');
+
+            return ['port' => $port, 'calls' => $rows->count(),
+                'avg_hours' => round($avg, 1), 'avg_days' => round($avg / 24, 1),
+                'max_hours' => round($rows->max('hours'), 1)];
+        })->sortByDesc('calls')->values()->all();
+    }
+
+    private function fuelSplit(Carbon $start, Carbon $end): array
+    {
+        $sum = fn (string $session) => DB::table('vessel_consumption_daily')
+            ->where('session_type', $session)
+            ->whereBetween('report_date', [$start->toDateString(), $end->toDateString()])
+            ->selectRaw('COALESCE(SUM(me_mfo+ae_mfo+boiler_mfo),0) mfo,
+                COALESCE(SUM(me_hsd+ae_hsd+boiler_hsd+genset_consum_hsd),0) hsd,
+                COUNT(*) reports')
+            ->first();
+
+        $sea = $sum('sea');
+        $port = $sum('port');
+
+        return [
+            'at_sea' => ['mfo' => round((float) $sea->mfo), 'hsd' => round((float) $sea->hsd),
+                'total' => round((float) $sea->mfo + (float) $sea->hsd), 'reports' => (int) $sea->reports],
+            'in_port' => ['mfo' => round((float) $port->mfo), 'hsd' => round((float) $port->hsd),
+                'total' => round((float) $port->mfo + (float) $port->hsd), 'reports' => (int) $port->reports],
+        ];
+    }
+
+    private function efficiency($voyages): array
+    {
+        $fleetRate = $this->headline($voyages)['avg_l_per_nm'];
+        if ($voyages->isEmpty() || ! $fleetRate) {
+            return [];
+        }
+
+        return $voyages->groupBy('vessel_id')->map(function ($rows, $vesselId) use ($fleetRate) {
+            $stats = $this->aggregate($rows);
+            $rate = $stats['avg_l_per_nm'];
+
+            return ['vessel_id' => $vesselId, 'voyages' => $stats['voyages'],
+                'l_per_nm' => $rate,
+                'vs_fleet_pct' => $rate === null ? null : round(($rate / $fleetRate - 1) * 100, 1)];
+        })->filter(fn ($row) => $row['voyages'] >= self::MIN_VOYAGES_FOR_EFFICIENCY && $row['l_per_nm'] !== null)
+            ->sortBy('vs_fleet_pct')->values()->all();
+    }
+
+    private function timeSplit($voyages): array
+    {
+        $seaHours = (float) $voyages->sum(function ($row) {
+            return (strtotime($row->arrival_at) - strtotime($row->departure_at)) / 3600;
+        });
+        $port = collect($this->portStays($voyages))->sum('avg_hours') * max(1, $voyages->count());
+        $total = $seaHours + $port;
+
+        return [
+            'at_sea_hours' => round($seaHours),
+            'in_port_hours' => round($port),
+            'at_sea_pct' => $total > 0 ? round($seaHours / $total * 100, 1) : null,
+        ];
+    }
+
+    private function trend($current, $previous): array
+    {
+        $now = $this->headline($current)['avg_l_per_nm'];
+        $before = $this->headline($previous)['avg_l_per_nm'];
+
+        return [
+            'l_per_nm_now' => $now,
+            'l_per_nm_previous' => $before,
+            'change_pct' => ($now && $before) ? round(($now / $before - 1) * 100, 1) : null,
+            'voyages_now' => $current->count(),
+            'voyages_previous' => $previous->count(),
+        ];
+    }
+}

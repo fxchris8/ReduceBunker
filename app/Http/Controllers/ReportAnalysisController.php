@@ -28,6 +28,7 @@ class ReportAnalysisController extends Controller
         }
 
         $analysis = $service->analyze($filters);
+        $insights = app(\App\Services\BusinessInsights::class)->fleet(\Carbon\Carbon::parse($analysis['start_date'], 'Asia/Jakarta'), \Carbon\Carbon::parse($analysis['end_date'], 'Asia/Jakarta'));
         $reconciliation = app(VoyageReconciliation::class)->fleetSummary(
             Carbon::parse($analysis['start_date'], 'Asia/Jakarta'),
             Carbon::parse($analysis['end_date'], 'Asia/Jakarta')->endOfDay()
@@ -37,6 +38,7 @@ class ReportAnalysisController extends Controller
             'analysis' => $analysis,
             'reconciliation' => $reconciliation,
             'syncStatus' => DB::table('sync_progress')->orderByDesc('updated_at')->limit(4)->get(),
+            'insights' => $insights,
         ]);
     }
 
