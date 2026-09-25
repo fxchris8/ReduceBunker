@@ -150,9 +150,12 @@ class ReportAnalysisController extends Controller
 
         $usedDepartures = [];
         if ($type === 'departure') {
-            $usedDepartures = DB::table('voyages')->whereNotNull('departure_at')
-                ->select('vessel_id', 'departure_at')->distinct()->get()
-                ->mapWithKeys(fn ($row) => [$row->vessel_id.'|'.$row->departure_at => true])->all();
+            $usedQuery = DB::table('voyages')->whereNotNull('departure_at');
+            if (!empty($filters['vessel_id'])) {
+                $usedQuery->where('vessel_id', strtoupper(trim($filters['vessel_id'])));
+            }
+            $usedDepartures = $usedQuery->select('vessel_id', 'destination', 'departure_at')->distinct()->get()
+                ->mapWithKeys(fn ($row) => [$row->vessel_id.'|'.$row->destination.'|'.$row->departure_at => true])->all();
         }
 
         return view('pages.report_analysis_data', [

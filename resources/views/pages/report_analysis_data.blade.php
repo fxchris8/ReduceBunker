@@ -71,7 +71,7 @@
                             <td class="p-2 text-right">{{ $row->steam_dist === null ? '—' : number_format($row->steam_dist, 1, ',', '.') }} / {{ $row->steam_time === null ? '—' : number_format($row->steam_time, 1, ',', '.') }} / {{ $row->ship_speed === null ? '—' : number_format($row->ship_speed, 1, ',', '.') }}</td>
                             <td class="p-2 text-right">{{ number_format($row->me_mfo + $row->ae_mfo + $row->boiler_mfo, 0, ',', '.') }} / {{ number_format($row->me_hsd + $row->ae_hsd + $row->boiler_hsd + $row->genset_consum_hsd, 0, ',', '.') }}</td>
                         @elseif($type === 'departure')
-                            <td class="p-2 text-sm">{{ isset($usedDepartures[$row->vessel_id.'|'.$row->departed_at]) ? 'Terpakai' : 'Belum terpakai' }}</td>
+                            <td class="p-2 text-sm">{{ isset($usedDepartures[$row->vessel_id.'|'.$row->destination.'|'.$row->departed_at]) ? 'Terpakai' : 'Belum terpakai' }}</td>
                         @endif
                         <td class="p-2">
                             @if($rowFlags)

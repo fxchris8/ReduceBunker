@@ -181,6 +181,39 @@ class ReportAnalysisTest extends TestCase
             ->assertOk()->assertSee('Terpakai')->assertSee('Belum terpakai');
     }
 
+    public function test_departure_usage_matches_destination_not_just_time(): void
+    {
+        $time = '2026-08-15 10:00:00';
+        DB::table('voyage_departure_reports')->insert([
+            ['source_key' => 'tst-used', 'vessel_id' => 'TST', 'destination' => 'TUAL',
+                'departed_at' => $time, 'payload' => '{}',
+                'created_at' => now(), 'updated_at' => now()],
+            ['source_key' => 'tst-orphan', 'vessel_id' => 'TST', 'destination' => 'BIAK',
+                'departed_at' => $time, 'payload' => '{}',
+                'created_at' => now(), 'updated_at' => now()],
+        ]);
+        DB::table('voyages')->insert([
+            'source_key' => 'tst-voy', 'vessel_id' => 'TST', 'departure_port' => 'AMBON',
+            'destination' => 'TUAL', 'departure_at' => $time, 'arrival_at' => '2026-08-16 10:00:00',
+            'distance_nm' => 300, 'total_mfo' => 0, 'total_hsd' => 100,
+            'source' => 'excel', 'arrival_payload' => '{}',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        try {
+            $html = $this->actingAs($this->user())
+                ->get('/report-analysis/data?type=departure&vessel_id=TST')->assertOk()->getContent();
+            $tualPos = strpos($html, 'TUAL');
+            $biakPos = strpos($html, 'BIAK');
+            $this->assertNotFalse($tualPos);
+            $this->assertNotFalse($biakPos);
+            $this->assertStringContainsString('Terpakai', substr($html, $tualPos, 2000));
+            $this->assertStringContainsString('Belum terpakai', substr($html, $biakPos, 2000));
+        } finally {
+            DB::table('voyages')->where('vessel_id', 'TST')->delete();
+            DB::table('voyage_departure_reports')->where('vessel_id', 'TST')->delete();
+        }
+    }
+
     public function test_vessel_scope_shows_rob_history(): void
     {
         $analysis = app(MaritimeReportService::class)->analyze(['scope' => 'vessel', 'vessel_id' => 'RET']);

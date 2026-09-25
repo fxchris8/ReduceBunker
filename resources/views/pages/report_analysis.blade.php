@@ -195,7 +195,7 @@
             @if(!isset($analysis['source_counts']['api'])) Data voyage API belum tersedia dalam pilihan ini; interpretasi model untuk data API perlu divalidasi lagi.@endif
         </p>
         <p class="mt-1 text-sm text-gray-600">Kecepatan efektif voyage = jarak tempuh (NM) ÷ ((Arrival − Departure) dalam jam). Contoh: 240 NM ÷ 20 jam = 12 knot. Nilai ini dapat mencakup waktu tunggu/operasi dan bukan kecepatan kapal saat benar-benar berlayar. Kecepatan armada dihitung dari total NM ÷ total jam, bukan rata-rata angka knot per baris. Untuk At Sea, speed pembanding = steam distance ÷ steam time, lalu dibandingkan dengan ship_speed tersimpan. Selisihnya tidak membuktikan kesalahan alat karena definisi speed bisa berbeda.</p>
-        <p class="mt-1 text-xs text-gray-600">Catatan asal data: ship_speed tersimpan dapat berasal dari impor historis; sinkronisasi API harian saat ini memperbarui jarak dan jam, tetapi belum selalu memperbarui kolom speed tersebut. Gunakan hasil jarak/jam untuk pemeriksaan utama.</p>
+        <p class="mt-1 text-xs text-gray-600">Catatan asal data: ship_speed tersimpan dapat berasal dari impor historis; sinkronisasi API harian kini ikut menyimpan ship_speed dan posisi laporan, tetapi baris lama dari impor historis bisa masih berupa hasil hitungan jarak/waktu. Gunakan hasil jarak/jam untuk pemeriksaan utama bila ragu.</p>
         <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             <p class="rounded border border-gray-200 p-3"><span class="block text-sm text-gray-600">Terpotong di awal</span><strong class="text-xl">{{ $q['clipped_start'] }}</strong></p>
             <p class="rounded border border-gray-200 p-3"><span class="block text-sm text-gray-600">Terpotong di akhir</span><strong class="text-xl">{{ $q['clipped_end'] }}</strong></p>
@@ -284,7 +284,7 @@
                 </p>
                 <p class="mt-1 text-xs text-gray-600">ROB berasal dari Arrival terakhir; bisa lebih lama daripada laporan harian terbaru.</p>
                 @if($analysis['latest']['rob_history'])
-                    <h3 class="mt-4 font-bold">Riwayat ROB (10 tiba terakhir)</h3>
+                    <h3 class="mt-4 font-bold">Riwayat ROB (10 tiba terakhir s.d. akhir periode)</h3>
                     <table class="mt-2 w-full text-left text-sm">
                         <thead class="border-b bg-gray-50"><tr><th class="p-2">Tiba</th><th class="p-2">Tujuan</th><th class="p-2 text-right">MFO (L)</th><th class="p-2 text-right">HSD (L)</th></tr></thead>
                         <tbody>@foreach($analysis['latest']['rob_history'] as $robRow)

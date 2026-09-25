@@ -103,6 +103,7 @@ class ApiSyncTest extends TestCase
             $this->assertEqualsWithDelta(1508.3, (float) $stored->total_mfo, 0.01);
         } finally {
             DB::table('voyages')->where('vessel_id', 'TST')->delete();
+            DB::table('voyage_departure_reports')->where('vessel_id', 'TST')->delete();
         }
     }
 
@@ -122,6 +123,7 @@ class ApiSyncTest extends TestCase
             $this->assertSame(1, $result['arrivals_skipped']);
         } finally {
             DB::table('voyages')->where('vessel_id', 'TST')->delete();
+            DB::table('voyage_departure_reports')->where('vessel_id', 'TST')->delete();
         }
     }
 
@@ -193,6 +195,7 @@ class ApiSyncTest extends TestCase
             $this->assertEqualsWithDelta(51828.0, (float) $stored[0]->rob_mfo, 0.01);
         } finally {
             DB::table('voyages')->where('vessel_id', 'TST')->delete();
+            DB::table('voyage_departure_reports')->where('vessel_id', 'TST')->delete();
         }
     }
 
@@ -226,6 +229,7 @@ class ApiSyncTest extends TestCase
             $this->assertSame(0, $dailyAgain['new']);
         } finally {
             DB::table('voyages')->where('vessel_id', 'TST')->delete();
+            DB::table('voyage_departure_reports')->where('vessel_id', 'TST')->delete();
             DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')->delete();
         }
     }
