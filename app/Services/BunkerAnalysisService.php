@@ -35,6 +35,63 @@ class BunkerAnalysisService
      *
      * @return array<string, int>
      */
+    /**
+     * Sinkron satu jenis dokumen harian (14=In Port / 16=At Sea) untuk satu tanggal.
+     *
+     * @return array{fetched: int, new: int, updated: int, unchanged: int, skipped: int, vessels: int}
+     */
+    public function syncDocumentForDate(Carbon $reportDate, int $reportId): array
+    {
+        $sessionType = $reportId === (int) config('services.bunker_api.sea_report_id', 16) ? 'sea' : 'port';
+        $reports = $this->fetchReport($reportDate, $reportId);
+        $snapshots = $this->aggregateSnapshots($reports, $reportDate, $sessionType, Carbon::now());
+
+        $stats = ['fetched' => count($reports), 'new' => 0, 'updated' => 0, 'unchanged' => 0,
+            'skipped' => max(0, count($reports) - count($snapshots)), 'vessels' => count($snapshots)];
+
+        if ($snapshots !== []) {
+            $vessels = array_column($snapshots, 'vessel_id');
+            $existing = DB::table('vessel_consumption_daily')
+                ->where('report_date', $reportDate->toDateString())
+                ->where('session_type', $sessionType)
+                ->whereIn('vessel_id', $vessels)
+                ->get()
+                ->keyBy('vessel_id');
+            $fingerprint = function (array $row): string {
+                $parts = [];
+                foreach (array_merge(self::CONSUMPTION_COLUMNS, ['ship_speed', 'position']) as $key) {
+                    $value = $row[$key] ?? null;
+                    // DB mengembalikan decimal sebagai string, snapshot sebagai float → samakan.
+                    $parts[$key] = is_numeric($value) ? number_format((float) $value, 2, '.', '') : (string) $value;
+                }
+                ksort($parts);
+
+                return md5(json_encode($parts));
+            };
+            foreach ($snapshots as $snapshot) {
+                $current = $existing->get($snapshot['vessel_id']);
+                if ($current === null) {
+                    $stats['new']++;
+                } elseif ($fingerprint((array) $current) !== $fingerprint($snapshot)) {
+                    $stats['updated']++;
+                } else {
+                    $stats['unchanged']++;
+                }
+            }
+            DB::table('vessel_consumption_daily')->upsert(
+                $snapshots,
+                ['report_date', 'vessel_id', 'session_type'],
+                array_merge(
+                    self::CONSUMPTION_COLUMNS,
+                    self::TEXT_COLUMNS,
+                    ['ship_speed', 'position', 'raw_payload', 'synced_at', 'updated_at']
+                )
+            );
+        }
+
+        return $stats;
+    }
+
     public function syncForDate(Carbon $reportDate): array
     {
         $syncedAt = Carbon::now();

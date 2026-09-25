@@ -259,7 +259,7 @@ class ReportAnalysisTest extends TestCase
 
     public function test_timeline_and_detail_exclude_future_arrivals(): void
     {
-        $future = DB::table('voyages')->where('arrival_at', '>', today('Asia/Jakarta')->toDateTimeString())
+        $future = DB::table('voyages')->where('arrival_at', '>', today('Asia/Jakarta')->endOfDay()->toDateTimeString())
             ->whereNotNull('departure_payload')->first();
         $this->assertNotNull($future);
         $detail = app(MaritimeReportService::class)->voyageDetail($future->id);

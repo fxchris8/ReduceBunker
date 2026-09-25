@@ -3,47 +3,80 @@
 namespace App\Services;
 
 use Carbon\Carbon;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
 class BunkerApiStatus
 {
+    private const PING_TIMEOUT_SECONDS = 3;
+
     /**
-     * Periksa cepat keterjangkauan API SPIL (pola pingSyncApi OCR-RPK).
-     * online=true bila host menjawab HTTP apa pun (termasuk 4xx/5xx —
-     * yang penting jalur jaringan hidup); false bila koneksi gagal/timeout.
+     * Dua pemeriksaan terpisah supaya jaringan tidak tertukar dengan API lambat:
+     * 1. TCP bisa.connect? → reachable (hijau/abu, bukan merah)
+     * 2. API menjawab cepat & sukses? → ready (hijau solid)
      *
-     * @return array{online: bool, latency_ms: ?int, message: string, checked_at: string}
+     * @return array{state: string, reachable: bool, ready: bool, latency_ms: ?int, message: string, checked_at: string}
      */
     public function ping(): array
     {
         $checkedAt = Carbon::now('Asia/Jakarta')->toDateTimeString();
-        $url = rtrim((string) config('services.bunker_api.base_url'), '/').'/get-bunker-analysis';
+        $baseUrl = rtrim((string) config('services.bunker_api.base_url'), '/');
+        $host = parse_url($baseUrl, PHP_URL_HOST) ?: '';
+        $port = (int) (parse_url($baseUrl, PHP_URL_PORT) ?: (str_starts_with($baseUrl, 'https') ? 443 : 80));
+
+        if ($host === '' || ! $this->tcpReachable($host, $port)) {
+            return $this->result('offline', false, false, null,
+                'Tidak ada koneksi ke server SPIL. Periksa wifi atau VPN perusahaan.', $checkedAt);
+        }
+
         $start = microtime(true);
         try {
-            $response = Http::connectTimeout(5)->timeout(10)->acceptJson()
+            $response = Http::connectTimeout(3)->timeout(3)->acceptJson()
                 ->withBody(json_encode([
                     'tanggal' => Carbon::today('Asia/Jakarta')->format('d/m/Y'),
                     'report_id' => (string) config('services.bunker_api.sea_report_id', 16),
                 ], JSON_THROW_ON_ERROR), 'application/json')
-                ->get($url);
+                ->get($baseUrl.'/get-bunker-analysis');
             $latency = (int) round((microtime(true) - $start) * 1000);
+            if ($response->successful()) {
+                return $this->result('ok', true, true, $latency,
+                    'Terhubung dan siap mengambil data SPIL.', $checkedAt);
+            }
 
-            return ['online' => true, 'latency_ms' => $latency,
-                'message' => "Terhubung ke API SPIL ({$response->status()}, {$latency} ms). Data siap disinkronkan.",
-                'checked_at' => $checkedAt];
-        } catch (ConnectionException) {
-            // Offline adalah kondisi normal (bukan error): cukup tampilkan di UI.
-            return ['online' => false, 'latency_ms' => null,
-                'message' => 'API SPIL tidak terjangkau. Periksa wifi/VPN perusahaan.',
-                'checked_at' => $checkedAt];
-        } catch (Throwable $exception) {
-            report($exception);
-
-            return ['online' => false, 'latency_ms' => null,
-                'message' => 'Cek status API gagal: '.mb_substr($exception->getMessage(), 0, 120),
-                'checked_at' => $checkedAt];
+            return $this->result('degraded', true, false, $latency,
+                'Server SPIL menjawab tetapi sedang bermasalah (kode '.$response->status().').', $checkedAt);
+        } catch (Throwable) {
+            // Jaringan sudah terbukti hidup di atas; jadi ini API lambat/busy, bukan offline.
+            return $this->result('slow', true, false, null,
+                'Jaringan ke SPIL tersambung, tetapi server belum merespons. Coba beberapa saat lagi.', $checkedAt);
         }
+    }
+
+    protected function tcpReachable(string $host, int $port): bool
+    {
+        $errno = 0;
+        $errstr = '';
+        $socket = @fsockopen($host, $port, $errno, $errstr, self::PING_TIMEOUT_SECONDS);
+        if ($socket === false) {
+            return false;
+        }
+        fclose($socket);
+
+        return true;
+    }
+
+    /**
+     * @return array{state: string, reachable: bool, ready: bool, latency_ms: ?int, message: string, checked_at: string}
+     */
+    private function result(string $state, bool $reachable, bool $ready, ?int $latency, string $message, string $checkedAt): array
+    {
+        return [
+            'state' => $state,
+            'reachable' => $reachable,
+            'ready' => $ready,
+            'latency_ms' => $latency,
+            'message' => $message,
+            'checked_at' => $checkedAt,
+        ];
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\BunkerApiStatus;
 use App\Services\MaritimeReportService;
+use App\Services\UnifiedReportSync;
 use App\Services\VoyageReconciliation;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -172,6 +173,17 @@ class ReportAnalysisController extends Controller
                 'port' => DB::table('vessel_consumption_daily')->where('session_type', 'port')->count(),
             ],
         ]);
+    }
+
+    /**
+     * Satu tombol: tarik keempat dokumen (Arrival, Departure, At Sea, In Port) sekaligus.
+     */
+    public function syncAll(Request $request, UnifiedReportSync $sync)
+    {
+        [$from, $to] = $this->syncRange($request);
+        $report = $sync->run(Carbon::parse($from, 'Asia/Jakarta'), Carbon::parse($to, 'Asia/Jakarta'));
+
+        return back()->with('sync_report', $report);
     }
 
     public function apiStatus(BunkerApiStatus $status)

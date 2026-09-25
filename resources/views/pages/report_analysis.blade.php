@@ -13,7 +13,10 @@
         <h1 class="text-2xl font-bold text-gray-900">Analisis Laporan Maritim</h1>
         <p class="mt-1 text-sm text-gray-600">Voyage dari Arrival yang punya kandidat Departure sumber (kapal, tujuan, waktu ≤30 hari). Pasangan belum bisa diverifikasi dengan nomor voyage karena Arrival tidak menyimpannya; catatan tanpa Departure sumber dikecualikan. At Sea dan In Port ditampilkan terpisah agar konsumsi tidak terhitung dua kali.</p>
         <a href="{{ route('report.analysis.data') }}" class="mt-3 inline-block rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Lihat semua data dan flag anomali</a>
-        <p class="mt-2 text-xs text-gray-600"><span id="api-status-dot" class="mr-1 inline-block h-2 w-2 rounded-full bg-gray-400"></span><span id="api-status-text">Memeriksa koneksi API SPIL…</span></p>
+        <p class="mt-2 flex items-center gap-1 text-xs text-gray-600">
+            <span id="api-status-dot" class="inline-block h-2 w-2 rounded-full bg-gray-400"></span>
+            <span id="api-status-text">Memeriksa koneksi ke server SPIL…</span>
+        </p>
         @if(isset($syncStatus) && count($syncStatus))
             <p class="mt-2 text-xs text-gray-600">Sinkron API terakhir:
                 @foreach($syncStatus as $sync)
@@ -29,32 +32,62 @@
 
     @can('admin-access')
         <details class="rounded border border-gray-200 bg-white p-5" open>
-            <summary class="cursor-pointer text-lg font-bold">Sinkron data API</summary>
-            <p class="mt-1 text-sm text-gray-600">Pilih rentang tanggal (maksimal 31 hari per klik; butuh wifi perusahaan). Untuk sebulan penuh atau lebih jalankan <code>bunker:sync-daily --month=YYYY-MM</code> di console agar terlihat progress bar-nya. Status tiap tanggal tercatat di bawah.</p>
-            <div class="mt-3 grid gap-3 md:grid-cols-2">
-                <form method="POST" action="{{ route('report.analysis.sync-summary') }}" class="flex flex-wrap items-end gap-2">
-                    @csrf
-                    <label class="block text-sm font-semibold">Dari
-                        <input type="date" name="from" value="{{ today('Asia/Jakarta')->toDateString() }}" required class="mt-1 rounded border border-gray-300 px-3 py-2 text-base">
-                    </label>
-                    <label class="block text-sm font-semibold">Sampai
-                        <input type="date" name="to" value="{{ today('Asia/Jakarta')->toDateString() }}" required class="mt-1 rounded border border-gray-300 px-3 py-2 text-base">
-                    </label>
-                    <button class="rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Sync Arrival/Departure</button>
-                </form>
-                <form method="POST" action="{{ route('report.analysis.sync-daily') }}" class="flex flex-wrap items-end gap-2">
-                    @csrf
-                    <label class="block text-sm font-semibold">Dari
-                        <input type="date" name="from" value="{{ today('Asia/Jakarta')->toDateString() }}" required class="mt-1 rounded border border-gray-300 px-3 py-2 text-base">
-                    </label>
-                    <label class="block text-sm font-semibold">Sampai
-                        <input type="date" name="to" value="{{ today('Asia/Jakarta')->toDateString() }}" required class="mt-1 rounded border border-gray-300 px-3 py-2 text-base">
-                    </label>
-                    <button class="rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Sync At Sea/In Port</button>
-                </form>
-            </div>
+            <summary class="cursor-pointer text-lg font-bold">Perbarui Data Laporan</summary>
+            <p class="mt-1 text-sm text-gray-600">Tarik keempat laporan sekaligus: kedatangan, keberangkatan, laporan harian di laut, dan laporan harian di pelabuhan. Butuh koneksi ke server SPIL.</p>
+            <form method="POST" action="{{ route('report.analysis.sync-all') }}" class="mt-3 flex flex-wrap items-end gap-3">
+                @csrf
+                <div class="flex flex-wrap gap-2">
+                    <span class="text-sm font-semibold">Periode cepat:</span>
+                    @foreach([7 => '7 hari', 14 => '2 minggu', 30 => '1 bulan'] as $days => $label)
+                        <button type="button" data-preset="{{ $days }}" class="preset-btn rounded border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-gray-50">{{ $label }}</button>
+                    @endforeach
+                </div>
+                <label class="block text-sm font-semibold">Dari
+                    <input type="date" id="sync-from" name="from" value="{{ today('Asia/Jakarta')->subDays(6)->toDateString() }}" required class="mt-1 rounded border border-gray-300 px-3 py-2 text-base">
+                </label>
+                <label class="block text-sm font-semibold">Sampai
+                    <input type="date" id="sync-to" name="to" value="{{ today('Asia/Jakarta')->toDateString() }}" required class="mt-1 rounded border border-gray-300 px-3 py-2 text-base">
+                </label>
+                <button class="rounded bg-red-700 px-5 py-2 font-semibold text-white hover:bg-red-800">Perbarui Semua Data</button>
+            </form>
+            <p class="mt-2 text-xs text-gray-600">Maksimal 30 hari setiap kali menekan tombol. Untuk lebih panjang, tekan berulang atau hubungi administrator.</p>
         </details>
     @endcan
+
+    @if(session('sync_report'))
+        @php $sr = session('sync_report'); @endphp
+        <section class="rounded border border-green-300 bg-white p-5" aria-labelledby="sync-result-title">
+            <h2 id="sync-result-title" class="text-lg font-bold">Hasil Pengambilan Data</h2>
+            <p class="mt-1 text-sm text-gray-600">
+                Periode {{ \Carbon\Carbon::parse($sr['from'])->translatedFormat('d M Y') }} – {{ \Carbon\Carbon::parse($sr['to'])->translatedFormat('d M Y') }} ({{ $sr['days'] }} hari).
+                @if($sr['total_failed'] > 0)<span class="font-semibold text-red-700">Sebagian gagal ({{ $sr['total_failed'] }}).</span>@endif
+            </p>
+            <div class="mt-3 overflow-x-auto">
+                <table class="w-full min-w-[640px] text-left text-sm">
+                    <thead class="border-b bg-gray-50">
+                        <tr><th class="p-2">Jenis Laporan</th><th class="p-2 text-right">Data Ditarik</th><th class="p-2 text-right">Baru</th><th class="p-2 text-right">Diperbarui</th><th class="p-2 text-right">Tetap Sama</th><th class="p-2 text-right">Dilewati</th><th class="p-2">Keterangan</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach($sr['documents'] as $doc)
+                            <tr class="border-b">
+                                <td class="p-2 font-semibold">{{ $doc['label'] }}</td>
+                                <td class="p-2 text-right">{{ number_format($doc['fetched'], 0, ',', '.') }}</td>
+                                <td class="p-2 text-right font-semibold text-green-700">{{ number_format($doc['new'], 0, ',', '.') }}</td>
+                                <td class="p-2 text-right">{{ number_format($doc['updated'], 0, ',', '.') }}</td>
+                                <td class="p-2 text-right">{{ number_format($doc['unchanged'], 0, ',', '.') }}</td>
+                                <td class="p-2 text-right">{{ number_format($doc['skipped'], 0, ',', '.') }}</td>
+                                <td class="p-2 text-sm text-gray-600">{{ $doc['error'] ?? 'Berhasil' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot class="border-t-2 bg-gray-50 font-semibold">
+                        <tr><td class="p-2">Total</td><td class="p-2 text-right">{{ number_format($sr['total_fetched'], 0, ',', '.') }}</td><td class="p-2 text-right">{{ number_format($sr['total_new'], 0, ',', '.') }}</td><td class="p-2 text-right">{{ number_format($sr['total_updated'], 0, ',', '.') }}</td><td class="p-2 text-right">{{ number_format($sr['total_unchanged'], 0, ',', '.') }}</td><td class="p-2 text-right">{{ number_format($sr['total_skipped'], 0, ',', '.') }}</td><td></td></tr>
+                    </tfoot>
+                </table>
+            </div>
+            <p class="mt-2 text-xs text-gray-600">"Baru" = data yang belum pernah tersimpan. "Diperbarui" = isi laporan direvisi. "Tetap sama" = data sudah sesuai, tidak ada perubahan. "Dilewati" = baris tidak lengkap atau tidak punya kode kapal.</p>
+        </section>
+    @endif
 
     <nav class="flex flex-wrap gap-2" aria-label="Jenis analisis">
         @foreach(['overall' => 'Keseluruhan', 'vessel' => 'Per kapal', 'route' => 'Per rute'] as $key => $label)
@@ -427,18 +460,32 @@
     if (!dot || !text) return;
     function check() {
         axios.get('{{ route('report.analysis.api-status') }}', { timeout: 15000 }).then(function (res) {
-            var online = res.data && res.data.online;
-            dot.className = 'mr-1 inline-block h-2 w-2 rounded-full ' + (online ? 'bg-green-600' : 'bg-amber-500');
-            text.textContent = online
-                ? 'API SPIL terhubung (' + res.data.latency_ms + ' ms). Data siap disinkronkan.'
-                : ((res.data && res.data.message) || 'API SPIL tidak terjangkau.');
+            var d = res.data || {};
+            var colors = { ok: 'bg-green-600', slow: 'bg-amber-500', degraded: 'bg-amber-500', offline: 'bg-gray-400' };
+            dot.className = 'inline-block h-2 w-2 rounded-full ' + (colors[d.state] || 'bg-gray-400');
+            text.textContent = d.message || 'Status koneksi tidak diketahui.';
         }).catch(function () {
-            dot.className = 'mr-1 inline-block h-2 w-2 rounded-full bg-amber-500';
-            text.textContent = 'API SPIL tidak terjangkau. Periksa wifi/VPN perusahaan.';
+            dot.className = 'inline-block h-2 w-2 rounded-full bg-gray-400';
+            text.textContent = 'Status koneksi tidak dapat diperiksa. Periksa wifi atau VPN perusahaan.';
         });
     }
     check();
     setInterval(check, 60000);
+
+    // Tombol periode cepat: mengisi tanggal otomatis lalu langsung mengirim.
+    var fromInput = document.getElementById('sync-from');
+    var toInput = document.getElementById('sync-to');
+    document.querySelectorAll('.preset-btn').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var to = new Date();
+            var from = new Date();
+            from.setDate(to.getDate() - (parseInt(button.dataset.preset, 10) - 1));
+            var iso = function (d) { return d.toISOString().slice(0, 10); };
+            fromInput.value = iso(from);
+            toInput.value = iso(to);
+            if (fromInput.form) fromInput.form.submit();
+        });
+    });
 })();
 </script>
 @endsection

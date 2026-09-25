@@ -28,6 +28,29 @@ class SummaryReportService
             'arrivals_new' => $stored['new']];
     }
 
+    /**
+     * Sinkron satu jenis dokumen (12=Departure / 13=Arrival) untuk satu tanggal.
+     *
+     * @return array{fetched: int, new: int, updated: int, unchanged: int, skipped: int}
+     */
+    public function syncDocumentForDate(Carbon $date, int $reportId): array
+    {
+        $rows = $this->fetch($date, $date, $reportId);
+
+        if ($reportId === (int) config('services.bunker_api.noon_arrival_id', 13)) {
+            $result = $this->storeArrivals($rows);
+
+            return ['fetched' => count($rows), 'new' => $result['new'],
+                'updated' => $result['updated'], 'unchanged' => $result['unchanged'],
+                'skipped' => $result['skipped']];
+        }
+
+        $result = $this->storeDepartures($rows);
+
+        return ['fetched' => count($rows), 'new' => $result['new'], 'updated' => $result['updated'],
+            'unchanged' => $result['unchanged'], 'skipped' => 0];
+    }
+
     private function fetch(Carbon $from, Carbon $to, int $reportId, ?string $vesselCode = null): array
     {
         $body = [
@@ -79,15 +102,52 @@ class SummaryReportService
             ];
         }
 
-        $new = 0;
+        $new = $updated = $unchanged = 0;
         if ($records !== []) {
             $keys = array_column($records, 'source_key');
-            $existing = DB::table('voyage_departure_reports')->whereIn('source_key', $keys)->count();
+            $existingRows = DB::table('voyage_departure_reports')->whereIn('source_key', $keys)
+                ->pluck('payload', 'source_key')->all();
+            foreach ($records as $record) {
+                if (! array_key_exists($record['source_key'], $existingRows)) {
+                    $new++;
+                } elseif ($this->payloadChanged($existingRows[$record['source_key']], $record['payload'])) {
+                    $updated++;
+                } else {
+                    $unchanged++;
+                }
+            }
             DB::table('voyage_departure_reports')->upsert($records, ['source_key'], ['payload', 'updated_at']);
-            $new = count($records) - $existing;
         }
 
-        return ['stored' => count($records), 'new' => $new];
+        return ['stored' => count($records), 'new' => $new, 'updated' => $updated, 'unchanged' => $unchanged];
+    }
+
+    /**
+     * Bandingkan isi payload secara semantik: kolom JSON MySQL menata ulang key
+     * dan format spasi saat dibaca, jadi perbandingan string mentah selalu beda.
+     */
+    private function payloadChanged(?string $existingJson, string $newJson): bool
+    {
+        $canonical = function (?string $json): string {
+            $decoded = json_decode((string) $json, true);
+            if (! is_array($decoded)) {
+                return (string) $decoded;
+            }
+            $sort = function (array $data) use (&$sort): array {
+                ksort($data);
+                foreach ($data as $key => $value) {
+                    if (is_array($value)) {
+                        $data[$key] = $sort($value);
+                    }
+                }
+
+                return $data;
+            };
+
+            return json_encode($sort($decoded), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        };
+
+        return $canonical($existingJson) !== $canonical($newJson);
     }
 
     /**
@@ -187,18 +247,28 @@ class SummaryReportService
             ];
         }
 
-        $new = 0;
+        $new = $updated = $unchanged = 0;
         if ($records !== []) {
             $keys = array_column($records, 'source_key');
-            $existing = DB::table('voyages')->whereIn('source_key', $keys)->count();
+            $existingRows = DB::table('voyages')->whereIn('source_key', $keys)
+                ->pluck('arrival_payload', 'source_key')->all();
+            foreach ($records as $record) {
+                if (! array_key_exists($record['source_key'], $existingRows)) {
+                    $new++;
+                } elseif ($this->payloadChanged($existingRows[$record['source_key']], $record['arrival_payload'])) {
+                    $updated++;
+                } else {
+                    $unchanged++;
+                }
+            }
             DB::table('voyages')->upsert($records, ['source_key'], [
                 'departure_at', 'duration_hours', 'distance_nm', 'average_speed_knots', 'total_mfo',
                 'total_hsd', 'rob_mfo', 'rob_hsd', 'arrival_payload', 'departure_payload', 'updated_at',
             ]);
-            $new = count($records) - $existing;
         }
 
-        return ['stored' => count($records), 'skipped' => $skipped, 'new' => $new];
+        return ['stored' => count($records), 'skipped' => $skipped, 'new' => $new,
+            'updated' => $updated, 'unchanged' => $unchanged];
     }
 
     private function value(array $row, string ...$names): mixed
