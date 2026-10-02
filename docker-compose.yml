@@ -47,6 +47,10 @@ services:
       - "traefik.http.middlewares.strip-bunkerai.stripprefix.prefixes=/bunkerai"
 
       - "traefik.http.services.bunkerai.loadbalancer.server.port=80"
+    
+    extra_hosts:
+      - "pe.spil.co.id:host-gateway"
+      - "px.spil.co.id:host-gateway"
 
 networks:
   traefik-net:
