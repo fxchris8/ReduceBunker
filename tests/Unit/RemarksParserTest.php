@@ -8,6 +8,22 @@ use Tests\TestCase;
 
 class RemarksParserTest extends TestCase
 {
+    public function test_decimal_measurements_in_crew_notes_are_not_event_times(): void
+    {
+        foreach (['Tambah LO ME : 15.5 liter', 'Main Bearing Temperature: No.1 72.50 C', 'Konsumsi oli 15.50 liter'] as $note) {
+            $parsed = $this->parser()->parse($note, null, Carbon::parse('2026-09-17'));
+            $this->assertSame([], $parsed['events'], $note);
+            $this->assertSame([], $parsed['unknown_codes'], $note);
+        }
+    }
+
+    public function test_free_text_after_a_clock_time_is_not_an_unknown_event_code(): void
+    {
+        $parsed = $this->parser()->parse('12.00 LT: kapal menunggu jadwal sandar');
+
+        $this->assertSame([], $parsed['unknown_codes']);
+    }
+
     private function parser(): RemarksParser
     {
         return app(RemarksParser::class);
@@ -63,7 +79,7 @@ class RemarksParserTest extends TestCase
 
         $fwe = array_values(array_filter($result['events'], fn ($e) => $e['code'] === 'FWE'));
         $this->assertTrue($fwe[0]['known']);
-        $this->assertSame('Selesai naik mesin', $fwe[0]['label']);
+        $this->assertSame('Selesai penggunaan mesin untuk manuver', $fwe[0]['label']);
     }
 
     public function test_it_summarises_port_phases(): void

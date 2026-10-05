@@ -21,7 +21,7 @@ class BunkerAnalysisService
         'steam_time',
         'steam_dist',
         'duration_manuev',
-        'ae_paralel_duration'
+        'ae_paralel_duration',
     ];
 
     /**
@@ -39,12 +39,7 @@ class BunkerAnalysisService
         'remarks',
     ];
 
-    /**
-     * Field harian 14/16 yang belum punya kolom. Semuanya dijumlahkan per kapal
-     * dan per tanggal, mengikuti perilaku REPORT_COLUMNS yang sudah ada.
-     *
-     * @var array<int, string>
-     */
+    /** @var array<int, string> Measurements from the selected daily snapshot. */
     private const REPORT_COLUMNS = [
         'selisih', 'excess_ae_hsd', 'excess_ae_mfo', 'excess_mefo', 'me_rpm', 'prop_slip',
         'daya_me_kw', 'daya_ae_1_kw', 'load_ae_1', 'load_ae_2', 'load_ae_3', 'load_ae_4',
@@ -97,6 +92,9 @@ class BunkerAnalysisService
      */
     public function ingestDocument(array $reports, Carbon $reportDate, int $reportId): array
     {
+        if (! array_key_exists($reportId, $this->reportSessions())) {
+            throw new RuntimeException('Jenis laporan harian tidak dikenal.');
+        }
         $sessionType = $reportId === (int) config('services.bunker_api.sea_report_id', 16) ? 'sea' : 'port';
         $snapshots = $this->aggregateSnapshots($reports, $reportDate, $sessionType, Carbon::now());
 
@@ -113,7 +111,8 @@ class BunkerAnalysisService
                 ->keyBy('vessel_id');
             $fingerprint = function (array $row): string {
                 $parts = [];
-                foreach (array_merge(self::CONSUMPTION_COLUMNS, self::mappedReportColumns(), ['ship_speed', 'position', 'fields_reported']) as $key) {
+                foreach (array_merge(self::CONSUMPTION_COLUMNS, self::ROB_COLUMNS, self::mappedReportColumns(),
+                    self::TEXT_COLUMNS, self::REPORT_TEXT_COLUMNS, ['ship_speed', 'position', 'fields_reported']) as $key) {
                     $value = $row[$key] ?? null;
                     // DB mengembalikan decimal sebagai string, snapshot sebagai float → samakan.
                     $parts[$key] = is_numeric($value) ? number_format((float) $value, 2, '.', '') : (string) $value;
@@ -126,7 +125,8 @@ class BunkerAnalysisService
                 $current = $existing->get($snapshot['vessel_id']);
                 if ($current === null) {
                     $stats['new']++;
-                } elseif ($fingerprint((array) $current) !== $fingerprint($snapshot)) {
+                } elseif ($fingerprint((array) $current) !== $fingerprint($snapshot)
+                    || json_decode((string) $current->raw_payload, true) != json_decode($snapshot['raw_payload'], true)) {
                     $stats['updated']++;
                 } else {
                     $stats['unchanged']++;
@@ -215,9 +215,9 @@ class BunkerAnalysisService
             ));
         }
 
-        $data = $response->json('data', []);
+        $data = $response->json('data');
 
-        if (! is_array($data)) {
+        if (! is_array($data) || ! array_is_list($data)) {
             throw new RuntimeException(sprintf('Format data API report_id %d tidak valid.', $reportId));
         }
 
@@ -225,8 +225,9 @@ class BunkerAnalysisService
     }
 
     /**
-     * API can send more than one record for the same vessel/session/date.
-     * Combine them before upserting so each daily snapshot remains complete.
+     * One report per vessel/session/date. Duplicate API joins must not add fuel,
+     * hours, RPM or load. Later submissions replace earlier versions for the
+     * same period; every received version remains available in raw_payload.
      *
      * @param  array<int, array<string, mixed>>  $reports
      * @return array<int, array<string, mixed>>
@@ -237,9 +238,11 @@ class BunkerAnalysisService
         string $sessionType,
         Carbon $syncedAt
     ): array {
-        $aggregated = [];
-
+        $byVessel = [];
         foreach ($reports as $report) {
+            if (! is_array($report)) {
+                continue;
+            }
             $vesselId = strtoupper(trim((string) ($report['vesselid'] ?? '')));
 
             if ($vesselId === '') {
@@ -251,67 +254,50 @@ class BunkerAnalysisService
                 continue;
             }
 
-            if (! isset($aggregated[$vesselId])) {
-                $aggregated[$vesselId] = array_merge(
-                    array_fill_keys(self::CONSUMPTION_COLUMNS, 0.0),
-                    array_fill_keys(self::ROB_COLUMNS, null),
-                    array_fill_keys(self::mappedReportColumns(), 0.0),
-                    array_fill_keys(self::TEXT_COLUMNS, null),
-                    array_fill_keys(self::REPORT_TEXT_COLUMNS, null),
-                    ['ship_speed' => null, 'position' => null, 'fields_reported' => 0,
-                        'raw_payload' => json_encode($report, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]
-                );
-            }
+            $byVessel[$vesselId][] = $report;
+        }
 
-            // Hitung berapa field numerik yang benar-benar dikirim API. Nilai
-            // yang tidak dikirim tetap 0 agar perhitungan lain tidak pecah, tapi
-            // fields_reported membolehkan pembaca tahu totalnya belum lengkap.
-            $reported = 0;
-            foreach (array_merge(self::CONSUMPTION_COLUMNS, self::REPORT_COLUMNS) as $column) {
-                if (isset($report[$column]) && trim((string) $report[$column]) !== '') {
-                    $reported++;
+        $snapshots = [];
+        foreach ($byVessel as $vesselId => $versions) {
+            usort($versions, fn ($a, $b) => (strtotime((string) ($a['tanggal'] ?? '')) ?: 0)
+                <=> (strtotime((string) ($b['tanggal'] ?? '')) ?: 0)
+                ?: (float) ($a['id'] ?? 0) <=> (float) ($b['id'] ?? 0)
+                ?: strcmp(json_encode($a), json_encode($b)));
+            $report = $versions[count($versions) - 1];
+            $raw = $report;
+            if (count($versions) > 1) {
+                $signatures = [];
+                foreach ($versions as $version) {
+                    unset($version['id'], $version['tanggal']);
+                    ksort($version);
+                    $signatures[] = json_encode($version);
                 }
+                $raw['_source_reports'] = $versions;
+                $raw['_selection'] = ['rule' => 'latest_submission',
+                    'conflicting' => count(array_unique($signatures)) > 1];
             }
-            $aggregated[$vesselId]['fields_reported'] += $reported;
-
-            $speed = $this->toFloatOrNull($report['ship_speed'] ?? null);
-            if ($speed !== null && $aggregated[$vesselId]['ship_speed'] === null) {
-                $aggregated[$vesselId]['ship_speed'] = $speed;
+            $snapshot = ['ship_speed' => $this->toFloatOrNull($report['ship_speed'] ?? null),
+                'position' => trim((string) ($report['position'] ?? $report['pos'] ?? '')) ?: null,
+                'fields_reported' => 0,
+                'raw_payload' => json_encode($raw, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)];
+            // Compatibility aliases used by the captured API exports.
+            $report['ae_paralel_duration'] ??= $report['ae_pararel_duration'] ?? null;
+            $report['prop_slip'] ??= $report['propeller_slip'] ?? null;
+            foreach (array_merge(self::CONSUMPTION_COLUMNS, self::REPORT_COLUMNS) as $column) {
+                $value = $this->toFloatOrNull($report[$column] ?? null);
+                if ($value !== null) {
+                    $snapshot['fields_reported']++;
+                }
+                $snapshot[self::COLUMN_ALIASES[$column] ?? $column] = $value ?? 0.0;
             }
             foreach (self::ROB_COLUMNS as $column) {
-                $rob = $this->toFloatOrNull($report[$column] ?? null);
-                if ($rob !== null) {
-                    $aggregated[$vesselId][$column] = $rob;
-                }
+                $snapshot[$column] = $this->toFloatOrNull($report[$column] ?? null);
             }
-            $position = trim((string) ($report['position'] ?? $report['pos'] ?? ''));
-            if ($aggregated[$vesselId]['position'] === null && $position !== '') {
-                $aggregated[$vesselId]['position'] = $position;
+            foreach (array_merge(self::REPORT_TEXT_COLUMNS, self::TEXT_COLUMNS) as $column) {
+                $snapshot[$column] = (in_array($column, self::REPORT_TEXT_COLUMNS, true)
+                    ? MaritimeNames::port($report[$column] ?? '') : trim((string) ($report[$column] ?? ''))) ?: null;
             }
-
-            foreach (self::CONSUMPTION_COLUMNS as $column) {
-                $aggregated[$vesselId][$column] += $this->toFloat($report[$column] ?? 0);
-            }
-
-            foreach (self::REPORT_COLUMNS as $column) {
-                $target = self::COLUMN_ALIASES[$column] ?? $column;
-                $aggregated[$vesselId][$target] += $this->toFloat($report[$column] ?? 0);
-            }
-
-            foreach (self::REPORT_TEXT_COLUMNS as $column) {
-                $value = trim((string) ($report[$column] ?? ''));
-                if ($aggregated[$vesselId][$column] === null && $value !== '') {
-                    $aggregated[$vesselId][$column] = $value;
-                }
-            }
-
-            foreach (self::TEXT_COLUMNS as $column) {
-                $value = trim((string) ($report[$column] ?? ''));
-
-                if ($aggregated[$vesselId][$column] === null && $value !== '') {
-                    $aggregated[$vesselId][$column] = $value;
-                }
-            }
+            $snapshots[$vesselId] = $snapshot;
         }
 
         $now = $syncedAt->toDateTimeString();
@@ -325,8 +311,8 @@ class BunkerAnalysisService
                 'created_at' => $now,
                 'updated_at' => $now,
             ]),
-            $aggregated,
-            array_keys($aggregated)
+            $snapshots,
+            array_keys($snapshots)
         );
     }
 
@@ -352,25 +338,5 @@ class BunkerAnalysisService
         }
 
         return is_numeric($value) ? (float) $value : null;
-    }
-
-    private function toFloat(mixed $value): float
-    {
-        if (is_numeric($value)) {
-            return (float) $value;
-        }
-
-        // Pemisah terakhir menang: '1.508,3' (ID) dan '1,508.3' (US) → 1508.3.
-        $value = trim((string) $value);
-        $lastComma = strrpos($value, ',');
-        $lastDot = strrpos($value, '.');
-        if ($lastComma !== false && ($lastDot === false || $lastComma > $lastDot)) {
-            $value = str_replace('.', '', $value);
-            $value = str_replace(',', '.', $value);
-        } else {
-            $value = str_replace(',', '', $value);
-        }
-
-        return is_numeric($value) ? (float) $value : 0.0;
     }
 }

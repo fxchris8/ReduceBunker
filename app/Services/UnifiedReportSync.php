@@ -25,7 +25,7 @@ class UnifiedReportSync
      *   total_new: int, total_updated: int, total_unchanged: int, total_failed: int
      * }
      */
-    public function run(Carbon $from, Carbon $to): array
+    public function run(Carbon $from, Carbon $to, ?callable $progress = null, bool $rebuildTrips = true): array
     {
         $days = $from->diffInDays($to) + 1;
         $totals = ['fetched' => 0, 'new' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0];
@@ -56,6 +56,7 @@ class UnifiedReportSync
                 foreach (['fetched', 'new', 'updated', 'unchanged', 'skipped'] as $field) {
                     $totals[$field] += $stats[$field];
                 }
+                $progress && $progress($doneToday + $failedToday);
             }
             DB::table('sync_progress')->where('sync_type', 'unified')
                 ->where('target_date', $date->toDateString())
@@ -84,7 +85,7 @@ class UnifiedReportSync
 
         // Leg → trip harus dihitung setelah semua dokumen masuk, karena sebuah
         // leg baru bisa terpasang ke keberangkatan yang disinkron hari ini.
-        $tripStats = $this->trips->rebuild();
+        $tripStats = $rebuildTrips ? $this->trips->rebuild() : ['trips' => null];
 
         return [
             'status' => $failed > 0 ? 'partial' : 'done',

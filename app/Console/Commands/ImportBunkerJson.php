@@ -59,7 +59,6 @@ class ImportBunkerJson extends Command
 
             if ($rows === []) {
                 $this->components->warn("{$label}: tidak ada baris data di {$file}");
-                $failed = true;
 
                 continue;
             }
@@ -69,14 +68,17 @@ class ImportBunkerJson extends Command
                 $stats = $summary->ingestDocument(Eav::pivot($rows), $reportId);
             } else {
                 $byDate = [];
+                $skippedDates = 0;
                 foreach (Eav::pivot($rows) as $row) {
-                    $date = $this->reportDate($row);
+                    $date = is_array($row) ? $this->reportDate($row, $summary) : null;
                     if ($date === null) {
+                        $skippedDates++;
+
                         continue;
                     }
                     $byDate[$date][] = $row;
                 }
-                $stats = ['vessels' => 0, 'skipped' => 0];
+                $stats = ['vessels' => 0, 'skipped' => $skippedDates];
                 foreach ($byDate as $date => $dated) {
                     $result = $daily->ingestDocument($dated, Carbon::parse($date, 'Asia/Jakarta'), $reportId);
                     $stats['vessels'] += $result['vessels'];
@@ -101,34 +103,25 @@ class ImportBunkerJson extends Command
      */
     private function read(string $path): array
     {
-        $decoded = json_decode((string) file_get_contents($path), true, 512, JSON_INVALID_UTF8_SUBSTITUTE);
-        if (! is_array($decoded)) {
-            throw new \RuntimeException('JSON tidak valid atau bukan objek/array');
-        }
-        if (isset($decoded['data']) && is_array($decoded['data'])) {
-            return array_values($decoded['data']);
+        $decoded = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+        $rows = is_array($decoded) && array_key_exists('data', $decoded) ? $decoded['data'] : $decoded;
+        if (! is_array($rows) || ! array_is_list($rows)) {
+            throw new \RuntimeException('Format JSON harus berupa array laporan atau objek dengan data array.');
         }
 
-        return array_values($decoded);
+        return $rows;
     }
 
-    private function reportDate(array $row): ?string
+    private function reportDate(array $row, SummaryReportService $summary): ?string
     {
-        foreach (['tanggal', 'report_date', 'reportdate'] as $key) {
+        // A reported period date wins over its submission timestamp. When only
+        // submission time exists, Jakarta date is a provisional assumption.
+        foreach (['report_date', 'reportdate', 'tanggal'] as $key) {
             if (empty($row[$key])) {
                 continue;
             }
-            $raw = trim((string) $row[$key]);
-            foreach (['d-m-Y H:i:s', 'd-m-Y H:i', 'd/m/Y H:i:s', 'd/m/Y H:i', 'Y-m-d H:i:s', 'Y-m-d'] as $format) {
-                try {
-                    return Carbon::createFromFormat($format, $raw, 'Asia/Jakarta')->toDateString();
-                } catch (Throwable) {
-                }
-            }
-            try {
-                return Carbon::parse($raw, 'Asia/Jakarta')->toDateString();
-            } catch (Throwable) {
-            }
+
+            return $summary->parseSourceDate($row[$key])?->toDateString();
         }
 
         return null;

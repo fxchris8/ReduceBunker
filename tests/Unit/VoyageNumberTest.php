@@ -8,6 +8,23 @@ use Tests\TestCase;
 
 class VoyageNumberTest extends TestCase
 {
+    public function test_repeated_voyage_across_legs_is_not_proof_of_duplicate_departure(): void
+    {
+        $this->assertSame([], app(VoyageNumber::class)->auditSequence([
+            ['departed_at' => '2026-09-01 08:00:00', 'seq' => 19, 'year' => 2026],
+            ['departed_at' => '2026-09-10 08:00:00', 'seq' => 19, 'year' => 2026],
+        ]));
+    }
+
+    public function test_unrecognised_number_formats_are_preserved_without_inventing_a_sequence(): void
+    {
+        foreach (['45992', 'kapal2 catatan 19', '2026', '0', '19/abc/9999'] as $raw) {
+            $parsed = app(VoyageNumber::class)->parse($raw, Carbon::parse('2026-09-17'));
+            $this->assertNull($parsed['seq'], $raw);
+            $this->assertSame(strtoupper($raw), $parsed['raw']);
+        }
+    }
+
     public function test_it_normalises_the_formats_people_actually_type(): void
     {
         $parser = app(VoyageNumber::class);
@@ -42,7 +59,7 @@ class VoyageNumberTest extends TestCase
         $this->assertStringContainsString('turun', $findings[0]['message']);
     }
 
-    public function test_it_flags_a_gap_meaning_a_missing_departure(): void
+    public function test_number_gap_is_a_review_hint_not_a_confirmed_missing_departure(): void
     {
         $parser = app(VoyageNumber::class);
         $findings = $parser->auditSequence([
@@ -52,7 +69,8 @@ class VoyageNumberTest extends TestCase
 
         $this->assertCount(1, $findings);
         $this->assertSame('voyage_lompat', $findings[0]['type']);
-        $this->assertStringContainsString('5 keberangkatan', $findings[0]['message']);
+        $this->assertStringContainsString('tidak membuktikan keberangkatan hilang', $findings[0]['message']);
+        $this->assertStringNotContainsString('5 keberangkatan', $findings[0]['message']);
     }
 
     public function test_it_does_not_compare_across_years(): void
@@ -66,16 +84,15 @@ class VoyageNumberTest extends TestCase
         $this->assertSame([], $findings, 'Nomor voyage berulang tiap tahun, jadi turun tahun tidak boleh dianggap keliru');
     }
 
-    public function test_it_flags_a_duplicate_voyage_number(): void
+    public function test_unknown_year_does_not_create_a_sequence_warning(): void
     {
         $parser = app(VoyageNumber::class);
         $findings = $parser->auditSequence([
-            ['departed_at' => '2026-09-01 08:00:00', 'seq' => 19, 'year' => 2026],
-            ['departed_at' => '2026-09-10 08:00:00', 'seq' => 19, 'year' => 2026],
+            ['departed_at' => '2026-09-01 08:00:00', 'seq' => 19, 'year' => null],
+            ['departed_at' => '2026-09-10 08:00:00', 'seq' => 17, 'year' => null],
         ]);
 
-        $this->assertNotEmpty($findings);
-        $this->assertSame('voyage_ganda', $findings[0]['type']);
+        $this->assertSame([], $findings);
     }
 
     /** @return array{0: int|null, 1: int|null} */

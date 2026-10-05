@@ -5,11 +5,11 @@ namespace App\Services;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class MaritimeReportService
 {
     private const MAX_SPEED_KNOTS = VoyageValidity::MAX_SPEED_KNOTS;
-    private const SUSPECT_ROB_COPY_MIN_LITERS = 10000;
 
     public function __construct(private VoyageValidity $validity) {}
 
@@ -20,31 +20,25 @@ class MaritimeReportService
         $scope = $filters['scope'] ?? 'overall';
         $specs = $this->shipParticulars();
         $names = DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all();
-        $catalog = DB::table('voyages')->select('vessel_id')->distinct()->orderBy('vessel_id')->pluck('vessel_id')
+        $catalog = DB::table('voyages')->select('vessel_id')
+            ->union(DB::table('vessel_consumption_daily')->select('vessel_id'))
+            ->union(DB::table('vessels')->select('vessel_id'))->orderBy('vessel_id')->pluck('vessel_id')
             ->map(fn ($id) => ['id' => $id, 'name' => $names[$id] ?? $specs[$id]['name'] ?? $id])->all();
         $routeOptions = DB::table('voyages')->select('departure_port', 'destination')
             ->whereNotNull('departure_at')->distinct()->orderBy('departure_port')->orderBy('destination')->get()
             ->map(fn ($row) => ['key' => $row->departure_port.'|'.$row->destination,
                 'label' => $row->departure_port.' → '.$row->destination])->all();
 
-        $vesselId = $scope === 'vessel' ? ($filters['vessel_id'] ?? ($catalog[0]['id'] ?? null)) : null;
-        $routeKey = $scope === 'route' ? ($filters['route_key'] ?? ($routeOptions[0]['key'] ?? null)) : null;
-        if ($scope === 'vessel' && !in_array($vesselId, array_column($catalog, 'id'), true)) {
-            $vesselId = null;
+        $vesselId = $scope === 'vessel' ? MaritimeNames::vessel($filters['vessel_id'] ?? ($catalog[0]['id'] ?? '')) ?: null : null;
+        $routeKey = $scope === 'route' ? MaritimeNames::route($filters['route_key'] ?? ($routeOptions[0]['key'] ?? null)) : null;
+        if ($scope === 'vessel' && $vesselId !== null && ! in_array($vesselId, array_column($catalog, 'id'), true)) {
+            throw ValidationException::withMessages(['vessel_id' => 'Kapal yang dipilih tidak ditemukan. Pilih kapal dari daftar.']);
         }
-        if ($scope === 'route' && !in_array($routeKey, array_column($routeOptions, 'key'), true)) {
-            $routeKey = null;
+        if ($scope === 'route' && $routeKey !== null && ! in_array($routeKey, array_column($routeOptions, 'key'), true)) {
+            throw ValidationException::withMessages(['route_key' => 'Rute yang dipilih tidak ditemukan. Pilih rute dari daftar.']);
         }
 
-        $query = DB::table('voyages')
-            ->where('arrival_at', '>=', $start->toDateTimeString())
-            ->where(function ($query) use ($start, $end) {
-                $query->where('departure_at', '<=', $end->toDateTimeString())
-                    ->orWhere(function ($query) use ($start, $end) {
-                        $query->whereNull('departure_at')->whereBetween('arrival_at', [$start, $end]);
-                    })
-                    ->orWhere('arrival_at', '>', $end->toDateTimeString());
-            });
+        $query = DB::table('voyages')->whereBetween('arrival_at', [$start, $end]);
         if ($vesselId) {
             $query->where('vessel_id', $vesselId);
         }
@@ -73,63 +67,34 @@ class MaritimeReportService
         $valid = collect();
         $quality = ['clipped_start' => 0, 'clipped_end' => 0, 'future_arrival' => 0,
             'missing_departure' => 0, 'invalid_speed' => 0, 'suspect_rob_copy' => 0,
-            'low_mfo' => 0, 'daily_speed' => 0];
+            'zero_fuel' => 0, 'unmeasured_time' => 0, 'low_mfo' => 0, 'daily_speed' => 0];
+        $quality['unreadable_port'] = 0;
         $anomalies = [];
         foreach ($query->orderBy('arrival_at')->get() as $row) {
             $departure = $row->departure_at ? Carbon::parse($row->departure_at) : null;
             $arrival = $row->arrival_at ? Carbon::parse($row->arrival_at) : null;
-            if ($arrival && $arrival->gt(today('Asia/Jakarta')->endOfDay())) {
-                $quality['future_arrival']++;
-                $anomalies[] = $this->anomaly($row, 'Arrival di masa depan',
-                    'Tanggal tiba '.$arrival->toDateTimeString().' melewati hari ini; periksa apakah ini rencana atau salah input.'
-                    .($departure ? '' : ' Departure juga belum ditemukan.').' Tidak dihitung.');
-                continue;
-            }
-            if (!$row->departure_payload || !$departure || !$arrival || $arrival->lte($departure)) {
-                $quality['missing_departure']++;
-                $anomalies[] = $this->anomaly($row, 'Waktu tidak lengkap', !$row->departure_payload
-                    ? 'Laporan Departure sumber tidak ditemukan; waktu berangkat hasil inferensi (jika ada) tidak dipakai. Durasi dan speed voyage belum terverifikasi.'
-                    : 'Arrival tidak sesudah Departure; periksa tanggal dan jam laporan.');
-                continue;
-            }
-            if ($departure->lt($start)) {
-                $quality['clipped_start']++;
-                $anomalies[] = $this->anomaly($row, 'Terpotong awal periode',
-                    'Berangkat sebelum '.$start->toDateString().'; dikeluarkan agar voyage parsial tidak masuk ringkasan.');
-                continue;
-            }
-            if ($arrival->gt($end)) {
-                $quality['clipped_end']++;
-                $anomalies[] = $this->anomaly($row, 'Terpotong akhir periode',
-                    'Tiba sesudah '.$end->toDateString().'; dikeluarkan agar voyage parsial tidak masuk ringkasan.');
-                continue;
-            }
-            $hours = $departure->diffInMinutes($arrival) / 60;
+            $hours = $departure && $arrival ? ($arrival->timestamp - $departure->timestamp) / 3600 : null;
             $distance = (float) $row->distance_nm;
-            $speed = $hours > 0 ? $distance / $hours : 0;
-            // Batas kecepatan mengikuti VoyageValidity supaya daftar voyage yang
-            // lolos di halaman ini sama dengan yang dipakai angka manajemen.
-            if ($distance <= 0 || $speed < VoyageValidity::MIN_SPEED_KNOTS || $speed > self::MAX_SPEED_KNOTS) {
-                $quality['invalid_speed']++;
-                $anomalies[] = $this->anomaly($row, 'Jarak / kecepatan tidak wajar',
-                    sprintf('%.1f NM ÷ %.1f jam = %.1f knot; di luar batas tinjauan %d–%d knot. Periksa jarak dan waktu sumber.',
-                        $distance, $hours, $speed, VoyageValidity::MIN_SPEED_KNOTS, self::MAX_SPEED_KNOTS),
-                    $speed, $hours);
+            $reason = $this->validity->reason($row);
+            if ($reason !== null) {
+                $key = match ($reason['code']) {
+                    'kedatangan_di_masa_depan' => 'future_arrival',
+                    'jarak_kosong', 'kecepatan_tidak_masuk_akal' => 'invalid_speed',
+                    'bahan_bakar_nol' => 'zero_fuel',
+                    'konsumsi_sama_rob' => 'suspect_rob_copy',
+                    'waktu_belum_terukur' => 'unmeasured_time',
+                    'pelabuhan_belum_terbaca' => 'unreadable_port',
+                    default => 'missing_departure',
+                };
+                $quality[$key]++;
+                $anomalies[] = $this->anomaly($row, $reason['label'],
+                    $reason['label'].'. Tidak masuk kelompok data ringkasan sementara; bukan vonis kesalahan laporan.',
+                    $this->validity->hasReportedEventTimes($row) && $hours > 0 ? $distance / $hours : null,
+                    $this->validity->hasReportedEventTimes($row) ? $hours : null);
+
                 continue;
             }
-            $arrivalPayload = json_decode($row->arrival_payload ?? '', true);
-            $mainEngineHsd = $arrivalPayload['M/E HSD CONSUMPTION AT SEA'] ?? null;
-            $arrivalRobHsd = $arrivalPayload['ROB HSD'] ?? null;
-            if (is_numeric($mainEngineHsd) && is_numeric($arrivalRobHsd)
-                && (float) $mainEngineHsd >= self::SUSPECT_ROB_COPY_MIN_LITERS
-                && abs((float) $mainEngineHsd - (float) $arrivalRobHsd) < 0.01) {
-                $quality['suspect_rob_copy']++;
-                $anomalies[] = $this->anomaly($row, 'Konsumsi sama dengan ROB',
-                    'M/E HSD At Sea '.number_format((float) $mainEngineHsd, 0, ',', '.').
-                    ' L persis sama dengan ROB HSD Arrival; kemungkinan nilai saldo tersalin ke kolom konsumsi. Verifikasi laporan sumber sebelum menghitung atau melatih model.',
-                    $speed, $hours);
-                continue;
-            }
+            $speed = $this->validity->speedKnots($row);
             $row->duration_hours = round($hours, 2);
             $row->average_speed_knots = round($speed, 2);
             $valid->push($row);
@@ -149,11 +114,13 @@ class MaritimeReportService
         foreach ($valid->groupBy(fn ($row) => $row->vessel_id.'|'.$row->departure_port.'|'.$row->destination) as $rows) {
             if ($rows->count() < 5) {
                 $fuelAssessment['not_assessed'] += $rows->count();
+
                 continue;
             }
             $median = $rows->map(fn ($row) => ((float) $row->total_mfo + (float) $row->total_hsd) / $row->distance_nm)->median();
             if ($median <= 0) {
                 $fuelAssessment['not_assessed'] += $rows->count();
+
                 continue;
             }
             $fuelAssessment['assessed'] += $rows->count();
@@ -164,8 +131,8 @@ class MaritimeReportService
                 }
                 $quality['fuel_outlier']++;
                 $anomalies[] = $this->anomaly($row, 'Konsumsi perlu ditinjau',
-                    sprintf('%.1f L/NM vs median %.1f L/NM dari %d voyage kapal pada rute sama (%.1fx). Periksa isian BBM, muatan, dan kondisi operasi; penyebab belum diketahui.',
-                        $rate, $median, $rows->count(), $rate / $median), $row->average_speed_knots, $row->duration_hours);
+                    sprintf('Pemakaian perjalanan ini setara %s liter per 100 mil laut; nilai tengah dari %d perjalanan kapal yang sama pada rute ini setara %s liter. Angkanya berbeda cukup jauh untuk dicek, tetapi belum berarti boros atau salah. Lihat isian BBM, muatan, cuaca, dan kegiatan kapal.',
+                        number_format($rate * 100, 0, ',', '.'), $rows->count(), number_format($median * 100, 0, ',', '.')), $row->average_speed_knots, $row->duration_hours);
             }
         }
 
@@ -173,6 +140,7 @@ class MaritimeReportService
         $byRoute = $valid->groupBy(fn ($row) => $row->departure_port.'|'.$row->destination)
             ->map(function ($rows, $key) {
                 [$origin, $destination] = explode('|', $key, 2);
+
                 return ['key' => $key, 'origin' => $origin, 'destination' => $destination,
                     ...$this->summarize($rows)];
             })->sortByDesc('voyages')->values()->all();
@@ -195,7 +163,7 @@ class MaritimeReportService
             $executive[] = 'Rute tersibuk: '.$byRoute[0]['origin'].' → '.$byRoute[0]['destination'].' ('.$byRoute[0]['voyages'].' voyage, rata-rata '.number_format($byRoute[0]['duration_hours'] / $byRoute[0]['voyages'], 1, ',', '.').' jam).';
         }
         if ($quality['invalid_speed'] || $quality['fuel_outlier'] || $quality['suspect_rob_copy']) {
-            $executive[] = 'Prioritas verifikasi: '.$quality['invalid_speed'].' jarak/speed tidak wajar, '.$quality['suspect_rob_copy'].' kemungkinan salah salin ROB, dan '.$quality['fuel_outlier'].' konsumsi di luar pola kapal-rute. Buka daftar temuan untuk melihat sumbernya.';
+            $executive[] = 'Yang perlu dicek: '.$quality['invalid_speed'].' laporan dengan jarak atau kecepatan di luar batas sementara, '.$quality['suspect_rob_copy'].' laporan dengan angka konsumsi sama dengan sisa stok, dan '.$quality['fuel_outlier'].' perjalanan dengan BBM per jarak berbeda jauh dari perjalanan kapal yang sama pada rute yang sama. Buka laporan sumber sebelum menyimpulkan ada kesalahan.';
         }
         if ($quality['low_mfo']) {
             $executive[] = $quality['low_mfo'].' voyage MFO hampir nol pada kapal yang biasanya memakai MFO. Nilainya tetap dihitung; periksa jenis BBM atau kelengkapan Arrival sebelum memakai total konsumsi.';
@@ -203,16 +171,16 @@ class MaritimeReportService
         if ($quality['future_arrival']) {
             $executive[] = $quality['future_arrival'].' catatan memiliki Arrival di masa depan dan tidak dihitung; verifikasi statusnya sebagai rencana atau kesalahan tanggal.';
         }
-        if ($valid->isNotEmpty() && !$valid->contains(fn ($row) => $row->source === 'api')) {
+        if ($valid->isNotEmpty() && $valid->every(fn ($row) => $row->source === 'excel')) {
             $executive[] = 'Semua voyage dalam pilihan ini masih berasal dari impor Excel. Perilaku data API mendatang belum terbukti sama.';
         }
-        $completedMonths = array_values(array_filter($monthly, fn ($item) => !$item['partial_period']));
+        $completedMonths = array_values(array_filter($monthly, fn ($item) => ! $item['partial_period']));
         if (count($completedMonths) >= 2) {
             $recent = $completedMonths[count($completedMonths) - 1];
             $previous = $completedMonths[count($completedMonths) - 2];
             if ($recent['voyages'] >= 5 && $previous['voyages'] >= 5 && $previous['liters_per_nm'] > 0) {
                 $change = ($recent['liters_per_nm'] / $previous['liters_per_nm'] - 1) * 100;
-                $executive[] = sprintf('Bulan lengkap terakhir %s: %.1f L/NM (%d voyage), %s %.1f%% dari %s (%.1f L/NM; %d voyage). Ini perubahan deskriptif, bukan bukti perubahan efisiensi.',
+                $executive[] = sprintf('Bulan lengkap terakhir %s: %.1f liter per mil laut (%d perjalanan), %s %.1f%% dari %s (%.1f liter per mil laut; %d perjalanan). Artinya BBM per jarak berubah, bukan total BBM. Kapal dan rute yang berbeda bisa menjelaskan perubahan ini; belum tentu lebih hemat atau boros.',
                     $recent['month'], $recent['liters_per_nm'], $recent['voyages'],
                     $change >= 0 ? 'naik' : 'turun', abs($change), $previous['month'],
                     $previous['liters_per_nm'], $previous['voyages']);
@@ -256,7 +224,7 @@ class MaritimeReportService
             $quality['daily_speed'] = count($dailySpeedAnomalies);
             array_push($anomalies, ...$dailySpeedAnomalies);
         }
-        array_unshift($executive, $summary['voyages'].' voyage lengkap dianalisis; '.array_sum($quality).' catatan perlu ditinjau. Catatan batas periode bukan kesalahan laporan.');
+        array_unshift($executive, $summary['voyages'].' perjalanan lengkap masuk hitungan; '.array_sum($quality).' catatan untuk pemeriksaan sumber. Satu laporan bisa punya beberapa catatan; jumlah ini bukan jumlah kesalahan yang sudah terbukti.');
         if ($quality['daily_speed']) {
             $executive[] = $quality['daily_speed'].' laporan At Sea memiliki speed yang perlu dicek terhadap jarak dan waktu layar.';
         }
@@ -281,14 +249,14 @@ class MaritimeReportService
     public function voyageDetail(int $id): ?array
     {
         $row = DB::table('voyages')->where('id', $id)->first();
-        if (!$row) {
+        if (! $row) {
             return null;
         }
         $departure = $row->departure_at ? Carbon::parse($row->departure_at) : null;
         $arrival = $row->arrival_at ? Carbon::parse($row->arrival_at) : null;
-        $futureArrival = (bool) ($arrival && $arrival->gt(today('Asia/Jakarta')->endOfDay()));
+        $futureArrival = (bool) ($arrival && $arrival->gt(now()));
         $verified = (bool) ($row->departure_payload && $departure && $arrival
-            && $arrival->gt($departure) && !$futureArrival);
+            && $arrival->gt($departure) && ! $futureArrival && $this->validity->hasReportedEventTimes($row));
         $hours = $verified ? $departure->diffInMinutes($arrival) / 60 : null;
         $distance = (float) $row->distance_nm;
         $speed = $verified && $hours > 0 ? $distance / $hours : null;
@@ -325,10 +293,10 @@ class MaritimeReportService
             ->whereNotNull('departure_payload')->whereNotNull('departure_at')->whereNotNull('arrival_at')
             ->where('arrival_at', '>=', $start->toDateTimeString())
             ->where('departure_at', '<=', $end->toDateTimeString())
-            ->where('arrival_at', '<=', today('Asia/Jakarta')->endOfDay()->toDateTimeString())
+            ->where('arrival_at', '<=', now()->toDateTimeString())
             ->orderBy('departure_at')->get()
             ->filter(fn ($row) => Carbon::parse($row->arrival_at)->gt(Carbon::parse($row->departure_at))
-                && (float) $row->distance_nm > 0)->values();
+                && (float) $row->distance_nm > 0 && $this->validity->hasReportedEventTimes($row))->values();
 
         $daily = DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId)
             ->whereBetween('report_date', [$start->toDateString(), $end->toDateString()])
@@ -384,7 +352,7 @@ class MaritimeReportService
         foreach ($events as $event) {
             if ($event['start']->gt($cursor) && $cursor->diffInHours($event['start']) > 26) {
                 $segments[] = ['kind' => 'unknown', 'label' => 'Tidak ada laporan',
-                    'detail' => 'Tidak disimpulkan — tidak ada voyage maupun laporan harian tercatat.',
+                    'detail' => 'Belum ada laporan perjalanan atau pelabuhan yang mengisi bagian waktu ini. Kita belum bisa menyimpulkan kegiatan kapal.',
                     'from' => $cursor->toDateTimeString(), 'to' => $event['start']->toDateTimeString(),
                     'voyage_id' => null];
             }
@@ -409,7 +377,7 @@ class MaritimeReportService
                     .($lastDaily->position ? ' — '.$lastDaily->position : ''),
                 'ship_speed' => $lastDaily->ship_speed === null ? null : round((float) $lastDaily->ship_speed, 1)];
         }
-        if ($lastVoyage && (!$lastDaily || Carbon::parse($lastVoyage->arrival_at)->toDateString() > substr((string) $lastDaily->report_date, 0, 10))) {
+        if ($lastVoyage && (! $lastDaily || Carbon::parse($lastVoyage->arrival_at)->toDateString() > substr((string) $lastDaily->report_date, 0, 10))) {
             $current = ['date' => Carbon::parse($lastVoyage->arrival_at)->toDateString(),
                 'label' => 'Tiba di '.$lastVoyage->destination.' (voyage '.$lastVoyage->departure_port.' → '.$lastVoyage->destination.')',
                 'ship_speed' => null];
@@ -444,16 +412,14 @@ class MaritimeReportService
             $distance = (float) $row->steam_dist;
             $derived = $hours > 0 ? $distance / $hours : null;
             $reported = $row->ship_speed === null ? null : (float) $row->ship_speed;
-            if ($hours > 0 && $distance > 0
-                && ($derived >= 1 && $derived <= self::MAX_SPEED_KNOTS)
-                && ($reported === null || ($reported >= 1 && $reported <= self::MAX_SPEED_KNOTS))
-                && ($reported === null || abs($derived - $reported) <= 2)) {
+            if ($hours <= 0 || $distance <= 0 || $reported === null || $reported <= 0
+                || abs($derived - $reported) <= 3) {
                 continue;
             }
             $reason = sprintf('At Sea: %.1f NM ÷ %.1f jam = %s knot; ship_speed tersimpan %s knot. ',
                 $distance, $hours, $derived === null ? 'tidak dapat dihitung' : number_format($derived, 1),
                 $reported === null ? 'tidak ada' : number_format($reported, 1));
-            $reason .= 'Nilai di luar 1–25 knot atau selisih sumber >2 knot; periksa jarak, jam layar, dan laporan asli.';
+            $reason .= 'Dua angka kecepatan berbeda lebih dari 3 knot. Cek apakah angka kru dan hasil hitung merangkum waktu serta jarak yang sama; perbedaan ini belum membuktikan salah input.';
             $anomalies[] = [
                 'id' => 'SEA-'.$row->id, 'type' => 'Speed At Sea perlu ditinjau', 'source' => 'DB harian',
                 'vessel' => $row->vessel_id, 'route' => $row->position ?: 'Laporan At Sea',
@@ -461,6 +427,7 @@ class MaritimeReportService
                 'hours' => $hours, 'speed' => $derived, 'reason' => $reason,
             ];
         }
+
         return $anomalies;
     }
 
@@ -468,6 +435,8 @@ class MaritimeReportService
     {
         $distance = (float) $rows->sum('distance_nm');
         $hours = (float) $rows->sum('duration_hours');
+        $speedHours = (float) $rows->sum(fn ($row) => $this->validity->speedHours($row) ?? 0);
+        $fallbacks = $rows->filter(fn ($row) => $this->validity->speedHours($row) !== (float) ($row->at_sea_hours ?? 0))->count();
         $mfo = (float) $rows->sum('total_mfo');
         $hsd = (float) $rows->sum('total_hsd');
         $me = 0.0;
@@ -485,9 +454,13 @@ class MaritimeReportService
 
         return [
             'voyages' => $rows->count(), 'distance_nm' => round($distance, 1),
+            'avg_distance_nm' => $rows->isNotEmpty() ? round($distance / $rows->count(), 2) : null,
             'duration_hours' => round($hours, 1), 'mfo_l' => round($mfo), 'hsd_l' => round($hsd),
             'me_l' => round($me), 'ae_l' => round($ae), 'other_l' => round($other),
-            'speed_knots' => $hours > 0 ? round($distance / $hours, 1) : null,
+            'speed_knots' => $speedHours > 0 ? round($distance / $speedHours, 1) : null,
+            'speed_hours' => round($speedHours, 1),
+            'speed_fallback_legs' => $fallbacks,
+            'calendar_speed_knots' => $hours > 0 ? round($distance / $hours, 1) : null,
             'liters_per_nm' => $distance > 0 ? round(($mfo + $hsd) / $distance, 2) : null,
         ];
     }
@@ -534,7 +507,7 @@ class MaritimeReportService
     {
         $total = ['me' => 0.0, 'ae' => 0.0, 'other' => 0.0];
         foreach ($payloads as $payload) {
-            if (!is_array($payload)) {
+            if (! is_array($payload)) {
                 continue;
             }
             $engines = $this->engineFuel($payload);
@@ -553,9 +526,9 @@ class MaritimeReportService
             $query->where('vessel_id', $vesselId);
         }
 
-        return $query->selectRaw("session_type, COUNT(*) AS reports,
+        return $query->selectRaw('session_type, COUNT(*) AS reports,
             SUM(me_mfo + ae_mfo + boiler_mfo) AS mfo_l,
-            SUM(me_hsd + ae_hsd + boiler_hsd + genset_consum_hsd) AS hsd_l")
+            SUM(me_hsd + ae_hsd + boiler_hsd + genset_consum_hsd) AS hsd_l')
             ->groupBy('session_type')->get()->keyBy('session_type')->map(fn ($row) => [
                 'reports' => (int) $row->reports, 'mfo_l' => round($row->mfo_l), 'hsd_l' => round($row->hsd_l),
             ])->all();
@@ -564,7 +537,7 @@ class MaritimeReportService
     private function shipParticulars(): array
     {
         $path = base_path('ship-particular.csv');
-        if (!is_file($path) || !($handle = fopen($path, 'r'))) {
+        if (! is_file($path) || ! ($handle = fopen($path, 'r'))) {
             return [];
         }
         $headers = fgetcsv($handle);
@@ -575,7 +548,7 @@ class MaritimeReportService
                 continue;
             }
             $row = array_combine($headers, $values);
-            if (!$row || !$row['vesselid']) {
+            if (! $row || ! $row['vesselid']) {
                 continue;
             }
             $power = strtoupper(str_replace(',', '', $row['vcmainpower'] ?? ''));
@@ -598,7 +571,7 @@ class MaritimeReportService
     private function similarShips(string $vesselId, Collection $selected, array $specs, Carbon $start, Carbon $end): array
     {
         $reference = $specs[$vesselId] ?? null;
-        if (!$reference || $reference['gt'] <= 0 || $reference['power_kw'] <= 0) {
+        if (! $reference || $reference['gt'] <= 0 || $reference['power_kw'] <= 0) {
             return [];
         }
         $routes = $selected->groupBy(fn ($row) => $row->departure_port.'|'.$row->destination);
@@ -617,12 +590,13 @@ class MaritimeReportService
         $comparisons = [];
         foreach ($rows->groupBy('vessel_id') as $id => $voyages) {
             $matching = $voyages->filter(function ($row) use ($routes) {
-                if (!$row->departure_at || !$row->arrival_at || $row->distance_nm <= 0
+                if (! $row->departure_at || ! $row->arrival_at || $row->distance_nm <= 0
                     || Carbon::parse($row->arrival_at)->lte(Carbon::parse($row->departure_at))) {
                     return false;
                 }
                 $hours = Carbon::parse($row->departure_at)->diffInMinutes(Carbon::parse($row->arrival_at)) / 60;
                 $speed = $hours > 0 ? (float) $row->distance_nm / $hours : 0;
+
                 return $routes->has($row->departure_port.'|'.$row->destination)
                     && $speed >= 1 && $speed <= self::MAX_SPEED_KNOTS;
             });

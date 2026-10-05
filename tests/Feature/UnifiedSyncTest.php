@@ -54,10 +54,7 @@ class UnifiedSyncTest extends TestCase
         $this->fakeApi();
 
         try {
-            $response = $this->actingAs($this->user())
-                ->post(route('report.analysis.sync-all'), ['from' => '2026-09-18', 'to' => '2026-09-18'])
-                ->assertRedirect();
-            $report = $response->getSession()->get('sync_report');
+            $report = app(\App\Services\UnifiedReportSync::class)->run(Carbon::parse('2026-09-18'), Carbon::parse('2026-09-18'));
 
             $this->assertNotNull($report);
             $this->assertSame(4, count($report['documents']));
@@ -108,9 +105,7 @@ class UnifiedSyncTest extends TestCase
             'http://bunker.test/get-bunker-analysis' => Http::response(['data' => []]),
         ]);
 
-        $report = $this->actingAs($this->user())
-            ->post(route('report.analysis.sync-all'), ['from' => '2026-09-18', 'to' => '2026-09-18'])
-            ->getSession()->get('sync_report');
+        $report = app(\App\Services\UnifiedReportSync::class)->run(Carbon::parse('2026-09-18'), Carbon::parse('2026-09-18'));
 
         $this->assertSame('done', $report['status']);
         $this->assertSame(0, $report['total_new']);

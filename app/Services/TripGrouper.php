@@ -8,15 +8,10 @@ use Illuminate\Support\Facades\DB;
 class TripGrouper
 {
     /**
-     * API hanya memberi satu report per leg: DEPARTURE PORT → DESTINATION.
-     * Kapal yang sebenarnya melakukan Jakarta→Surabaya→Balikpapan→Makassar
-     * akan muncul sebagai 3 voyage terpisah, sehingga "jumlah perjalanan"
-     * sebenarnya jumlah leg dan metrik per rute tidak pernah bisa dipercaya.
-     *
-     * Leg digabung jadi satu trip bila leg berikutnya untuk kapal yang sama
-     * berangkat dari pelabuhan yang sama dengan tujuan leg sebelumnya, dalam
-     * jeda yang masuk akal. Batas jeda 72 jam: lebih dari itu dianggap
-     * jemput, bukan sambungan rute.
+     * Pengelompokan perkiraan perjalanan antarpelabuhan yang tampak tersambung
+     * untuk kapal yang sama. Jakarta→Surabaya→Balikpapan adalah dua perjalanan;
+     * satu rangkaian belum tentu satu nomor voyage komersial. Jeda 72 jam adalah
+     * asumsi pengelompokan, bukan aturan operasi kapal yang sudah dikonfirmasi.
      */
     public const MAX_PORT_GAP_HOURS = 72;
 

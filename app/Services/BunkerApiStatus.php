@@ -38,13 +38,16 @@ class BunkerApiStatus
                 ], JSON_THROW_ON_ERROR), 'application/json')
                 ->get($baseUrl.'/get-bunker-analysis');
             $latency = (int) round((microtime(true) - $start) * 1000);
-            if ($response->successful()) {
+            $data = $response->json('data');
+            if ($response->successful() && is_array($data) && array_is_list($data)) {
                 return $this->result('ok', true, true, $latency,
                     'Terhubung dan siap mengambil data SPIL.', $checkedAt);
             }
 
             return $this->result('degraded', true, false, $latency,
-                'Server SPIL menjawab tetapi sedang bermasalah (kode '.$response->status().').', $checkedAt);
+                $response->successful()
+                    ? 'Server SPIL terhubung, tetapi respons belum berupa array laporan yang valid.'
+                    : 'Server SPIL menjawab tetapi sedang bermasalah (kode '.$response->status().').', $checkedAt);
         } catch (Throwable) {
             // Jaringan sudah terbukti hidup di atas; jadi ini API lambat/busy, bukan offline.
             return $this->result('slow', true, false, null,

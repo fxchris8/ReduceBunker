@@ -86,6 +86,7 @@ class VoyageReconciliationTest extends TestCase
             'average_speed_knots' => 50,
         ]);
     }
+
     public function test_for_voyage_returns_expected_structure(): void
     {
         $voyage = DB::table('voyages')->where('source_key', 'FIX-reconciled')->first();
@@ -176,5 +177,24 @@ class VoyageReconciliationTest extends TestCase
         foreach ($summary['examples'] as $example) {
             $this->assertNotSame($bad->id, $example['id']);
         }
+    }
+
+    public function test_fleet_reconciliation_reads_reports_in_one_batch_not_per_trip(): void
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $summary = app(VoyageReconciliation::class)->fleetSummary(
+                Carbon::parse('2026-05-01'), Carbon::parse('2026-07-31'), 200, 'FIX');
+            $queries = DB::getQueryLog();
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->assertSame(3, $summary['compared']);
+        $this->assertSame(1, $summary['selaras']);
+        $this->assertSame(1, $summary['ditinjau']);
+        $this->assertSame(1, $summary['tanpa_data']);
+        $this->assertLessThanOrEqual(2, count($queries));
     }
 }

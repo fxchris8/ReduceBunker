@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Voyage;
 use App\Services\ForecastService;
 use App\Services\MaritimeReportService;
+use App\Services\MaritimeNames;
 use Illuminate\Http\Request;
 use Throwable;
 
@@ -48,6 +49,11 @@ class ForecastController extends Controller
                 'rob_mfo' => ['nullable', 'numeric', 'min:0'],
                 'rob_hsd' => ['nullable', 'numeric', 'min:0'],
             ]);
+            $input['departure_port'] = MaritimeNames::port($input['departure_port']);
+            $input['destination'] = MaritimeNames::port($input['destination']);
+            if ($input['departure_port'] === $input['destination']) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['destination' => 'Asal dan tujuan baku harus berbeda.']);
+            }
 
             try {
                 $prediction = $forecast->predict([
@@ -95,7 +101,8 @@ class ForecastController extends Controller
             }
         }
 
-        $routes = Voyage::query()
+        $validity = app(\App\Services\VoyageValidity::class);
+        $routes = Voyage::query()->whereRaw($validity->sql('voyages'), $validity->bindings())
             ->selectRaw('departure_port, destination, ROUND(AVG(distance_nm), 2) AS distance_nm, COUNT(*) AS samples')
             ->whereNotNull('distance_nm')->whereNotNull('departure_payload')
             ->groupBy('departure_port', 'destination')

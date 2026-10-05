@@ -39,7 +39,7 @@ class RemarksParser
         'IN POSS' => ['label' => 'Kapal dikuasai tambatan', 'phase' => 'berlabuh'],
         'P. OFF' => ['label' => 'Pilot turun', 'phase' => 'pilot'],
         'POB' => ['label' => 'Pilot naik', 'phase' => 'pilot'],
-        'FWE' => ['label' => 'Selesai naik mesin', 'phase' => 'selesai'],
+        'FWE' => ['label' => 'Selesai penggunaan mesin untuk manuver', 'phase' => 'selesai'],
     ];
 
     /**
@@ -73,7 +73,7 @@ class RemarksParser
         foreach ($events as $event) {
             if ($event['known']) {
                 $known[] = $event;
-            } else {
+            } elseif (preg_match('/^[A-Z][A-Z0-9.\/-]{1,11}$/i', $event['code'])) {
                 $unknown[$event['code']] = ($unknown[$event['code']] ?? 0) + 1;
             }
         }
@@ -105,7 +105,8 @@ class RemarksParser
         }
 
         // Toleransi format: "17/22.54Lt : Ohn", "02.12 OHN", "16.10lt:OHN".
-        $pattern = '/(\d{1,2}\/\d{1,2}[\.\-]\d{1,2}|\d{1,2}[\.:]\d{1,2})\s*(?:LT|Lt|lt|literal)?\s*[:\-]?\s*(.*?)(?=\d{1,2}\/\d{1,2}[\.\-]\d{1,2}|\d{1,2}[\.:]\d{1,2}\s*(?:LT|Lt|lt)?\s*[:\-]?|$)/s';
+        $clock = '(?<![\d.,])(?:\d{1,2}/)?(?:[01]?\d|2[0-3])[.:\-][0-5]\d(?!\d)';
+        $pattern = '~('.$clock.')\s*(?:LT)?\s*[:\-]?\s*(.*?)(?='.$clock.'|$)~si';
         if (! preg_match_all($pattern, $text, $matches, PREG_SET_ORDER)) {
             return [];
         }
@@ -115,6 +116,10 @@ class RemarksParser
             $rawTime = trim($match[1]);
             $code = trim(preg_replace('/\s+/', ' ', $match[2] ?? ''));
             if ($code === '') {
+                continue;
+            }
+            // Decimal measurements may look like HH.MM, but are not clock events.
+            if (preg_match('/^(?:liter|ltr|l\b|jam|hours?\b|h\b|nm\b|knots?\b|kw\b|rpm\b|c\b|cst\b|°|%)/i', $code)) {
                 continue;
             }
             $key = strtoupper(rtrim($code, " \t\n\r\0\x0B.,;:-"));

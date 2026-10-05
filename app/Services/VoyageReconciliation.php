@@ -16,6 +16,18 @@ class VoyageReconciliation
         if (! $voyage) {
             return null;
         }
+        $rows = $voyage->departure_at && $voyage->arrival_at
+            ? DB::table('vessel_consumption_daily')->where('vessel_id', $voyage->vessel_id)
+                ->where('session_type', 'sea')
+                ->whereBetween('report_date', [substr($voyage->departure_at, 0, 10), substr($voyage->arrival_at, 0, 10)])
+                ->orderBy('report_date')->get()->all()
+            : [];
+
+        return $this->compare($voyage, $rows);
+    }
+
+    private function compare(object $voyage, array $rows): array
+    {
 
         $departure = $voyage->departure_at ? Carbon::parse($voyage->departure_at) : null;
         $arrival = $voyage->arrival_at ? Carbon::parse($voyage->arrival_at) : null;
@@ -32,13 +44,8 @@ class VoyageReconciliation
             'hsd' => round((float) $voyage->total_hsd, 2),
         ];
 
-        $rows = [];
         $calendar = [];
         if ($departure && $arrival && $arrival->gte($departure->copy()->startOfDay())) {
-            $rows = DB::table('vessel_consumption_daily')->where('vessel_id', $voyage->vessel_id)
-                ->where('session_type', 'sea')
-                ->whereBetween('report_date', [$departure->toDateString(), $arrival->toDateString()])
-                ->orderBy('report_date')->get()->all();
             $cursor = $departure->copy()->startOfDay();
             $end = $arrival->copy()->startOfDay();
             while ($cursor->lte($end)) {
@@ -92,23 +99,41 @@ class VoyageReconciliation
         ];
     }
 
-    public function fleetSummary(Carbon $start, Carbon $end, int $limit = 200): array
+    public function fleetSummary(Carbon $start, Carbon $end, int $limit = 200, ?string $vesselId = null, ?string $routeKey = null): array
     {
-        $voyages = DB::table('voyages')->whereNotNull('departure_payload')
-            ->where('distance_nm', '>', 0)->whereColumn('arrival_at', '>', 'departure_at')
-            ->whereBetween('arrival_at', [$start->toDateTimeString(), $end->toDateTimeString()])
-            ->orderByDesc('arrival_at')->limit($limit)->get();
+        $voyages = DB::table('voyages as v')->whereNotNull('v.departure_payload')
+            ->where('v.distance_nm', '>', 0)->whereColumn('v.arrival_at', '>', 'v.departure_at')
+            ->whereBetween('v.arrival_at', [$start->toDateTimeString(), $end->toDateTimeString()]);
+        if ($vesselId) {
+            $voyages->where('v.vessel_id', $vesselId);
+        }
+        if ($routeKey !== null && str_contains($routeKey, '|')) {
+            [$origin, $destination] = explode('|', $routeKey, 2);
+            $voyages->where('v.departure_port', $origin)->where('v.destination', $destination);
+        }
+        $voyages = $voyages->orderByDesc('v.arrival_at')->limit($limit)->get();
+        $daily = $voyages->isEmpty() ? collect() : DB::table('vessel_consumption_daily')
+            ->select(['vessel_id', 'report_date', 'me_mfo', 'ae_mfo', 'boiler_mfo',
+                'me_hsd', 'ae_hsd', 'boiler_hsd', 'genset_consum_hsd'])
+            ->where('session_type', 'sea')->whereIn('vessel_id', $voyages->pluck('vessel_id')->unique())
+            ->whereBetween('report_date', [substr($voyages->min('departure_at'), 0, 10), substr($voyages->max('arrival_at'), 0, 10)])
+            ->orderBy('report_date')->get()->groupBy('vessel_id');
+        $validity = app(VoyageValidity::class);
 
         $selaras = $ditinjau = $tanpa = $tidakDinilai = $tidakLengkap = 0;
         $examples = [];
         foreach ($voyages as $v) {
-            $hours = Carbon::parse($v->departure_at)->diffInMinutes(Carbon::parse($v->arrival_at)) / 60;
-            $speed = $hours > 0 ? (float) $v->distance_nm / $hours : 0;
-            if ($speed < 1 || $speed > 25) {
+            if ($validity->reason($v) !== null) {
                 $tidakDinilai++;
+
                 continue;
             }
-            $r = $this->forVoyage((int) $v->id);
+            $from = substr($v->departure_at, 0, 10);
+            $to = substr($v->arrival_at, 0, 10);
+            $rows = ($daily->get($v->vessel_id) ?? collect())->filter(
+                fn ($row) => $row->report_date >= $from && $row->report_date <= $to
+            )->all();
+            $r = $this->compare($v, $rows);
             if ($r['verdict'] === 'selaras') {
                 $selaras++;
             } elseif ($r['verdict'] === 'perlu ditinjau') {

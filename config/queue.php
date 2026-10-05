@@ -30,6 +30,13 @@ return [
 
     'connections' => [
 
+        // Isolated from other features' queue settings. One day: 4 × 120s API
+        // budget plus local ingestion; retry_after must exceed worker timeout.
+        'maritime' => [
+            'driver' => 'database', 'table' => 'jobs', 'queue' => 'maritime',
+            'retry_after' => 660, 'after_commit' => false,
+        ],
+
         'sync' => [
             'driver' => 'sync',
         ],

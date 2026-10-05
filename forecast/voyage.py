@@ -36,18 +36,22 @@ def fetch_voyages(db):
             FROM voyages
             WHERE departure_payload IS NOT NULL AND departure_at IS NOT NULL AND arrival_at > departure_at
               AND arrival_at <= CURRENT_TIMESTAMP AND distance_nm > 0
+              AND departure_port REGEXP '[A-Za-z]' AND destination REGEXP '[A-Za-z]'
+              AND COALESCE(total_mfo, 0) + COALESCE(total_hsd, 0) > 0
+              AND NOT (COALESCE(hsd_at_sea, 0) >= 10000 AND rob_hsd IS NOT NULL AND ABS(hsd_at_sea - rob_hsd) < 0.01)
+              AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(arrival_payload, '$._event_time_unmeasured')), 'false') <> 'true'
+              AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(departure_payload, '$._event_time_unmeasured')), 'false') <> 'true'
             ORDER BY arrival_at
         """)
         rows = pd.DataFrame(cursor.fetchall())
     if rows.empty:
         return rows
-    rows = rows[~rows["arrival_payload"].map(suspect_rob_copy)].copy()
     rows["hours"] = (pd.to_datetime(rows["arrival_at"]) - pd.to_datetime(rows["departure_at"])).dt.total_seconds() / 3600
     rows["distance_nm"] = pd.to_numeric(rows["distance_nm"], errors="coerce")
     rows["mfo"] = pd.to_numeric(rows["total_mfo"], errors="coerce")
     rows["hsd"] = pd.to_numeric(rows["total_hsd"], errors="coerce")
     rows = rows[(rows["distance_nm"] / rows["hours"]).between(1, 25)
-                & (rows["mfo"] >= 0) & (rows["hsd"] >= 0)].copy()
+                & (rows["mfo"] >= 0) & (rows["hsd"] >= 0) & (rows["mfo"] + rows["hsd"] > 0)].copy()
     for col in ("vessel_id", "departure_port", "destination"):
         rows[col] = rows[col].astype(str).str.strip().str.upper()
     rows["route"] = rows["departure_port"] + "|" + rows["destination"]

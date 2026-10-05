@@ -5,40 +5,33 @@ namespace App\Services;
 use Carbon\Carbon;
 
 /**
- * Memasangkan laporan Kedatangan (13) dengan laporan Keberangkatan (12) tanpa
- * tebakan.
- *
- * Untuk satu kapal, waktu keberangkatan berurutan dan kapal hanya bisa tiba di
- * antara dua keberangkatannya. Maka setiap kedatangan pasti milik keberangkatan
- * terakhir yang terjadi sebelum kedatangan itu, selama keberangkatan berikutnya
- * belum terjadi. Ini pembagian interval: tidak ada parameter jendela, tidak
- * ada ambang, dan hasilnya pasti atau memang tidak bisa dipastikan.
- *
- * VoyageMatcher lama memakai "keberangkatan terbaru dengan tujuan yang sama,
- * dalam jendela 45 jam-ke-45 hari". Jendela lebar itu yang membuat kapal
- * berlayar dua jam dipasangkan dengan keberangkatan 25 hari lalu, dan
- * menghasilkan kecepatan 0,3 sampai 200 knot.
- *
- * Aturan selang waktu menutup dua sumber kesalahan sekaligus: satu
- * keberangkatan tidak bisa punya dua kedatangan, dan satu kedatangan tidak
- * bisa punya dua keberangkatan. Voyage yang saling tumpang tindih tidak lagi
- * mungkin terjadi.
+ * Kandidat pasangan Kedatangan (13) dan Keberangkatan (12) berdasarkan
+ * urutan waktu, tujuan dan batas tinjauan yang tersedia. Laporan hilang atau
+ * revisi dapat mengubah kandidat; bukan verifikasi identitas perjalanan.
+ * Satu Departure tidak boleh dipakai dua Arrival. Nama status lama tetap
+ * dipertahankan untuk kompatibilitas, bukan klaim konfirmasi dari mentor.
  */
 class IntervalVoyageMatcher
 {
     public const PAIRED = 'terverifikasi';
+
     public const PAIRED_SUSPICIOUS = 'perlu_ditinjau';
+
     public const NO_DEPARTURE_RECORDED = 'belum_ada_keberangkatan';
+
     public const NO_DEPARTURE_YET = 'keberangkatan_tersimpan_belum_ada';
+
     public const ARRIVAL_BEFORE_DEPARTURE = 'kedatangan_sebelum_keberangkatan';
+
     public const DUPLICATE_ARRIVAL = 'kedatangan_ganda';
+
     public const UNASSIGNED = 'belum_dipasangkan';
 
     public function __construct(private VoyageValidity $validity) {}
 
     /**
      * @param  array<int, object>  $departures  baris voyage_departure_reports
-     * @param  array<int, object>  $arrivals     baris noon arrival, sudah diurut waktu
+     * @param  array<int, object>  $arrivals  baris noon arrival, sudah diurut waktu
      * @return array<int, array{departure: ?object, status: string, note: string, hours: ?float, at_sea_hours: ?float}>
      */
     public function match(array $departures, array $arrivals): array
@@ -53,9 +46,10 @@ class IntervalVoyageMatcher
         }
 
         $result = [];
-        foreach ($byVessel as $legs) {
+        foreach ($byVessel as &$legs) {
             usort($legs, fn ($a, $b) => strtotime($a->departed_at) <=> strtotime($b->departed_at));
         }
+        unset($legs);
 
         $byVesselArrivals = [];
         foreach ($arrivals as $arrival) {
@@ -63,6 +57,8 @@ class IntervalVoyageMatcher
         }
 
         foreach ($byVesselArrivals as $vesselId => $vesselArrivals) {
+            usort($vesselArrivals, fn ($a, $b) => strtotime($a->arrival_at) <=> strtotime($b->arrival_at)
+                ?: strcmp((string) $a->id, (string) $b->id));
             $legs = $byVessel[$vesselId] ?? [];
             $taken = [];
 

@@ -5,7 +5,7 @@ WORKDIR /app
 COPY forecast/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY forecast/app.py .
+COPY forecast/ .
 
 RUN mkdir -p /models
 

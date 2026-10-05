@@ -65,10 +65,10 @@ class ApiSyncTest extends TestCase
         $regular->id = 2;
 
         try {
+            \Illuminate\Support\Facades\Queue::fake();
             $this->actingAs($admin)->post(route('report.analysis.sync-all'),
                 ['from' => '2026-08-02', 'to' => '2026-08-03'])->assertRedirect();
-            $this->assertSame(2, DB::table('sync_progress')->where('sync_type', 'unified')
-                ->whereIn('target_date', ['2026-08-02', '2026-08-03'])->where('status', 'done')->count());
+            \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\SyncMaritimeReports::class);
             $this->actingAs($regular)->post(route('report.analysis.sync-all'),
                 ['from' => '2026-08-02', 'to' => '2026-08-03'])->assertForbidden();
             $this->actingAs($admin)->post(route('report.analysis.sync-all'),
@@ -77,6 +77,7 @@ class ApiSyncTest extends TestCase
                 ['from' => '2026-01-01', 'to' => '2026-03-15'])->assertSessionHasErrors();
         } finally {
             DB::table('sync_progress')->whereIn('target_date', ['2026-08-02', '2026-08-03'])->delete();
+            DB::table('maritime_sync_runs')->where('from_date', '2026-08-02')->delete();
         }
     }
 
@@ -95,6 +96,29 @@ class ApiSyncTest extends TestCase
             $stored = DB::table('voyages')->where('vessel_id', 'TST')->first();
             $this->assertNotNull($stored);
             $this->assertEqualsWithDelta(1508.3, (float) $stored->total_mfo, 0.01);
+        } finally {
+            DB::table('voyages')->where('vessel_id', 'TST')->delete();
+            DB::table('voyage_departure_reports')->where('vessel_id', 'TST')->delete();
+        }
+    }
+
+    public function test_unpaired_arrival_does_not_store_garbage_speed(): void
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        Http::fake([
+            'http://bunker.test/get-summary-noon-report' => Http::response(['data' => [
+                ['vesselid' => 'TST', 'DEPARTURE PORT' => 'AMBON', 'DESTINATION' => 'TUAL',
+                    'ARRIVAL DATE' => '09/06/2026 23:30', 'TOTAL STEAM. DIST.' => '300',
+                    'DURATION AT SEA (HOURS)' => '1.74'],
+            ]]),
+        ]);
+        try {
+            app(SummaryReportService::class)->syncForDate(Carbon::parse('2026-06-09', 'Asia/Jakarta'));
+            $stored = DB::table('voyages')->where('vessel_id', 'TST')->first();
+            $this->assertNotNull($stored);
+            $this->assertNull($stored->departure_at);
+            $this->assertNull($stored->duration_hours);
+            $this->assertNull($stored->average_speed_knots);
         } finally {
             DB::table('voyages')->where('vessel_id', 'TST')->delete();
             DB::table('voyage_departure_reports')->where('vessel_id', 'TST')->delete();
@@ -121,8 +145,9 @@ class ApiSyncTest extends TestCase
         }
     }
 
-        public function test_daily_sync_aborts_fast_when_api_unreachable(): void
-    {        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+    public function test_daily_sync_aborts_fast_when_api_unreachable(): void
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
         Http::fake(['http://bunker.test/*' => function () {
             throw new ConnectionException('Connection timed out');
         }]);

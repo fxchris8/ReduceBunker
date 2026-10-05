@@ -150,4 +150,25 @@ class IntervalVoyageMatcherTest extends TestCase
         $this->assertSame('dA', $result['aA']['departure']->id);
         $this->assertSame('dB', $result['aB']['departure']->id);
     }
+
+    public function test_input_order_does_not_change_the_chronological_assignment(): void
+    {
+        $matcher = app(IntervalVoyageMatcher::class);
+        $departures = [
+            $this->departure('AAA', '2026-09-01 08:00', 'd1'),
+            $this->departure('AAA', '2026-09-05 08:00', 'd2'),
+        ];
+        $arrivals = [
+            $this->arrival('AAA', '2026-09-03 12:00', 20, 'a1'),
+            $this->arrival('AAA', '2026-09-03 18:00', 20, 'a2'),
+            $this->arrival('AAA', '2026-09-07 12:00', 20, 'a3'),
+        ];
+        $expected = $matcher->match($departures, $arrivals);
+        $actual = $matcher->match(array_reverse($departures), array_reverse($arrivals));
+
+        foreach ($expected as $id => $assignment) {
+            $this->assertSame($assignment['departure']?->id, $actual[$id]['departure']?->id);
+            $this->assertSame($assignment['status'], $actual[$id]['status']);
+        }
+    }
 }

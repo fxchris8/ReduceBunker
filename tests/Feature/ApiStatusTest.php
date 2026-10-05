@@ -70,6 +70,18 @@ class ApiStatusTest extends TestCase
         $this->assertSame('degraded', $result['state']);
     }
 
+    public function test_http_200_without_a_report_list_is_reachable_but_not_ready(): void
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        Http::fake(['http://bunker.test/*' => Http::response(['message' => 'invalid request'])]);
+
+        $result = $this->fakeStatus(true)->ping();
+
+        $this->assertTrue($result['reachable']);
+        $this->assertFalse($result['ready']);
+        $this->assertSame('degraded', $result['state']);
+    }
+
     public function test_unreachable_host_is_offline(): void
     {
         config(['services.bunker_api.base_url' => 'http://127.0.0.1:9']);

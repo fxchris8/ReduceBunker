@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pandas as pd
 
@@ -7,6 +7,24 @@ import voyage
 
 
 class VoyageForecastTest(unittest.TestCase):
+    def test_loader_withholds_nonpositive_fuel_and_uses_normalized_rob_and_time_guards(self):
+        db = MagicMock()
+        cursor = db.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = [
+            {"vessel_id": "RET", "departure_port": "AMBON", "destination": "TUAL",
+             "departure_at": "2026-06-01 08:00:00", "arrival_at": "2026-06-02 08:00:00",
+             "source": "api", "distance_nm": 240, "total_mfo": mfo, "total_hsd": 0,
+             "arrival_payload": "{}"} for mfo in (0, 1000)
+        ]
+
+        rows = voyage.fetch_voyages(db)
+
+        self.assertEqual(len(rows), 1)
+        query = cursor.execute.call_args[0][0]
+        self.assertIn("COALESCE(total_mfo, 0) + COALESCE(total_hsd, 0) > 0", query)
+        self.assertIn("ABS(hsd_at_sea - rob_hsd)", query)
+        self.assertIn("$._event_time_unmeasured", query)
+
     def test_fuel_model_center_uses_distance_calibrated_bounds(self):
         rows = pd.DataFrame([{
             "vessel_id": "RET", "departure_port": "JAKARTA", "destination": "PERAWANG",

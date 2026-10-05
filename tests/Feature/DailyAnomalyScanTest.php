@@ -8,6 +8,17 @@ use Tests\TestCase;
 
 class DailyAnomalyScanTest extends TestCase
 {
+    public function test_valid_stopped_ship_and_signed_slip_do_not_create_automatic_warnings(): void
+    {
+        $this->row('DVA', '2026-04-01', 'sea', ['steam_time' => 10, 'steam_dist' => 0,
+            'ship_speed' => 0, 'prop_slip' => -10.5, 'me_mfo' => 100]);
+        $this->row('DVB', '2026-04-01', 'sea', ['steam_time' => 12, 'steam_dist' => 120,
+            'ship_speed' => 10, 'prop_slip' => 25, 'me_mfo' => 100]);
+        $this->row('DVC', '2026-04-01', 'port', ['me_mfo' => 0, 'ae_hsd' => 0, 'position' => null]);
+
+        $this->assertSame([], $this->scan()['findings']);
+    }
+
     private const IDS = ['DVA', 'DVB', 'DVC'];
 
     protected function setUp(): void
@@ -44,15 +55,16 @@ class DailyAnomalyScanTest extends TestCase
         $this->assertStringContainsString('lebih dari 24 jam', $this->messageFor('steam_time'));
     }
 
-    public function test_at_sea_day_with_zero_speed_is_flagged(): void
+    public function test_at_sea_day_with_zero_speed_is_an_observation_not_a_warning(): void
     {
         $this->row('DVA', '2026-04-03', 'sea', ['steam_time' => 10, 'steam_dist' => 0,
             'ship_speed' => 0, 'prop_slip' => 4, 'me_mfo' => 1000]);
 
-        $this->assertContains('sea_tanpa_kecepatan', $this->codes());
+        $this->assertSame([], $this->codes());
+        $this->assertSame(1, $this->scan()['observations']['stationary_reports']);
     }
 
-    public function test_implausible_slip_is_reported_as_needing_confirmation_not_as_damage(): void
+    public function test_slip_does_not_use_an_unconfirmed_universal_threshold(): void
     {
         $this->row('DVA', '2026-04-04', 'sea', ['steam_time' => 10, 'steam_dist' => 100,
             'ship_speed' => 10, 'prop_slip' => 100, 'me_mfo' => 1000]);
@@ -62,27 +74,25 @@ class DailyAnomalyScanTest extends TestCase
         $scan = $this->scan();
         $slips = array_values(array_filter($scan['findings'], fn ($f) => $f['code'] === 'slip_di_luar_wajar'));
 
-        $this->assertCount(2, $slips, 'Slip 100% dan slip negatif keduanya harus dilaporkan');
-        foreach ($slips as $slip) {
-            $this->assertSame('perlu_konfirmasi', $slip['severity']);
-            $this->assertStringContainsString('jangan dipakai', $slip['message']);
-        }
+        $this->assertSame([], $slips, 'Batas slip tiap kapal dan definisi sumber belum dikonfirmasi');
     }
 
-    public function test_zero_fuel_day_is_flagged(): void
+    public function test_zero_fuel_day_is_an_observation_not_a_warning(): void
     {
         $this->row('DVA', '2026-04-05', 'port', ['steam_time' => 0, 'steam_dist' => 0,
             'ship_speed' => null, 'prop_slip' => null, 'me_mfo' => 0, 'ae_hsd' => 0, 'position' => 'SANDAR']);
 
-        $this->assertContains('tanpa_konsumsi', $this->codes());
+        $this->assertSame([], $this->codes());
+        $this->assertSame(1, $this->scan()['observations']['zero_fuel_reports']);
     }
 
-    public function test_port_row_without_position_is_flagged(): void
+    public function test_missing_position_is_coverage_information_not_wrong_session(): void
     {
         $this->row('DVA', '2026-04-06', 'port', ['steam_time' => 0, 'steam_dist' => 0,
             'ship_speed' => null, 'prop_slip' => null, 'me_mfo' => 500, 'position' => null]);
 
-        $this->assertContains('tanpa_posisi', $this->codes());
+        $this->assertSame([], $this->codes());
+        $this->assertSame(1, $this->scan()['observations']['missing_port_position']);
     }
 
     public function test_scan_reports_the_rob_coverage_gap(): void
@@ -91,7 +101,7 @@ class DailyAnomalyScanTest extends TestCase
 
         $this->assertSame('In Port (14) dan At Sea (16)', $scan['documents']);
         $this->assertArrayHasKey('coverage_gap', $scan);
-        $this->assertStringContainsString('raw_payload', $scan['coverage_gap']['issue']);
+        $this->assertStringContainsString('sudah tersimpan', $scan['coverage_gap']['issue']);
     }
 
     public function test_vessel_scope_scans_only_that_vessel(): void

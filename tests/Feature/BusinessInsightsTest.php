@@ -51,8 +51,9 @@ class BusinessInsightsTest extends TestCase
         }
     }
 
-    private function voyage(string $vessel, string $from, string $to, string $departed, string $arrived, float $nm, ?float $mfo = 6000, ?float $hsd = 3000): void
+    private function voyage(string $vessel, string $from, string $to, string $departed, string $arrived, float $nm, ?float $mfo = 6000, ?float $hsd = 3000, ?float $atSea = null): void
     {
+        $hours = (strtotime($arrived) - strtotime($departed)) / 3600;
         DB::table('voyages')->insert([
             'source_key' => $vessel.'-'.$from.'-'.$to.'-'.$arrived,
             'vessel_id' => $vessel,
@@ -60,8 +61,9 @@ class BusinessInsightsTest extends TestCase
             'destination' => $to,
             'departure_at' => $departed,
             'arrival_at' => $arrived,
-            'duration_hours' => (strtotime($arrived) - strtotime($departed)) / 3600,
+            'duration_hours' => $hours,
             'distance_nm' => $nm,
+            'at_sea_hours' => $atSea ?? $hours,
             'average_speed_knots' => 10,
             'total_mfo' => $mfo,
             'total_hsd' => $hsd,
@@ -94,6 +96,126 @@ class BusinessInsightsTest extends TestCase
         $this->assertSame(45000.0, $aaa['headline']['total_fuel_l']);
         $this->assertSame([], $aaa['efficiency'], 'Ranking armada tidak relevan saat scope satu kapal');
         $this->assertCount(1, $aaa['routes'], 'Rute milik BBB tidak boleh muncul');
+    }
+
+    public function test_route_scope_filters_summary_to_selected_route(): void
+    {
+        for ($i = 0; $i < 5; $i++) {
+            $d = Carbon::parse('2026-08-01 08:00')->addDays($i * 3);
+            $this->voyage('AAA', 'JAKARTA', 'SURABAYA', $d->toDateTimeString(), $d->copy()->addHours(30)->toDateTimeString(), 300);
+            $this->voyage('BBB', 'SURABAYA', 'BALIKPAPAN', $d->toDateTimeString(), $d->copy()->addHours(40)->toDateTimeString(), 800);
+        }
+        DB::table('vessel_consumption_daily')->insert([
+            ['report_date' => '2026-08-01', 'vessel_id' => 'AAA', 'session_type' => 'sea',
+                'me_mfo' => 100, 'ae_mfo' => 0, 'boiler_mfo' => 0, 'me_hsd' => 0,
+                'ae_hsd' => 0, 'boiler_hsd' => 0, 'genset_consum_hsd' => 0,
+                'synced_at' => now(), 'created_at' => now(), 'updated_at' => now()],
+            ['report_date' => '2026-08-01', 'vessel_id' => 'BBB', 'session_type' => 'sea',
+                'me_mfo' => 900, 'ae_mfo' => 0, 'boiler_mfo' => 0, 'me_hsd' => 0,
+                'ae_hsd' => 0, 'boiler_hsd' => 0, 'genset_consum_hsd' => 0,
+                'synced_at' => now(), 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $result = app(BusinessInsights::class)->fleet(
+            Carbon::parse('2026-08-01'), Carbon::parse('2026-08-31'), null, 'JAKARTA|SURABAYA');
+
+        $this->assertSame('route', $result['scope']['type']);
+        $this->assertSame(5, $result['headline']['voyages']);
+        $this->assertSame(1500.0, $result['headline']['total_nm']);
+        $this->assertCount(1, $result['routes']);
+        $this->assertSame('AAA', $result['vessel_routes'][0]['vessel_id']);
+        $this->assertSame(100.0, $result['fuel_split']['at_sea']['total']);
+    }
+
+    public function test_route_port_stay_uses_adjacent_legs_from_the_full_sequence(): void
+    {
+        $this->voyage('AAA', 'A', 'B', '2026-08-01 08:00', '2026-08-02 08:00', 300);
+        $this->voyage('AAA', 'B', 'C', '2026-08-02 12:00', '2026-08-03 12:00', 300);
+        $this->voyage('AAA', 'C', 'A', '2026-08-03 12:00', '2026-08-04 12:00', 300);
+        $this->voyage('AAA', 'A', 'B', '2026-08-04 12:00', '2026-08-05 12:00', 300);
+        $this->voyage('AAA', 'B', 'C', '2026-08-05 16:00', '2026-08-06 16:00', 300);
+
+        $result = app(BusinessInsights::class)->fleet(
+            Carbon::parse('2026-08-01'), Carbon::parse('2026-08-31'), null, 'A|B');
+
+        $this->assertSame(2, $result['headline']['voyages']);
+        $this->assertCount(1, $result['ports']);
+        $this->assertSame(2, $result['ports'][0]['calls']);
+        $this->assertSame(4.0, $result['ports'][0]['avg_hours']);
+    }
+
+    public function test_distance_per_ship_on_a_route_uses_only_that_ships_valid_trips(): void
+    {
+        $this->voyage('AAA', 'A', 'B', '2026-08-01 00:00', '2026-08-01 10:00', 100);
+        $this->voyage('AAA', 'A', 'B', '2026-08-02 00:00', '2026-08-02 20:00', 200);
+        $this->voyage('BBB', 'A', 'B', '2026-08-01 00:00', '2026-08-03 12:00', 600);
+        $this->voyage('CCC', 'B', 'C', '2026-08-01 00:00', '2026-08-02 16:00', 400);
+        $this->voyage('DDD', 'A', 'B', '2026-08-01 00:00', '2026-08-02 00:00', 240);
+        DB::table('voyages')->where('vessel_id', 'DDD')->update(['departure_payload' => null]);
+        $this->voyage('CCC', 'A', 'B', '2026-07-01 00:00', '2026-07-02 00:00', 240);
+
+        $service = app(BusinessInsights::class);
+        $start = Carbon::parse('2026-08-01');
+        $end = Carbon::parse('2026-08-31');
+        $fleet = $service->fleet($start, $end)['headline'];
+        $route = $service->fleet($start, $end, null, 'A|B')['headline'];
+        $this->assertSame(325.0, $fleet['avg_distance_nm']);
+        $this->assertSame(300.0, $route['avg_distance_nm']);
+        $empty = $service->fleet($start, $end, 'DDD')['headline'];
+        $this->assertNull($empty['avg_distance_nm']);
+        $detail = $service->metricDetail('distance', $start, $end, null, 'A|B');
+        $this->assertSame($route, $detail['headline']);
+
+        $reports = app(\App\Services\MaritimeReportService::class);
+        $overall = $reports->analyze(['scope' => 'overall', 'start_date' => '2026-08-01', 'end_date' => '2026-08-31']);
+        $this->assertSame($fleet['avg_distance_nm'], $overall['summary']['avg_distance_nm']);
+        $routeRow = collect($overall['by_route'])->firstWhere('key', 'A|B');
+        $this->assertSame(300.0, $routeRow['avg_distance_nm']);
+        $routeReports = $reports->analyze(['scope' => 'route', 'route_key' => 'A|B', 'start_date' => '2026-08-01', 'end_date' => '2026-08-31']);
+        $this->assertSame($route['avg_distance_nm'], $routeReports['summary']['avg_distance_nm']);
+        $this->assertSame(150.0, collect($routeReports['by_vessel'])->firstWhere('id', 'AAA')['avg_distance_nm']);
+        $this->assertSame(600.0, collect($routeReports['by_vessel'])->firstWhere('id', 'BBB')['avg_distance_nm']);
+        $this->assertNull(collect($routeReports['by_vessel'])->firstWhere('id', 'CCC'));
+        $this->assertNull(collect($routeReports['by_vessel'])->firstWhere('id', 'DDD'));
+    }
+
+    public function test_speed_uses_at_sea_hours_not_calendar_hours(): void
+    {
+        $this->voyage('AAA', 'JAKARTA', 'SURABAYA',
+            '2026-08-01 08:00', '2026-08-05 08:00', 100, 6000, 3000, 10);
+
+        $headline = app(BusinessInsights::class)->fleet(
+            Carbon::parse('2026-08-01'), Carbon::parse('2026-08-31'))['headline'];
+
+        $this->assertSame(10.0, $headline['avg_speed_knots']);
+        $this->assertSame('jam_berlayar', $headline['speed_basis']);
+    }
+
+    public function test_speed_falls_back_to_calendar_only_for_missing_at_sea_hours(): void
+    {
+        $this->voyage('AAA', 'JAKARTA', 'SURABAYA',
+            '2026-08-01 08:00', '2026-08-02 15:12', 107.3, 6000, 3000, 7.2);
+        $this->voyage('AAA', 'SURABAYA', 'BALIKPAPAN',
+            '2026-08-03 08:00', '2026-08-10 08:00', 415.4, 6000, 3000, 0);
+
+        $headline = app(BusinessInsights::class)->fleet(
+            Carbon::parse('2026-08-01'), Carbon::parse('2026-08-31'))['headline'];
+
+        $this->assertEqualsWithDelta(3.0, $headline['avg_speed_knots'], 0.1);
+        $this->assertSame('campuran_kalender', $headline['speed_basis']);
+        $this->assertSame(1, $headline['speed_fallback_legs']);
+    }
+
+    public function test_implausible_reported_at_sea_hours_falls_back_to_calendar_speed(): void
+    {
+        $this->voyage('AAA', 'AMBON', 'SURABAYA',
+            '2026-08-01 08:00', '2026-08-03 20:18', 953.4, 6000, 3000, 17.4);
+
+        $headline = app(BusinessInsights::class)->fleet(
+            Carbon::parse('2026-08-01'), Carbon::parse('2026-08-31'))['headline'];
+
+        $this->assertEqualsWithDelta(15.8, $headline['avg_speed_knots'], 0.1);
+        $this->assertSame(1, $headline['speed_fallback_legs']);
     }
 
     public function test_returns_all_business_sections(): void
@@ -194,7 +316,13 @@ class BusinessInsightsTest extends TestCase
 
     public function test_time_split_uses_calendar_hours_and_port_calls(): void
     {
-        $this->seedFleet();
+        foreach (['AAA', 'BBB'] as $vessel) {
+            for ($i = 0; $i < 5; $i++) {
+                $d = Carbon::parse('2026-01-01 08:00')->addDays($i * 3);
+                $this->voyage($vessel, $i % 2 ? 'SURABAYA' : 'JAKARTA', $i % 2 ? 'JAKARTA' : 'SURABAYA',
+                    $d->toDateTimeString(), $d->copy()->addHours(30)->toDateTimeString(), 300);
+            }
+        }
         $split = app(BusinessInsights::class)->fleet(
             Carbon::parse('2026-01-01'), Carbon::parse('2026-01-31'))['time_split'];
 
@@ -206,6 +334,15 @@ class BusinessInsightsTest extends TestCase
             $split['voyage_pct'],
             0.1
         );
+    }
+
+    public function test_disconnected_ports_never_create_a_fictitious_port_stay(): void
+    {
+        $this->seedFleet(); // Repeated JAKARTA → SURABAYA; missing return legs.
+        $split = app(BusinessInsights::class)->fleet(Carbon::parse('2026-01-01'), Carbon::parse('2026-01-31'))['time_split'];
+        $this->assertSame(0, $split['port_calls']);
+        $this->assertSame(0.0, $split['port_hours']);
+        $this->assertNull($split['voyage_pct'], 'Missing observed port intervals must not imply 100% utilization.');
     }
 
     public function test_trend_is_withheld_when_previous_period_is_too_thin(): void

@@ -15,11 +15,13 @@ class InventoryReconciliationTest extends TestCase
     {
         parent::setUp();
         DB::table('vessel_consumption_daily')->whereIn('vessel_id', self::IDS)->delete();
+        DB::table('voyages')->whereIn('vessel_id', self::IDS)->delete();
     }
 
     protected function tearDown(): void
     {
         DB::table('vessel_consumption_daily')->whereIn('vessel_id', self::IDS)->delete();
+        DB::table('voyages')->whereIn('vessel_id', self::IDS)->delete();
         parent::tearDown();
     }
 
@@ -106,6 +108,51 @@ class InventoryReconciliationTest extends TestCase
         $this->assertSame(0.0, $result['unexplained_l'], 'Pemakaian dua sesi harus dijumlahkan jadi 1.000');
     }
 
+    public function test_mfo_and_hsd_are_reconciled_separately(): void
+    {
+        $this->mixedDay('INV', '2026-04-01', 10000, 20000, 1000, 500);
+        $this->mixedDay('INV', '2026-04-02', 8500, 19500, 1000, 500);
+
+        $result = $this->forVessel('INV');
+
+        $this->assertNull($result['unexplained_l']);
+        $this->assertSame(-500.0, $result['by_fuel']['MFO']['unexplained_l']);
+        $this->assertSame(0.0, $result['by_fuel']['HSD']['unexplained_l']);
+        $this->assertSame('MFO', $result['breaks'][0]['fuel']);
+    }
+
+    public function test_route_scope_reconciles_each_voyage_separately(): void
+    {
+        DB::table('voyages')->insert([
+            ['source_key' => 'INV-a-b-1', 'vessel_id' => 'INV', 'departure_port' => 'A', 'destination' => 'B',
+                'departure_at' => '2026-04-01 08:00', 'arrival_at' => '2026-04-02 08:00',
+                'distance_nm' => 100, 'total_mfo' => 100, 'total_hsd' => 0, 'source' => 'api',
+                'departure_payload' => '{}', 'arrival_payload' => '{}', 'created_at' => now(), 'updated_at' => now()],
+            ['source_key' => 'INV-b-c-1', 'vessel_id' => 'INV', 'departure_port' => 'B', 'destination' => 'C',
+                'departure_at' => '2026-04-02 12:00', 'arrival_at' => '2026-04-03 12:00',
+                'distance_nm' => 100, 'total_mfo' => 100, 'total_hsd' => 0, 'source' => 'api',
+                'departure_payload' => '{}', 'arrival_payload' => '{}', 'created_at' => now(), 'updated_at' => now()],
+            ['source_key' => 'INV-a-b-2', 'vessel_id' => 'INV', 'departure_port' => 'A', 'destination' => 'B',
+                'departure_at' => '2026-04-04 08:00', 'arrival_at' => '2026-04-05 08:00',
+                'distance_nm' => 100, 'total_mfo' => 100, 'total_hsd' => 0, 'source' => 'api',
+                'departure_payload' => '{}', 'arrival_payload' => '{}', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        $this->day('INV', '2026-04-01', 1000, 100);
+        $this->day('INV', '2026-04-02', 900, 100);
+        $this->day('INV', '2026-04-03', 500, 100, 'port');
+        $this->day('INV', '2026-04-04', 700, 100);
+        $this->day('INV', '2026-04-05', 600, 100);
+
+        $result = app(InventoryReconciliation::class)->fleet(
+            Carbon::parse('2026-04-01'), Carbon::parse('2026-04-30'), null, 'A|B');
+
+        $this->assertCount(2, $result['vessels']);
+        foreach ($result['vessels'] as $vessel) {
+            $this->assertSame(1, $vessel['comparable_days']);
+            $this->assertSame([], $vessel['breaks']);
+        }
+    }
+
     public function test_a_single_day_produces_no_comparison(): void
     {
         $this->day('INV', '2026-04-01', 10000, 1000);
@@ -116,11 +163,34 @@ class InventoryReconciliationTest extends TestCase
         $this->assertNull($result['unexplained_per_comparable_day']);
     }
 
+    public function test_consumption_between_known_balances_is_kept_when_intermediate_rob_is_missing(): void
+    {
+        $this->day('INV', '2026-04-01', 10000, 1000);
+        $this->day('INV', '2026-04-02', null, 1000);
+        $this->day('INV', '2026-04-03', 8000, 1000);
+
+        $result = $this->forVessel('INV');
+
+        $this->assertSame(0.0, $result['by_fuel']['MFO']['unexplained_l']);
+        $this->assertSame([], $result['breaks']);
+    }
+
     /** @return array<string, mixed> */
     private function forVessel(string $vesselId = 'INV'): array
     {
         return app(InventoryReconciliation::class)->forVessel(
             $vesselId, Carbon::parse('2026-04-01'), Carbon::parse('2026-04-30'));
+    }
+
+    private function mixedDay(string $vessel, string $date, float $mfoRob, float $hsdRob, float $mfoConsumed, float $hsdConsumed): void
+    {
+        DB::table('vessel_consumption_daily')->insert([
+            'report_date' => $date, 'vessel_id' => $vessel, 'session_type' => 'sea',
+            'me_mfo' => $mfoConsumed, 'me_hsd' => $hsdConsumed, 'ae_mfo' => 0, 'ae_hsd' => 0,
+            'boiler_mfo' => 0, 'boiler_hsd' => 0, 'genset_consum_hsd' => 0,
+            'rob_mfo' => $mfoRob, 'rob_hsd' => $hsdRob,
+            'synced_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
     }
 
     private function day(string $vessel, string $date, ?float $rob, float $consumed, string $session = 'sea'): void

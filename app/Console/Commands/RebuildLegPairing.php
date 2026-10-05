@@ -2,7 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Services\IntervalVoyageMatcher;
+use App\Services\SummaryReportService;
+use App\Services\TripGrouper;
 use App\Services\VoyageNumber;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -13,78 +14,24 @@ class RebuildLegPairing extends Command
 
     protected $description = 'Pasangkan kembali laporan Kedatangan dan Keberangkatan dengan aturan selang waktu, lalu periksa urutan nomor voyage';
 
-    public function handle(IntervalVoyageMatcher $matcher, VoyageNumber $voyageNumber): int
+    public function handle(SummaryReportService $summary, VoyageNumber $voyageNumber, TripGrouper $trips): int
     {
-        $voyages = DB::table('voyages')->whereNotNull('arrival_at')->orderBy('arrival_at')->get();
-        $departures = DB::table('voyage_departure_reports')->whereNotNull('departed_at')
-            ->orderBy('departed_at')->get();
-
-        $assignments = $matcher->match($departures->all(), $voyages->all());
-
-        $counts = array_fill_keys([
-            IntervalVoyageMatcher::PAIRED,
-            IntervalVoyageMatcher::PAIRED_SUSPICIOUS,
-            IntervalVoyageMatcher::NO_DEPARTURE_RECORDED,
-            IntervalVoyageMatcher::NO_DEPARTURE_YET,
-            IntervalVoyageMatcher::ARRIVAL_BEFORE_DEPARTURE,
-            IntervalVoyageMatcher::DUPLICATE_ARRIVAL,
-            IntervalVoyageMatcher::UNASSIGNED,
-        ], 0);
-
-        $updated = 0;
-        foreach ($voyages as $voyage) {
-            $assignment = $assignments[$voyage->id] ?? null;
-            if ($assignment === null) {
-                continue;
-            }
-            $departure = $assignment['departure'];
-            $departureAt = $departure?->departed_at;
-            $payload = $departure ? (json_decode((string) $departure->payload, true) ?: []) : [];
-
-            $no = null;
-            foreach ($payload as $key => $value) {
-                if (strtolower(trim((string) $key)) === 'voyage') {
-                    $no = $value;
-                }
-            }
-            $parsed = $voyageNumber->parse($no, $departureAt ? \Carbon\Carbon::parse($departureAt) : \Carbon\Carbon::parse($voyage->arrival_at));
-
-            $hours = $assignment['hours'];
-            $distance = (float) $voyage->distance_nm;
-            $atSea = $assignment['at_sea_hours'];
-            $speedHours = ($atSea !== null && $atSea > 0) ? $atSea : $hours;
-
-            // Update satu per satu: kolom id adalah auto-increment sehingga
-            // upsert akan mencoba INSERT dan gagal karena source_key wajib diisi.
-            DB::table('voyages')->where('id', $voyage->id)->update([
-                'departure_at' => $departureAt,
-                'duration_hours' => $hours ? round($hours, 2) : null,
-                'average_speed_knots' => ($speedHours && $distance > 0) ? round($distance / $speedHours, 2) : null,
-                'pairing_status' => $assignment['status'],
-                'pairing_note' => $assignment['note'],
-                'voyage_no' => $no === null ? null : strtoupper(trim((string) $no)),
-                'voyage_seq' => $parsed['seq'],
-                'voyage_year' => $parsed['year'],
-                'updated_at' => now()->toDateTimeString(),
-            ]);
-            $updated++;
-            $counts[$assignment['status']] = ($counts[$assignment['status']] ?? 0) + 1;
-        }
-
-        $this->components->info('Voyage diperbarui: '.$updated);
+        $result = $summary->rebuildPairings();
+        $trips->rebuild();
+        $this->components->info('Voyage diperbarui: '.$result['updated']);
 
         $sequenceFindings = $this->auditVoyageNumbers($voyageNumber);
 
         $this->components->info('Status penyatuan:');
-        foreach ($counts as $status => $n) {
+        foreach ($result['counts'] as $status => $n) {
             $this->line(sprintf('  %-34s %d', $status, $n));
         }
 
         $this->newLine();
         if ($sequenceFindings === []) {
-            $this->components->info('Urutan nomor voyage: tidak ada lompatan atau pengulangan.');
+            $this->components->info('Nomor yang dikenali: tidak ada indikasi urutan. Pengulangan dapat mencakup beberapa leg.');
         } else {
-            $this->components->warn('Urutan nomor voyage perlu diperiksa:');
+            $this->components->warn('Indikasi urutan nomor voyage untuk verifikasi, bukan kesalahan/laporan hilang yang terbukti:');
             foreach ($sequenceFindings as $finding) {
                 $this->line('  '.$finding['vessel'].' '.$finding['at'].' — '.$finding['message']);
             }

@@ -33,20 +33,14 @@ class VoyageNumber
         $seq = null;
         $format = 'lainnya';
 
-        if (preg_match('/(\d{4})/', $text, $m)) {
-            $year = (int) $m[1];
+        // Only documented formats are interpreted; an arbitrary number/date is not a voyage.
+        if (! preg_match('/^(\d{1,4})(?:\/(?:[A-Z][A-Z0-9]*\/)?((?:19|20)\d{2}))?$/', $text, $match)
+            || (int) $match[1] === 0
+            || (! isset($match[2]) && (int) $match[1] >= 1900)) {
+            return ['seq' => null, 'year' => null, 'raw' => $text, 'format' => 'tidak_dikenali'];
         }
-
-        // Semua kelompok angka; kelompok pertama yang bukan tahun adalah urutan.
-        preg_match_all('/\d+/', $text, $all);
-        $groups = $all[0] ?? [];
-        foreach ($groups as $group) {
-            if (strlen($group) === 4 && (int) $group >= 1900 && (int) $group <= 2100) {
-                continue;
-            }
-            $seq = (int) $group;
-            break;
-        }
+        $seq = (int) $match[1];
+        $year = isset($match[2]) ? (int) $match[2] : null;
 
         // "040" → 40. Nol di depan dibaca sebagai nomor dengan nol, bukan octal.
         $format = match (true) {
@@ -68,9 +62,8 @@ class VoyageNumber
     /**
      * Periksa urutan nomor voyage satu kapal.
      *
-     * Karena humans yang mengisi, lompatan ke bawah berarti ada yang salah
-     * ketik, lompatan ke atas berarti ada keberangkatan yang belum terekam,
-     * dan nomor yang turun dalam tahun yang sama berarti isian keliru.
+     * Satu nomor dapat mencakup beberapa leg. Lompatan hanya indikasi untuk
+     * menanyakan konvensi penomoran, bukan bukti data salah atau laporan hilang.
      *
      * @param  array<int, array{departed_at: string, seq: int|null, year: int|null}>  $departures  sudah terurut waktu
      * @return array<int, array{type: string, message: string, at: string, prev_seq: ?int, seq: ?int}>
@@ -78,31 +71,16 @@ class VoyageNumber
     public function auditSequence(array $departures): array
     {
         $findings = [];
-        $seen = [];
+        $previousByYear = [];
 
         foreach ($departures as $departure) {
             $seq = $departure['seq'];
             $year = $departure['year'];
-            if ($seq === null) {
+            if ($seq === null || $year === null) {
                 continue;
             }
-            $bucketKey = ($year ?? 0).'|'.$seq;
-            if (isset($seen[$bucketKey])) {
-                $findings[] = ['type' => 'voyage_ganda', 'at' => $departure['departed_at'],
-                    'prev_seq' => $seq, 'seq' => $seq,
-                    'message' => 'Nomor voyage '.$seq.' muncul lebih dari sekali pada tahun '.($year ?? 'tidak diketahui').'.'];
-            }
-            $seen[$bucketKey] = true;
-
-            $previous = null;
-            foreach ($departures as $candidate) {
-                if ($candidate['departed_at'] >= $departure['departed_at']) {
-                    break;
-                }
-                if ($candidate['seq'] !== null && ($candidate['year'] ?? null) === $year) {
-                    $previous = $candidate;
-                }
-            }
+            $previous = $previousByYear[$year] ?? null;
+            $previousByYear[$year] = $departure;
             if ($previous === null) {
                 continue;
             }
@@ -111,12 +89,12 @@ class VoyageNumber
                 $findings[] = ['type' => 'voyage_mundur', 'at' => $departure['departed_at'],
                     'prev_seq' => $previous['seq'], 'seq' => $seq,
                     'message' => 'Nomor voyage turun dari '.$previous['seq'].' menjadi '.$seq
-                        .' pada tahun yang sama. Salah satu isian keliru.'];
+                        .' pada tahun yang sama. Konfirmasi apakah ada reset atau konvensi penomoran lain; belum dinyatakan salah.'];
             } elseif ($delta > 1) {
                 $findings[] = ['type' => 'voyage_lompat', 'at' => $departure['departed_at'],
                     'prev_seq' => $previous['seq'], 'seq' => $seq,
                     'message' => 'Nomor voyage lompat dari '.$previous['seq'].' menjadi '.$seq
-                        .'; ada '.($delta - 1).' keberangkatan yang belum terekam.'];
+                        .'; konfirmasi konvensi penomoran dan cakupan export. Lompatan tidak membuktikan keberangkatan hilang.'];
             }
         }
 
