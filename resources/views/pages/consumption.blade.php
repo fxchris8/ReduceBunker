@@ -293,6 +293,14 @@
                                                     $anomalies = $row['_anomalies']['value'] ?? [];
                                                     $hasAnomalies = count($anomalies) > 0;
                                                     $anomaliesJson = htmlspecialchars(json_encode($anomalies), ENT_QUOTES, 'UTF-8');
+                                                    $escJs = fn($s) => str_replace(
+                                                        ['\\', "'", "\r\n", "\r", "\n"],
+                                                        ['\\\\', "\\'", '\\n', '\\n', '\\n'],
+                                                        (string) $s
+                                                    );
+                                                    $remarksEsc    = $escJs($row['REMARKS']['value'] ?? '-');
+                                                    $deckWorkEsc   = $escJs($row['DECK DAILY WORK']['value'] ?? '-');
+                                                    $engineWorkEsc = $escJs($row['ENGINE DAILY WORK']['value'] ?? '-');
                                                 @endphp
                                                 <div class="flex items-center justify-center gap-2">
                                                     <button type="button"
@@ -319,9 +327,9 @@
                                                         {{ $row['LOAD A/E 3 (KW)']['value'] ?? 0 }},
                                                         {{ $row['LOAD A/E 4 (KW)']['value'] ?? 0 }},
                                                         {{ $row['AE PARAREL DURATION']['value'] ?? 0 }},
-                                                        "{{ $row['REMARKS']['value'] ?? '-' }}",
-                                                        "{{ $row['DECK DAILY WORK']['value'] ?? '-' }}",
-                                                        "{{ $row['ENGINE DAILY WORK']['value'] ?? '-' }}",
+                                                        "{{ $remarksEsc }}",
+                                                        "{{ $deckWorkEsc }}",
+                                                        "{{ $engineWorkEsc }}",
                                                         {{ $row['BL AE PARALLEL 2']['value'] ?? 0 }},
                                                         "{{ $row['tanggal']['value'] ?? '' }}",
                                                         "",
@@ -513,7 +521,7 @@
                                                                 {{ $row['REEFER 40"']['sea'] ?? 0 }},
                                                                 {{ $row['BL MFO']['sea'] ?? 0 }},
                                                                 {{ $row['BL HSD']['sea'] ?? 0 }},
-                                                                {{ $row['BL REFFER']['sea'] ?? 0 }},
+                                                                {{ $row['BLs REFFER']['sea'] ?? 0 }},
                                                                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                                                 "", "", "", 0,
                                                                 "", "", "", "",
