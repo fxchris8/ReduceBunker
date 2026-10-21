@@ -5,10 +5,11 @@
 @section('content')
 <div id="maritime-analysis" class="mx-auto max-w-7xl space-y-5 text-gray-800">
     <header class="border-b border-gray-300 pb-4">
-        <a href="{{ route('report.analysis') }}" class="text-sm font-semibold text-red-700 underline">← Kembali ke Analisis Maritim</a>
-        <h1 class="mt-2 text-2xl font-bold">Semua Data Laporan Maritim</h1>
+        <h1 class="text-2xl font-bold">Semua Data Laporan Maritim</h1>
         <p class="mt-1 text-sm text-gray-600">Di sini Anda bisa melihat laporan yang tersimpan, termasuk yang belum masuk hitungan. Ada 50 baris per halaman. Penanda hanya membantu memilih isian yang perlu dicek; bukan memastikan datanya salah.</p>
     </header>
+
+    @include('pages.partials.maritime_nav')
 
     <nav class="flex flex-wrap gap-2" aria-label="Jenis laporan">
         @foreach(['voyage' => 'Saat tiba (Arrival)', 'departure' => 'Saat berangkat (Departure)', 'sea' => 'Harian di laut (At Sea)', 'port' => 'Harian di pelabuhan (In Port)'] as $key => $label)
@@ -17,11 +18,15 @@
     </nav>
     <p class="text-xs text-gray-600">Jumlah pada tab adalah seluruh laporan yang tersimpan. Filter kapal dan tanggal di bawah membatasi isi tabel, bukan jumlah pada tab. Saat mengganti tab, filter Anda tetap dipakai.</p>
 
-    <form method="GET" action="{{ route('report.analysis.data') }}" class="grid gap-3 rounded border bg-white p-4 md:grid-cols-5">
+    @if($type === 'sea' && isset($filters['assessment_start_date'], $filters['assessment_end_date']))
+        <p class="rounded border bg-white p-3 text-sm text-gray-700">Penanda mempertahankan konteks pemeriksaan {{ $filters['assessment_start_date'] }} sampai {{ $filters['assessment_end_date'] }}. Tabel menampilkan laporan pada tanggal pilihan. Terapkan filter baru untuk menilai periode pilihan tersebut.</p>
+    @endif
+
+    <form method="GET" action="{{ route('report.analysis.data') }}" class="grid gap-3 rounded border bg-white p-4 md:grid-cols-4">
         <input type="hidden" name="type" value="{{ $type }}">
-        <label class="text-sm font-semibold">Kode kapal
-            <input name="vessel_id" value="{{ $filters['vessel_id'] ?? '' }}" maxlength="20" class="mt-1 w-full rounded border px-3 py-2" placeholder="Contoh: VEI">
-        </label>
+        @foreach(['vessel_id', 'fleet'] as $key)
+            @isset($filters[$key])<input type="hidden" name="{{ $key }}" value="{{ $filters[$key] }}">@endisset
+        @endforeach
         <label class="text-sm font-semibold">Dari tanggal
             <input type="date" name="start_date" value="{{ $filters['start_date'] ?? '' }}" class="mt-1 w-full rounded border px-3 py-2">
         </label>
@@ -35,6 +40,11 @@
         @endif
         <button class="self-end rounded bg-red-700 px-4 py-2 font-semibold text-white">Terapkan</button>
     </form>
+    @include('pages.partials.maritime_vessel_picker', ['pickerVessels' => $pickerVessels, 'pickerVessel' => $pickerVessel,
+        'pickerFleet' => $filters['fleet'] ?? null, 'pickerRoute' => 'report.analysis.data',
+        'pickerQuery' => array_filter(['type' => $type, 'start_date' => $filters['start_date'] ?? null, 'end_date' => $filters['end_date'] ?? null,
+            'flagged_only' => $filters['flagged_only'] ?? null, 'assessment_start_date' => $filters['assessment_start_date'] ?? null,
+            'assessment_end_date' => $filters['assessment_end_date'] ?? null], fn ($value) => $value !== null)])
 
     <section class="rounded border bg-white p-4">
         <p class="mb-3 text-sm text-gray-600">Menampilkan {{ number_format($records->firstItem() ?? 0, 0, ',', '.') }}–{{ number_format($records->lastItem() ?? 0, 0, ',', '.') }} dari {{ number_format($records->total(), 0, ',', '.') }} catatan pilihan. Tanggal filter mengikuti tanggal Arrival, Departure, atau laporan harian sesuai tab.</p>
@@ -64,13 +74,15 @@
                         <td class="p-2 font-mono">{{ $row->id }}</td>
                         <td class="p-2">{{ $type === 'voyage' ? ($row->arrival_at ?? '—') : ($type === 'departure' ? $row->departed_at : $row->report_date) }}</td>
                         <td class="p-2">{{ $row->vessel_id }}</td>
-                        <td class="p-2">{{ $type === 'voyage' ? $row->departure_port.' → '.$row->destination : ($type === 'departure' ? '→ '.$row->destination : ($row->position ?: '—')) }}</td>
+                        <td class="p-2">{{ $type === 'voyage' ? $row->departure_port.' → '.$row->destination : ($type === 'departure' ? '→ '.$row->destination : ($type === 'sea' ? ($sourceAssessment[$row->id]['source_departure'] ?? $row->departure).' → '.($sourceAssessment[$row->id]['source_destination'] ?? $row->destination) : ($row->position ?: '—'))) }}</td>
                         @if($type === 'voyage')
                             <td class="p-2">{{ $row->departure_payload ? ($row->departure_at ?? '—') : 'Tidak ada laporan sumber' }}</td>
                             <td class="p-2 text-right"><p>Jarak: {{ $row->distance_nm === null ? '—' : number_format($row->distance_nm, 1, ',', '.').' NM' }}</p><p>Berangkat–tiba: {{ $row->departure_payload && $row->duration_hours !== null ? number_format($row->duration_hours, 1, ',', '.').' jam' : 'belum bisa dihitung' }}</p><p>Kecepatan hasil hitung: {{ $row->departure_payload && $row->average_speed_knots !== null ? number_format($row->average_speed_knots, 1, ',', '.').' knot' : 'belum bisa dihitung' }}</p></td>
                             <td class="p-2 text-right"><p>MFO: {{ number_format($row->total_mfo, 0, ',', '.') }} L</p><p>HSD: {{ number_format($row->total_hsd, 0, ',', '.') }} L</p></td>
                         @elseif(in_array($type, ['sea', 'port'], true))
-                            <td class="p-2 text-right"><p>Jarak: {{ $row->steam_dist === null ? '—' : number_format($row->steam_dist, 1, ',', '.').' NM' }}</p><p>Jam layar: {{ $row->steam_time === null ? '—' : number_format($row->steam_time, 1, ',', '.').' jam' }}</p><p>Kecepatan asli: {{ $row->ship_speed === null ? '—' : number_format($row->ship_speed, 1, ',', '.').' knot' }}</p></td>
+                            @php($checked = $sourceAssessment[$row->id] ?? null)
+                            <td class="p-2 text-right"><p>Jarak: {{ ($checked ? $checked['nm'] : $row->steam_dist) === null ? '—' : number_format($checked ? $checked['nm'] : $row->steam_dist, 1, ',', '.').' NM' }}</p><p>Jam laporan: {{ ($checked ? $checked['hours'] : $row->steam_time) === null ? '—' : number_format($checked ? $checked['hours'] : $row->steam_time, 1, ',', '.').' jam' }}</p><p>Kecepatan asli: {{ ($checked ? $checked['speed'] : $row->ship_speed) === null ? '—' : number_format($checked ? $checked['speed'] : $row->ship_speed, 1, ',', '.').' knot' }}</p>
+                                @if($checked)<p class="mt-1 text-xs text-gray-600">Jarak ÷ jam: {{ $checked['derived_speed'] === null ? '—' : number_format($checked['derived_speed'], 2, ',', '.') }} knot · {{ $checked['usage'] ?: 'Semua dipakai di hitungan.' }}</p>@endif</td>
                             <td class="p-2 text-right"><p>MFO: {{ number_format($row->me_mfo + $row->ae_mfo + $row->boiler_mfo, 0, ',', '.') }} L</p><p>HSD: {{ number_format($row->me_hsd + $row->ae_hsd + $row->boiler_hsd + $row->genset_consum_hsd, 0, ',', '.') }} L</p></td>
                         @elseif($type === 'departure')
                             <td class="p-2 text-sm">{{ isset($usedDepartures[$row->vessel_id.'|'.$row->destination.'|'.$row->departed_at]) ? 'Terpakai' : 'Belum terpakai' }}</td>
@@ -81,7 +93,7 @@
                             @endif
                             @if($rowFlags)
                                 <span class="rounded bg-amber-100 px-2 py-1 font-semibold text-amber-900">{{ count($rowFlags) }} isian perlu dicek</span>
-                                <ul class="mt-2 list-disc space-y-1 pl-4 text-xs text-gray-700">@foreach($rowFlags as $flag)<li><strong>{{ ['steam_time' => 'Jam layar', 'kecepatan_tidak_konsisten' => 'Kecepatan dan jarak ÷ waktu berbeda', 'nilai_negatif' => 'Angka bertanda minus'][$flag['type']] ?? $flag['type'] }}:</strong> {{ $flag['reason'] }}</li>@endforeach</ul>
+                                <ul class="mt-2 list-disc space-y-1 pl-4 text-xs text-gray-700">@foreach($rowFlags as $flag)<li><strong>{{ $flag['label'] ?? ['nilai_negatif' => 'Angka bertanda minus'][$flag['type']] ?? $flag['type'] }}:</strong> {{ $flag['reason'] }}</li>@endforeach</ul>
                             @elseif($type === 'departure')
                                 <span class="text-amber-800">Belum dinilai otomatis</span>
                             @else

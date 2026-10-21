@@ -31,12 +31,10 @@ if (isset($options['services'])) {
     $end = Carbon\Carbon::today('Asia/Jakarta')->endOfDay();
     $checks = [
         'reports' => fn () => app(App\Services\MaritimeReportService::class)->analyze(),
-        'business' => fn () => app(App\Services\BusinessInsights::class)->fleet($start, $end),
+        'passages' => fn () => app(App\Services\VesselPassages::class)->fleet($start, $end),
         'management' => fn () => app(App\Services\ManagementInsights::class)->scope(null, $start, $end),
-        'reconciliation' => fn () => app(App\Services\VoyageReconciliation::class)->fleetSummary($start, $end),
         'daily_flags' => fn () => app(App\Services\DailyAnomalyScan::class)->scan($start, $end),
         'inventory' => fn () => app(App\Services\InventoryReconciliation::class)->fleet($start, $end),
-        'day_spine' => fn () => app(App\Services\OperationalDaySpine::class)->build($start, $end),
     ];
     foreach ($checks as $name => $check) {
         $started = microtime(true);

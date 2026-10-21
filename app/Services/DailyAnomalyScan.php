@@ -14,14 +14,10 @@ use Illuminate\Support\Facades\DB;
  */
 class DailyAnomalyScan
 {
-    private const MAX_STEAM_TIME_HOURS = 24;
-
-    private const SPEED_TOLERANCE_KNOTS = 3;
-
     /**
      * @return array<string, mixed>
      */
-    public function scan(Carbon $start, Carbon $end, ?string $vesselId = null, ?string $routeKey = null): array
+    public function scan(Carbon $start, Carbon $end, ?string $vesselId = null, ?string $routeKey = null, ?array $assessment = null): array
     {
         $route = $this->splitRoute($routeKey);
         $query = DB::table('vessel_consumption_daily as d')
@@ -46,7 +42,19 @@ class DailyAnomalyScan
         }
 
         $rows = $query->get();
-        $findings = [];
+        $assessment ??= app(AtSeaAssessment::class)->forPeriod($start, $end, $vesselId);
+        $findings = array_values(array_filter($assessment['findings'], function ($finding) use ($assessment, $routeKey) {
+            if (! $routeKey) {
+                return true;
+            }
+            foreach ($finding['related_row_ids'] as $id) {
+                if (($assessment['rows_by_id'][$id]['route_key'] ?? null) === MaritimeNames::route($routeKey)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }));
         $revisions = [];
         $observations = ['stationary_reports' => 0, 'zero_fuel_reports' => 0, 'missing_port_position' => 0];
         foreach ($rows as $row) {
@@ -55,7 +63,10 @@ class DailyAnomalyScan
                 $versions = $payload['_source_reports'] ?? [];
                 $keys = array_unique(array_merge([], ...array_map('array_keys', $versions)));
                 $changed = array_values(array_filter($keys, function ($key) use ($versions) {
-                    if (in_array($key, ['id', 'tanggal'], true)) return false;
+                    if (in_array($key, ['id', 'tanggal'], true)) {
+                        return false;
+                    }
+
                     return count(array_unique(array_map(fn ($version) => json_encode($version[$key] ?? null), $versions))) > 1;
                 }));
                 $revisions[] = ['id' => $row->id, 'vessel_id' => $row->vessel_id,
@@ -69,21 +80,29 @@ class DailyAnomalyScan
             $observations['stationary_reports'] += $row->session_type === 'sea'
                 && $row->ship_speed !== null && (float) $row->ship_speed == 0
                 && $row->steam_dist !== null && (float) $row->steam_dist == 0 ? 1 : 0;
-            foreach ($this->checkRow($row) as $finding) {
-                $findings[] = $finding;
+            if ($row->session_type === 'port') {
+                foreach ($this->checkRow($row) as $finding) {
+                    $findings[] = $finding;
+                }
             }
         }
 
         $counts = array_count_values(array_column($findings, 'code'));
         arsort($counts);
 
+        $affected = [];
+        foreach ($findings as $finding) {
+            foreach ($finding['related_row_ids'] ?? [$finding['id']] as $id) {
+                if ($finding['session'] !== 'sea' || ($assessment['rows_by_id'][$id]['in_period'] ?? false)) {
+                    $affected[$finding['session'].'|'.$id] = true;
+                }
+            }
+        }
+
         return [
             'documents' => 'In Port (14) dan At Sea (16)',
             'rows_scanned' => $rows->count(),
-            'rows_with_finding' => count(array_unique(array_map(
-                fn ($f) => $f['date'].'|'.$f['vessel_id'].'|'.$f['session'],
-                $findings
-            ))),
+            'rows_with_finding' => count($affected),
             'total_findings' => count($findings),
             'counts' => $counts,
             'observations' => $observations,
@@ -119,28 +138,6 @@ class DailyAnomalyScan
         $out = [];
         $base = ['id' => $row->id, 'vessel_id' => $row->vessel_id, 'date' => substr((string) $row->report_date, 0, 10),
             'session' => $row->session_type];
-        $steamTime = (float) $row->steam_time;
-        $steamDist = $row->steam_dist === null ? null : (float) $row->steam_dist;
-        $speed = $row->ship_speed === null ? null : (float) $row->ship_speed;
-        if ($steamTime < 0 || $steamTime > self::MAX_STEAM_TIME_HOURS) {
-            $out[] = $base + ['code' => 'steam_time', 'severity' => 'perlu_konfirmasi',
-                'message' => $steamTime < 0
-                    ? 'Durasi dilaporkan negatif: '.$this->num($steamTime).' jam. Periksa nilai dan definisi field sumber.'
-                    : 'Durasi dilaporkan '.$this->num($steamTime).' jam, lebih dari 24 jam. '
-                        .'Jika periodenya satu hari, perlu diperiksa; nilai kumulatif atau periode lebih panjang belum tentu salah.'];
-        }
-
-        if ($steamDist !== null && $steamTime !== null && $steamTime > 0 && $speed !== null && $speed > 0) {
-            $implied = $steamDist / $steamTime;
-            if (abs($implied - $speed) > self::SPEED_TOLERANCE_KNOTS && $speed > 0) {
-                $out[] = $base + ['code' => 'kecepatan_tidak_konsisten', 'severity' => 'perlu_konfirmasi',
-                    'message' => 'Kecepatan tercatat '.$this->num($speed).' knot, sedangkan '
-                        .$this->num($steamDist).' NM ÷ '.$this->num($steamTime).' jam = '
-                        .$this->num($implied).' knot. Selisih >3 knot hanya indikasi untuk memeriksa '
-                        .'apakah speed merupakan rata-rata dan memakai periode serta basis jarak yang sama, bukan bukti salah input.'];
-            }
-        }
-
         foreach (['steam_dist', 'ship_speed', 'me_mfo', 'me_hsd', 'ae_mfo', 'ae_hsd', 'boiler_mfo', 'boiler_hsd', 'genset_consum_hsd'] as $field) {
             if ($row->$field !== null && (float) $row->$field < 0) {
                 $out[] = $base + ['code' => 'nilai_negatif', 'severity' => 'perlu_konfirmasi',

@@ -22,13 +22,20 @@ use Illuminate\Support\Facades\DB;
  *   Perlu dikonfirmasi ke pemilik data.
  * - Laporan harian hanya mencakup HSD dan MFO; oli mesin dan oli hidrolis ada
  *   di laporan noon, tidak di sini.
- * - Kalau ada hari yang hilang di tengah, selisihnya mewakili rentang beberapa
- *   hari, bukan satu hari. Hari yang hilang ditandai.
+ * - Pemakaian pada tanggal tanpa laporan tidak tercatat, jadi perbandingan yang
+ *   melewati tanggal seperti itu tidak dijumlahkan; jumlahnya ditampilkan.
+ * - Selisih yang kembali pada perbandingan berikutnya (salah ketik ROB, ROB
+ *   belum diperbarui, atau pemakaian tercatat di hari lain) tidak dijumlahkan.
+ * - Kenaikan dan penurunan dijumlah terpisah supaya pengisian tidak menutupi
+ *   penurunan yang tidak terjelaskan.
  */
 class InventoryReconciliation
 {
     /** Selisih di bawah ini dianggap pembulatan pengukuran, bukan selisih berarti. */
     private const NOISE_LITERS = 50;
+
+    /** Lonjakan dianggap kembali bila besar kembalinya berbeda paling banyak sekian dari besar lonjakannya. */
+    private const TYPO_RETURN_SHARE = .1;
 
     public function forVessel(string $vesselId, Carbon $start, Carbon $end): array
     {
@@ -58,33 +65,50 @@ class InventoryReconciliation
             }
         }
 
-        $sortValue = fn (array $vessel): float => max(array_map(
-            fn (array $fuel): float => (float) ($fuel['abs_unexplained_l'] ?? 0),
-            $vessel['by_fuel']
-        ));
-        usort($vessels, fn ($a, $b) => $sortValue($b) <=> $sortValue($a));
-        $entries = collect($vessels)->flatMap(fn (array $vessel) => collect($vessel['by_fuel'])
-            ->map(fn (array $fuel) => [
-                'vessel_id' => $vessel['vessel_id'],
-                'fuel' => $fuel['fuel'],
-                'unexplained_l' => $fuel['unexplained_l'],
-                'comparable_days' => $fuel['comparable_days'],
-            ]))->filter(fn (array $entry) => abs((float) $entry['unexplained_l']) > self::NOISE_LITERS);
+        // Dikumpulkan dengan loop biasa: menggabungkan larik berkunci MFO/HSD membuat kapal saling menimpa.
+        $lists = ['decrease' => [], 'increase' => []];
+        $typos = [];
+        $totals = ['comparisons' => 0, 'exact' => 0, 'skipped' => 0];
+        foreach ($vessels as $vessel) {
+            foreach ($vessel['by_fuel'] as $fuel) {
+                $totals['comparisons'] += $fuel['comparable_days'];
+                $totals['exact'] += $fuel['exact'];
+                $totals['skipped'] += $fuel['skipped'];
+                foreach ($lists as $kind => $entries) {
+                    $own = array_filter($fuel['breaks'], fn ($break) => ($kind === 'decrease') === ($break['delta'] < 0));
+                    if ($own === []) {
+                        continue;
+                    }
+                    usort($own, fn ($a, $b) => abs($b['delta']) <=> abs($a['delta']));
+                    $lists[$kind][] = ['vessel_id' => $vessel['vessel_id'], 'fuel' => $fuel['fuel'], 'total_l' => $fuel[$kind.'_l'],
+                        'count' => $fuel[$kind.'_n'], 'largest_date' => $own[0]['date'], 'largest_l' => $own[0]['delta'],
+                        'sessions' => $own[0]['sessions']];
+                }
+                foreach ($fuel['typos'] as $typo) {
+                    $typos[] = ['vessel_id' => $vessel['vessel_id']] + $typo;
+                }
+            }
+        }
+        usort($lists['decrease'], fn ($a, $b) => $a['total_l'] <=> $b['total_l']);
+        usort($lists['increase'], fn ($a, $b) => $b['total_l'] <=> $a['total_l']);
+        usort($typos, fn ($a, $b) => abs($b['value'] - $b['before']) <=> abs($a['value'] - $a['before']));
 
         return [
             'vessels' => $vessels,
             'vessels_with_data' => collect($vessels)->pluck('vessel_id')->unique()->count(),
-            'largest_negative' => $entries->filter(fn ($entry) => $entry['unexplained_l'] < 0)
-                ->sortBy('unexplained_l')->take(5)->values()->all(),
-            'largest_positive' => $entries->filter(fn ($entry) => $entry['unexplained_l'] > 0)
-                ->sortByDesc('unexplained_l')->take(5)->values()->all(),
+            ...$totals,
+            'decreases' => array_slice($lists['decrease'], 0, 5),
+            'increases' => array_slice($lists['increase'], 0, 5),
+            'typos' => array_slice($typos, 0, 5),
+            'typo_count' => count($typos),
             'noise_threshold_l' => self::NOISE_LITERS,
             'distinct_dates' => (clone $query)->distinct()->count('d.report_date'),
-            'note' => 'MFO dan HSD direkonsiliasi terpisah. Saldo akhir hari D yang diharapkan dihitung dari '
-                .'saldo pengukuran sebelumnya dikurangi semua konsumsi tercatat setelahnya sampai D, dengan asumsi ROB adalah saldo akhir periode laporan. Selisih '
-                .'yang tersisa bisa berarti pengiriman yang tidak tercatat, kehilangan, atau salah pengukuran. '
-                .'Data pengiriman tidak ada di keempat dokumen ini, sehingga selisih positif belum bisa dipastikan '
-                .'sebagai pengiriman.',
+            'note' => 'MFO dan HSD dihitung terpisah. Sisa stok yang diharapkan = sisa stok sebelumnya dikurangi semua pemakaian '
+                .'tercatat sesudahnya, dengan asumsi ROB adalah sisa akhir periode laporan. Perbandingan hanya dijumlahkan bila setiap tanggal '
+                .'di antaranya punya laporan, karena pemakaian hari tanpa laporan tidak tercatat. Selisih yang kembali pada laporan berikutnya '
+                .'(arah berlawanan, besarnya berbeda paling banyak 10%) tidak dijumlahkan, karena biasanya salah ketik ROB, ROB belum diperbarui, '
+                .'atau pemakaian tercatat di hari lain, bukan pengisian atau kehilangan. Kenaikan dan penurunan '
+                .'dijumlah terpisah. Data pengisian BBM tidak ada di keempat dokumen ini, jadi kenaikan belum bisa dipastikan sebagai pengisian.',
         ];
     }
 
@@ -139,93 +163,108 @@ class InventoryReconciliation
         ksort($days);
         $series = array_values($days);
 
-        $definitions = [
-            'MFO' => ['balance' => 'mfo', 'consumed' => 'consumed_mfo'],
-            'HSD' => ['balance' => 'hsd', 'consumed' => 'consumed_hsd'],
-        ];
         $byFuel = [];
         $breaks = [];
         $comparableDates = [];
-        $gaps = 0;
+        foreach (['MFO' => ['mfo', 'consumed_mfo'], 'HSD' => ['hsd', 'consumed_hsd']] as $fuel => [$balance, $consumedKey]) {
+            $comparisons = $this->comparisons($series, $fuel, $balance, $consumedKey);
+            [$typos, $typoIndexes] = $this->typos($comparisons, $fuel);
+            $result = ['fuel' => $fuel, 'comparable_days' => 0, 'skipped' => 0, 'exact' => 0, 'increase_l' => 0.0, 'increase_n' => 0,
+                'decrease_l' => 0.0, 'decrease_n' => 0, 'typos' => $typos, 'breaks' => []];
+            foreach ($comparisons as $index => $comparison) {
+                if (! $comparison['complete']) {
+                    $result['skipped']++;
 
-        foreach ($definitions as $fuel => $definition) {
-            $previous = null;
-            $comparable = 0;
-            $unexplained = 0.0;
-            $fuelBreaks = [];
-            $fuelGaps = 0;
-            $consumedSincePrevious = 0.0;
-
-            foreach ($series as $day) {
-                if ($previous !== null) {
-                    $consumedSincePrevious += (float) $day[$definition['consumed']];
-                }
-                $closing = $day[$definition['balance']];
-                if ($closing === null) {
                     continue;
                 }
-                if ($previous !== null) {
-                    $consumed = $consumedSincePrevious;
-                    $expected = $previous['closing'] - $consumed;
-                    $delta = $closing - $expected;
-                    $comparable++;
-                    $unexplained += $delta;
-                    $comparableDates[$previous['date'].'|'.$day['date']] = true;
-
-                    // Date-only calendar interval; UTC prevents DST from changing a day count.
-                    $spanDays = (strtotime($day['date'].' UTC') - strtotime($previous['date'].' UTC')) / 86400;
-                    if ($spanDays > 1) {
-                        $fuelGaps++;
-                        $gaps = max($gaps, $fuelGaps);
-                    }
-                    if (abs($delta) > self::NOISE_LITERS) {
-                        $fuelBreaks[] = [
-                            'fuel' => $fuel,
-                            'date' => $day['date'],
-                            'previous_date' => $previous['date'],
-                            'span_days' => $spanDays,
-                            'opening' => round($previous['closing'], 1),
-                            'consumed' => round($consumed, 1),
-                            'expected' => round($expected, 1),
-                            'actual' => round($closing, 1),
-                            'delta' => round($delta, 1),
-                            'direction' => $delta < 0 ? 'berkurang_tanpa_keterangan' : 'bertambah_tanpa_keterangan',
-                            'sessions' => $day['sessions'],
-                        ];
-                    }
+                $result['comparable_days']++;
+                $comparableDates[$comparison['previous_date'].'|'.$comparison['date']] = true;
+                if (isset($typoIndexes[$index])) {
+                    continue;
                 }
-                $previous = ['date' => $day['date'], 'closing' => $closing];
-                $consumedSincePrevious = 0.0;
+                if (abs($comparison['delta']) <= self::NOISE_LITERS) {
+                    $result['exact']++;
+
+                    continue;
+                }
+                $kind = $comparison['delta'] < 0 ? 'decrease' : 'increase';
+                $result[$kind.'_l'] = round($result[$kind.'_l'] + $comparison['delta'], 1);
+                $result[$kind.'_n']++;
+                unset($comparison['complete']);
+                $result['breaks'][] = $comparison + ['direction' => $kind === 'decrease' ? 'berkurang_tanpa_keterangan' : 'bertambah_tanpa_keterangan'];
             }
-
-            $byFuel[$fuel] = [
-                'fuel' => $fuel,
-                'comparable_days' => $comparable,
-                'gaps' => $fuelGaps,
-                'unexplained_l' => round($unexplained, 1),
-                'abs_unexplained_l' => round(abs($unexplained), 1),
-                'unexplained_per_comparable_day' => $comparable > 0 ? round($unexplained / $comparable, 1) : null,
-                'breaks' => $fuelBreaks,
-            ];
-            $breaks = array_merge($breaks, $fuelBreaks);
+            $byFuel[$fuel] = $result;
+            $breaks = array_merge($breaks, $result['breaks']);
         }
-
-        $comparable = count($comparableDates);
-        $withComparisons = array_values(array_filter($byFuel, fn ($fuel) => $fuel['comparable_days'] > 0));
-        $unexplained = count($withComparisons) === 1 ? $withComparisons[0]['unexplained_l'] : null;
-        $absUnexplained = $unexplained === null ? null : abs($unexplained);
 
         return [
             'vessel_id' => $vesselId,
             'days_with_rob' => count(array_filter($series, fn ($d) => $d['hsd'] !== null || $d['mfo'] !== null)),
-            'comparable_days' => $comparable,
-            'gaps' => $gaps,
-            'unexplained_l' => $unexplained,
-            'abs_unexplained_l' => $absUnexplained,
-            'unexplained_per_comparable_day' => $unexplained !== null && $comparable > 0
-                ? round($unexplained / $comparable, 1) : null,
+            'comparable_days' => count($comparableDates),
             'by_fuel' => $byFuel,
             'breaks' => $breaks,
         ];
+    }
+
+    /**
+     * Setiap pasangan dua sisa stok yang diketahui. Lengkap bila setiap tanggal sesudah sisa sebelumnya punya laporan,
+     * karena pemakaian tanggal tanpa laporan tidak tercatat.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function comparisons(array $series, string $fuel, string $balance, string $consumedKey): array
+    {
+        $comparisons = [];
+        $previous = null;
+        $consumed = 0.0;
+        $reportedDays = 0;
+        foreach ($series as $day) {
+            if ($previous !== null) {
+                $consumed += (float) $day[$consumedKey];
+                $reportedDays++;
+            }
+            if ($day[$balance] === null) {
+                continue;
+            }
+            if ($previous !== null) {
+                // Date-only calendar interval; UTC prevents DST from changing a day count.
+                $span = (int) round((strtotime($day['date'].' UTC') - strtotime($previous['date'].' UTC')) / 86400);
+                $expected = $previous['closing'] - $consumed;
+                $comparisons[] = ['fuel' => $fuel, 'date' => $day['date'], 'previous_date' => $previous['date'], 'span_days' => $span,
+                    'complete' => $reportedDays === $span, 'opening' => round($previous['closing'], 1), 'consumed' => round($consumed, 1),
+                    'expected' => round($expected, 1), 'actual' => round($day[$balance], 1), 'delta' => round($day[$balance] - $expected, 1),
+                    'sessions' => $day['sessions']];
+            }
+            $previous = ['date' => $day['date'], 'closing' => $day[$balance]];
+            $consumed = 0.0;
+            $reportedDays = 0;
+        }
+
+        return $comparisons;
+    }
+
+    /**
+     * Selisih yang kembali pada perbandingan berikutnya (arah berlawanan, besar hampir sama): salah ketik ROB,
+     * ROB belum diperbarui, atau pemakaian tercatat di hari lain. Bukan pengisian atau kehilangan.
+     *
+     * @return array{0: array<int, array<string, mixed>>, 1: array<int, true>}
+     */
+    private function typos(array $comparisons, string $fuel): array
+    {
+        $typos = [];
+        $indexes = [];
+        foreach ($comparisons as $index => $comparison) {
+            $next = $comparisons[$index + 1] ?? null;
+            if (isset($indexes[$index]) || $next === null || abs($comparison['delta']) <= self::NOISE_LITERS
+                || $comparison['delta'] * $next['delta'] >= 0
+                || abs(abs($next['delta']) - abs($comparison['delta'])) > self::TYPO_RETURN_SHARE * abs($comparison['delta'])) {
+                continue;
+            }
+            $indexes[$index] = $indexes[$index + 1] = true;
+            $typos[] = ['fuel' => $fuel, 'date' => $comparison['date'], 'previous_date' => $comparison['previous_date'],
+                'before' => $comparison['opening'], 'value' => $comparison['actual'], 'after' => $next['actual'], 'sessions' => $comparison['sessions']];
+        }
+
+        return [$typos, $indexes];
     }
 }

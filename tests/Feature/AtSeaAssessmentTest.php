@@ -1,0 +1,96 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\AtSeaAssessment;
+use App\Services\BunkerAnalysisService;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\SeedsMaritimeFixture;
+use Tests\TestCase;
+
+class AtSeaAssessmentTest extends TestCase
+{
+    use DatabaseTransactions, SeedsMaritimeFixture;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->assertSame('bunker_test', DB::selectOne('SELECT DATABASE() AS db')->db);
+        $this->clearMaritimeFixtures();
+    }
+
+    public function test_selected_snapshot_is_counted_once_with_context_and_original_payload_unchanged(): void
+    {
+        $this->fixtureDaily(['report_date' => '2026-05-31', 'departure' => 'MAKASSAR', 'destination' => 'SURABAYA']);
+        $source = ['id' => 'old', 'vesselid' => 'FIX', 'tanggal' => '2026-06-01T11:00:00Z',
+            'departure' => 'MAKASAR', 'destination' => 'SURABAYA', 'steam_time' => 24, 'steam_dist' => 240,
+            'ship_speed' => 10, 'me_mfo' => 700];
+        app(BunkerAnalysisService::class)->ingestDocument([$source,
+            array_replace($source, ['id' => 'new', 'tanggal' => '2026-06-01T12:00:00Z', 'me_mfo' => 800])], Carbon::parse('2026-06-01'), 16);
+        $this->fixtureDaily(['report_date' => '2026-06-02', 'departure' => 'MAKASSAR', 'destination' => 'SURABAYA']);
+        $this->fixtureDaily(['report_date' => '2026-06-06', 'departure' => 'MAKASSAR', 'destination' => 'SURABAYA']);
+        $before = DB::table('vessel_consumption_daily')->where('vessel_id', 'FIX')->orderBy('id')->get()->all();
+
+        $result = app(AtSeaAssessment::class)->forPeriod(Carbon::parse('2026-06-01'), Carbon::parse('2026-06-01'), 'fix');
+
+        $this->assertCount(3, $result['rows_by_id']);
+        $this->assertSame(1, $result['summary']['rows_scanned']);
+        $row = collect($result['rows_by_id'])->firstWhere('in_period', true);
+        $this->assertSame('new', $row['source_id']);
+        $this->assertSame('MAKASAR', $row['source_departure']);
+        $this->assertSame('MAKASSAR', $row['departure']);
+        $this->assertSame(800.0, $row['fuel']);
+        $this->assertTrue($row['incomplete']);
+        $this->assertSame(24.0, $result['summary']['hours_total']);
+        $this->assertEquals($before, DB::table('vessel_consumption_daily')->where('vessel_id', 'FIX')->orderBy('id')->get()->all());
+    }
+
+    public function test_main_engine_fuel_zero_is_measured_only_when_the_source_reports_both_fields(): void
+    {
+        // Kolom tabel bernilai 0 bila sumber tidak mengirim isiannya; payload sumber yang menentukan.
+        $sea = ['departure' => 'JAKARTA', 'destination' => 'SURABAYA', 'steam_time' => '24', 'steam_dist' => '240', 'ship_speed' => '10'];
+        $this->fixtureDaily(['report_date' => '2026-06-01', 'departure' => 'JAKARTA', 'destination' => 'SURABAYA',
+            'me_mfo' => 0, 'me_hsd' => 0, 'raw_payload' => $sea + ['me_mfo' => '0', 'me_hsd' => '0']]);
+        $this->fixtureDaily(['report_date' => '2026-06-03', 'departure' => 'JAKARTA', 'destination' => 'SURABAYA',
+            'me_mfo' => 0, 'me_hsd' => 0, 'raw_payload' => $sea + ['me_mfo' => '0']]);
+
+        $rows = array_values(app(AtSeaAssessment::class)->forPeriod(Carbon::parse('2026-06-01'), Carbon::parse('2026-06-03'), 'FIX')['rows_by_id']);
+
+        $this->assertSame([0.0, null], array_column($rows, 'me_fuel'));
+    }
+
+    public function test_arrival_route_mismatch_is_found_the_same_way_for_the_fleet_and_for_one_vessel(): void
+    {
+        $this->fixtureDaily(['report_date' => '2026-06-10', 'departure' => 'TANJUNG EMAS', 'destination' => 'TANJUNG PRIOK']);
+        $this->fixtureVoyage(['departure_port' => 'SEMARANG', 'destination' => 'JAKARTA', 'pairing_status' => 'terverifikasi',
+            'departure_at' => '2026-06-10 07:12:00', 'arrival_at' => '2026-06-11 06:54:00', 'distance_nm' => 260]);
+        $found = fn (array $result) => array_values(array_column(array_filter($result['findings'],
+            fn ($finding) => $finding['code'] === 'rute_tiba_berbeda' && $finding['vessel_id'] === 'FIX'), 'id'));
+        [$start, $end] = [Carbon::parse('2026-06-01'), Carbon::parse('2026-06-30')];
+
+        $fleet = $found(app(AtSeaAssessment::class)->forPeriod($start, $end));
+
+        $this->assertCount(1, $fleet);
+        $this->assertSame($fleet, $found(app(AtSeaAssessment::class)->forPeriod($start, $end, 'FIX')));
+    }
+
+    public function test_port_arrival_and_departure_events_explain_a_gap_without_claiming_missing_reports(): void
+    {
+        $this->fixtureDaily(['report_date' => '2026-06-01', 'departure' => 'JAKARTA', 'destination' => 'SURABAYA']);
+        $this->fixtureDaily(['report_date' => '2026-06-03', 'departure' => 'JAKARTA', 'destination' => 'SURABAYA']);
+        $this->fixtureDaily(['report_date' => '2026-06-02', 'session_type' => 'port']);
+        $this->fixtureVoyage(['departure_at' => '2026-05-31 08:00:00', 'arrival_at' => '2026-06-02 08:00:00']);
+        $this->fixtureDeparture(['departed_at' => '2026-06-02 18:00:00']);
+
+        $result = app(AtSeaAssessment::class)->forPeriod(Carbon::parse('2026-06-01'), Carbon::parse('2026-06-03'), 'FIX');
+
+        $this->assertSame(2, $result['summary']['rows_scanned']);
+        $this->assertSame([], $result['findings']);
+        $rows = array_values($result['rows_by_id']);
+        $this->assertNotSame($rows[0]['segment_id'], $rows[1]['segment_id']);
+        $this->assertSame(['arrival', 'departure', 'port'], collect($rows[0]['context_events'])->pluck('type')->sort()->values()->all());
+        $this->assertFalse($rows[0]['incomplete']);
+    }
+}

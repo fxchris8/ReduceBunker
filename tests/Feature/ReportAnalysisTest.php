@@ -11,30 +11,89 @@ use Tests\TestCase;
 
 class ReportAnalysisTest extends TestCase
 {
-    public function test_vessel_analysis_prioritizes_charts_and_explains_terms_with_collapsible_details(): void
+    public function test_fleet_page_lists_vessels_and_old_scope_links_still_open(): void
     {
-        $response = $this->actingAs($this->user())->get('/report-analysis?scope=vessel&vessel_id=FIX');
-        $response->assertOk()->assertSee('Arti istilah')->assertSee('Median dan rata-rata');
-        $html = $response->getContent();
-        $this->assertLessThan(strpos($html, 'id="data-checks"'), strpos($html, 'id="charts-title"'));
-        $this->assertLessThan(strpos($html, 'id="data-checks"'), strpos($html, 'id="vessel-status"'));
-        $response->assertSee('selected-vessel-context')->assertSee('BBM reefer belum bisa dihitung')
-            ->assertDontSee('Sumbu hari operasional')->assertDontSee('Rasio daya dilaporkan terhadap master')
-            ->assertDontSee('Angka harian dan grafik terkait bersifat sementara');
-        $dom = new \DOMDocument();
-        @$dom->loadHTML('<?xml encoding="UTF-8">'.$html);
-        $xpath = new \DOMXPath($dom);
-        foreach (['data-checks', 'daily-activity', 'journey-history', 'more-analysis', 'vessel-status', 'analysis-glossary'] as $id) {
-            $this->assertSame(1, $xpath->query('//details[@id="'.$id.'"]')->length, $id);
-            $this->assertSame(0, $xpath->query('//details[@id="'.$id.'"]/@open')->length, $id.' should start compact');
-        }
-        $this->assertSame(0, $xpath->query('//*[@id="charts-title"]/ancestor::details')->length, 'Charts must be visible immediately');
+        $this->passage();
+        $this->actingAs($this->user())->get('/report-analysis?start_date=2026-07-01&end_date=2026-07-31')
+            ->assertOk()->assertSee('Semua kapal')->assertSee('SPIL RETNO')->assertSee('Hari di laut')
+            ->assertSee('Pemeriksaan data')->assertSee('Data sumber')
+            ->assertDontSee('Per rute')->assertDontSee('Keseluruhan');
+        $this->get('/report-analysis?scope=route&route_key=MAKASSAR%7CTIMIKA')->assertOk();
+        $this->getJson('/report-analysis?vessel_id=UNKNOWN')
+            ->assertUnprocessable()->assertJsonValidationErrors('vessel_id');
+    }
+
+    public function test_vessel_page_shows_its_routes_with_days_at_sea_and_speed(): void
+    {
+        $this->passage();
+        $html = $this->actingAs($this->user())
+            ->get('/report-analysis?scope=vessel&vessel_id=FIX&start_date=2026-07-01&end_date=2026-07-31')
+            ->assertOk()->assertSee('SPIL RETNO')->assertSee('Rute yang dilayari')
+            ->assertSee('data-route="SEMARANG|PONTIANAK"', false)->assertSee('3 laporan harian')
+            ->getContent();
+        // Hari di laut = 3 laporan; kecepatan = rata-rata 11 dan 12, baris 765 knot tidak dipakai.
+        $this->assertMatchesRegularExpression('#Hari di laut</p><p[^>]*>3<#', $html);
+        $this->assertStringContainsString('11,5', $html);
+        $this->assertStringContainsString('Speed tertulis 765,00 knot, di luar 1–25 knot.', $html);
+    }
+
+    public function test_checks_page_filters_by_date_and_shows_active_filters_as_removable_buttons(): void
+    {
+        $this->passage();
+        $period = ['start_date' => '2026-07-01', 'end_date' => '2026-07-31'];
+
+        $html = $this->actingAs($this->user())->get('/report-analysis/checks?'.http_build_query(['vessel_id' => 'FIX'] + $period + ['finding_code' => 'kecepatan_di_luar_rentang']))
+            ->assertOk()->assertDontSee('<select name="vessel_id"', false)->assertDontSee('<select name="finding_code"', false)
+            ->assertSee('type="hidden" name="vessel_id" value="FIX"', false)->assertSee('Jenis: Speed di luar 1–25 knot')
+            // FIX tidak punya fleet: kapalnya aktif di bawah "Tanpa fleet" dan dilepas lewat "Semua kapal".
+            ->assertSee(e(route('report.analysis.checks', $period + ['finding_code' => 'kecepatan_di_luar_rentang', 'fleet' => 'tanpa'])), false)
+            ->getContent();
+
+        $this->assertMatchesRegularExpression('#aria-current="page"[^>]*>SPIL RETNO \(FIX\)</a>#', $html);
+    }
+
+    public function test_anomaly_meaning_and_treatment_sit_behind_a_toggle(): void
+    {
+        $this->passage();
+        $rule = (new \ReflectionClass(\App\Services\AtSeaAssessment::class))->getConstant('RULES')['kecepatan_di_luar_rentang'];
+
+        $this->actingAs($this->user())->get('/report-analysis/checks?start_date=2026-07-01&end_date=2026-07-31')->assertOk()
+            ->assertSeeInOrder(['Arti dan perlakuan', $rule['meaning'], $rule['treatment']])
+            ->assertDontSee('>Perlakuan di hitungan<', false);
+    }
+
+    public function test_checks_page_keeps_data_checks_and_sync_tools(): void
+    {
+        $this->actingAs($this->user())->get('/report-analysis/checks')
+            ->assertOk()->assertSee('Kelengkapan laporan tiba (Arrival)')
+            ->assertSee('Apakah laporan berangkat dan tiba sudah tersambung?')->assertSee('Perbarui Data Laporan')
+            ->assertSee('Nilai tengah (median)')->assertSee('Resume anomali laporan di laut')
+            ->assertDontSee('Potensi Penghematan Tahunan')->assertDontSee('MFO hampir nol');
+
+        $analysis = app(MaritimeReportService::class)->analyze();
+        $this->assertCount(array_sum($analysis['quality']), $analysis['anomalies']);
+    }
+
+    public function test_checks_page_shows_no_outdated_rule_text_and_keeps_old_document_checks_in_one_section(): void
+    {
+        $this->actingAs($this->user())->get('/report-analysis/checks?start_date=2026-01-01&end_date=2026-09-30')->assertOk()
+            ->assertSeeInOrder(['Resume anomali laporan di laut', 'Data pendukung (bukan At Sea): stok BBM, laporan tiba, berangkat, dan catatan kru',
+                'Apakah sisa stok BBM sesuai pemakaian?', 'Kelengkapan laporan tiba (Arrival)'])
+            ->assertSee('Analisis kapal tidak memakai angka laporan tiba untuk hitungan')
+            ->assertDontSee('lebih dari 3 knot')->assertDontSee('dipakai untuk hitungan')
+            ->assertDontSee('ringkasan sementara')->assertDontSee('Speed At Sea perlu ditinjau');
+    }
+
+    public function test_source_tab_explains_an_incomplete_arrival_without_mentioning_the_removed_summary(): void
+    {
+        $this->actingAs($this->user())->get('/report-analysis/data?type=voyage&flagged_only=1')->assertOk()
+            ->assertSee('belum lengkap menurut aturan pemeriksaan')->assertDontSee('ringkasan sementara');
     }
 
     public function test_crew_notes_use_information_styling_and_management_avoids_unproven_verdicts(): void
     {
         DB::table('voyages')->where('source_key', 'FIX-departure-used')->update(['remarks' => '12.00 LT: OHN']);
-        $this->actingAs($this->user())->get('/report-analysis?scope=vessel&vessel_id=FIX')
+        $this->actingAs($this->user())->get('/report-analysis/checks?vessel_id=FIX')
             ->assertOk()->assertSee('data-crew-notes="information"', false)
             ->assertSee('Singkatan kru yang belum dikenali — bukan penanda kesalahan')
             ->assertDontSee('Kode event yang maknanya belum dikonfirmasi')
@@ -68,6 +127,14 @@ class ReportAnalysisTest extends TestCase
     {
         $this->clearMaritimeFixtures();
         parent::tearDown();
+    }
+
+    private function passage(): void
+    {
+        foreach ([['2026-07-10', 11], ['2026-07-11', 765], ['2026-07-12', 12]] as [$date, $speed]) {
+            $this->fixtureDaily(['report_date' => $date, 'departure' => 'SEMARANG', 'destination' => 'PONTIANAK',
+                'ship_speed' => $speed, 'steam_time' => 24, 'steam_dist' => $speed * 24]);
+        }
     }
 
     private function user(): User
@@ -290,60 +357,6 @@ class ReportAnalysisTest extends TestCase
         ]);
     }
 
-    public function test_overall_vessel_and_route_pages_show_observed_data_without_price_claims(): void
-    {
-        $overall = $this->actingAs($this->user())->get('/report-analysis');
-        $overall->assertOk()->assertSee('Keseluruhan')->assertSee('Per kapal')->assertSee('Per rute')
-            ->assertSee('Perjalanan antarpelabuhan')->assertSee('Rangkaian perjalanan terbaru (perkiraan)')
-            ->assertDontSee('Total Leg')->assertDontSee('API memberi satu laporan per leg')
-            ->assertSee('Cakupan dan kualitas data')->assertSee('Ringkasan untuk keputusan')
-            ->assertSee('Bagaimana BBM per jarak berubah tiap bulan?')->assertSee('Grafik rute tersibuk')
-            ->assertSee('Grafik jenis temuan')->assertSee('sebagian bulan')->assertSee('Lihat seluruh')
-            ->assertDontSee('Potensi Penghematan Tahunan');
-
-        $vessel = $this->get('/report-analysis?scope=vessel&vessel_id=FIX');
-        $vessel->assertOk()->assertSee('Status terbaru kapal')->assertSee('Perbandingan kapal sebanding')
-            ->assertSee('SPIL RETNO')->assertDontSee('Sister Ship Anomaly Detection');
-
-        $route = $this->get('/report-analysis?scope=route&route_key=MAKASSAR%7CTIMIKA');
-        $route->assertOk()->assertSee('kapal pada rute ini');
-
-        $analysis = app(MaritimeReportService::class)->analyze();
-        $this->assertGreaterThan(0, $analysis['quality']['low_mfo']);
-        $this->assertCount(array_sum($analysis['quality']), $analysis['anomalies']);
-    }
-
-    public function test_arrival_period_includes_whole_completed_trip_without_clipping_departure(): void
-    {
-        $candidate = DB::table('voyages')->where('source_key', 'FIX-boundary')->first();
-        $this->assertNotNull($candidate);
-
-        $start = Carbon::parse($candidate->departure_at)->addDay()->toDateString();
-        $end = Carbon::parse($candidate->arrival_at)->addDay()->toDateString();
-        $result = app(MaritimeReportService::class)->analyze([
-            'scope' => 'vessel', 'vessel_id' => $candidate->vessel_id,
-            'start_date' => $start, 'end_date' => $end,
-        ]);
-
-        $this->assertSame(0, $result['quality']['clipped_start']);
-        $this->assertContains($candidate->id, array_map(fn ($row) => $row->id, $result['voyages']));
-        $this->assertSame($result['summary']['voyages'], array_sum($result['fuel_assessment']));
-        $this->assertCount(array_sum($result['quality']), $result['anomalies']);
-        $this->assertNotContains($candidate->id, array_column($result['anomalies'], 'id'));
-        foreach ($result['voyages'] as $voyage) {
-            $this->assertLessThanOrEqual(25, $voyage->average_speed_knots);
-            $this->assertGreaterThanOrEqual(1, $voyage->average_speed_knots);
-        }
-
-        $endClipped = app(MaritimeReportService::class)->analyze([
-            'scope' => 'vessel', 'vessel_id' => $candidate->vessel_id,
-            'start_date' => Carbon::parse($candidate->departure_at)->subDay()->toDateString(),
-            'end_date' => Carbon::parse($candidate->arrival_at)->subDay()->toDateString(),
-        ]);
-        $this->assertSame(0, $endClipped['quality']['clipped_end']);
-        $this->assertNotContains($candidate->id, array_map(fn ($row) => $row->id, $endClipped['voyages']));
-    }
-
     public function test_suspected_rob_copy_is_listed_but_not_counted_as_consumption(): void
     {
         $candidate = DB::table('voyages')->where('source_key', 'FIX-suspect-rob')->first();
@@ -356,15 +369,13 @@ class ReportAnalysisTest extends TestCase
         ]);
 
         $this->assertGreaterThan(0, $result['quality']['suspect_rob_copy']);
-        $this->assertNotContains($candidate->id, array_map(fn ($row) => $row->id, $result['voyages']));
         $this->assertSame('HSD M/E sama dengan ROB: angka ditahan untuk verifikasi, belum dinyatakan salah', collect($result['anomalies'])->firstWhere('id', $candidate->id)['type']);
     }
 
     public function test_data_explorer_is_reachable_and_flags_source_rows(): void
     {
         $this->get('/report-analysis/data')->assertRedirect('/login');
-        $this->actingAs($this->user())->get('/report-analysis')->assertOk()
-            ->assertSee('Lihat seluruh data dan penanda anomali');
+        $this->actingAs($this->user())->get('/report-analysis')->assertOk()->assertSee('Data sumber');
 
         $this->get('/report-analysis/data')->assertOk()
             ->assertSee('Semua Data Laporan Maritim')
@@ -374,8 +385,8 @@ class ReportAnalysisTest extends TestCase
             ->assertSee('Saat tiba (Arrival)');
         $this->get('/report-analysis/data?type=voyage&vessel_id=FIX&start_date=2026-03-29&end_date=2026-03-29&flagged_only=1')
             ->assertOk()->assertSee('HSD M/E sama dengan ROB')->assertSee('1256');
-        $this->get('/report-analysis/data?type=sea&flagged_only=1')->assertOk()
-            ->assertSee('Speed At Sea perlu ditinjau');
+        $this->get('/report-analysis/data?type=sea&vessel_id=FIX&start_date=2026-03-30&end_date=2026-03-30&flagged_only=1')->assertOk()
+            ->assertSee('Speed tertulis tidak cocok dengan jarak ÷ jam')->assertSee('sedangkan jarak ÷ jam');
         $this->get('/report-analysis/data?type=port')->assertOk()->assertSee('Tidak ada penanda dari aturan saat ini')
             ->assertDontSee('Belum dinilai otomatis');
         $this->get('/report-analysis/data?type=departure')->assertOk()
@@ -395,7 +406,6 @@ class ReportAnalysisTest extends TestCase
             'start_date' => Carbon::parse($candidate->arrival_at)->subMonth()->toDateString(),
             'end_date' => Carbon::parse($candidate->arrival_at)->addMonth()->toDateString(),
         ]);
-        $this->assertNotContains($candidate->id, array_map(fn ($row) => $row->id, $analysis['voyages']));
         $this->assertContains($candidate->id, array_column($analysis['anomalies'], 'id'));
     }
 
@@ -487,50 +497,6 @@ class ReportAnalysisTest extends TestCase
         }
     }
 
-    public function test_vessel_scope_shows_rob_history(): void
-    {
-        $analysis = app(MaritimeReportService::class)->analyze(['scope' => 'vessel', 'vessel_id' => 'FIX']);
-        $this->assertNotEmpty($analysis['latest']['rob_history']);
-        $this->actingAs($this->user())->get('/report-analysis?scope=vessel&vessel_id=FIX')
-            ->assertOk()->assertSee('Sisa stok pada 10 laporan tiba terakhir');
-    }
-
-    public function test_route_scope_shows_vessels_with_engine_split_and_assessment(): void
-    {
-        $this->actingAs($this->user())->get('/report-analysis?scope=route&route_key=MAKASSAR%7CTIMIKA')
-            ->assertOk()->assertSee('ME (L)')->assertSee('AE (L)')->assertSee('Pola belum dinilai');
-    }
-
-    public function test_vessel_scope_shows_ship_timeline(): void
-    {
-        $this->actingAs($this->user())->get('/report-analysis?scope=vessel&vessel_id=FIX')
-            ->assertOk()->assertSee('Alur perjalanan')->assertSee('Lokasi terakhir yang dilaporkan')
-            ->assertSee('Total waktu berangkat–tiba')->assertDontSee('Total berlayar');
-    }
-
-    public function test_timeline_sail_segments_show_fuel_and_rate(): void
-    {
-        $timeline = app(MaritimeReportService::class)->shipTimeline(
-            'FIX', Carbon::parse('2025-01-01'), Carbon::parse('2026-09-24'));
-        $sails = array_values(array_filter($timeline['segments'], fn ($s) => $s['kind'] === 'sail'));
-        $this->assertNotEmpty($sails);
-        $this->assertStringContainsString('L/NM', $sails[0]['detail']);
-    }
-
-    public function test_hsd_only_vessels_are_listed_and_never_flagged_low_mfo(): void
-    {
-        $analysis = app(MaritimeReportService::class)->analyze([
-            'start_date' => '2025-01-01', 'end_date' => '2026-09-24',
-        ]);
-        $ids = array_column($analysis['hsd_only'], 'id');
-        $this->assertNotEmpty($ids);
-        foreach ($analysis['anomalies'] as $anomaly) {
-            if ($anomaly['type'] === 'MFO hampir nol') {
-                $this->assertNotContains($anomaly['vessel'], $ids);
-            }
-        }
-    }
-
     public function test_timeline_and_detail_exclude_future_arrivals(): void
     {
         $future = DB::table('voyages')->where('source_key', 'FIX-future-arrival')->first();
@@ -538,11 +504,6 @@ class ReportAnalysisTest extends TestCase
         $detail = app(MaritimeReportService::class)->voyageDetail($future->id);
         $this->assertFalse($detail['verified']);
         $this->assertTrue($detail['future_arrival']);
-        $timeline = app(MaritimeReportService::class)->shipTimeline(
-            $future->vessel_id, Carbon::parse('2025-01-01'), Carbon::parse('2026-12-31'));
-        $sailIds = array_column(
-            array_filter($timeline['segments'], fn ($s) => $s['kind'] === 'sail'), 'voyage_id');
-        $this->assertNotContains($future->id, $sailIds);
     }
 
     public function test_engine_fuel_parses_thousands_like_importer(): void

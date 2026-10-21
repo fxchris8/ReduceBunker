@@ -55,7 +55,7 @@ Aplikasi tersedia di `http://localhost:8080`. MySQL (`reducebunker_db`) dan CatB
 ## Alur data
 
 - Arrival (`report_id=13`) dan Departure (`report_id=12`) dipasangkan secara kronologis per kapal terhadap seluruh histori tersimpan. Satu Departure tidak boleh dipakai dua Arrival, termasuk ketika diambil dalam batch berbeda. Selang waktu hanya kandidat, bukan bukti voyage sama; laporan yang hilang/rute berbeda masih perlu ditinjau. Departure terlambat/revisi memperbarui payload, konsumsi, dan speed voyage tanpa harus mengambil ulang Arrival.
-- Snapshot harian hanya satu per kapal/tanggal/sesi. Record ganda **tidak dijumlahkan**, termasuk RPM/load/jam/BBM. Untuk versi berbeda dipakai submit terbaru sementara, semua versi batch dipertahankan di payload, dan konflik ditandai pada analisis. Asumsi dan pertanyaan mentor tercatat di `MARITIME_FORECAST_AUDIT.md`.
+- Snapshot harian hanya satu per kapal/tanggal/sesi. Record ganda **tidak dijumlahkan**, termasuk RPM/load/jam/BBM. Untuk versi berbeda dipakai submit terbaru sementara, semua versi batch dipertahankan di payload, dan konflik ditandai pada analisis.
 - Parser JSON mempertahankan offset waktu lalu menyimpan jam lokal Jakarta. Tanggal tanpa jam stabil pada tengah malam **secara teknis**, tetapi ditandai bukan waktu kejadian terukur dan tidak dipakai membuat speed/durasi perjalanan. Tanggal kalender mustahil dihitung sebagai skipped, bukan digeser diam-diam. Respons error tanpa `data` array bukan sinkron kosong yang sukses.
 - File harian mengutamakan `report_date`/`reportdate` jika ada. Bila hanya ada `tanggal` submit, tanggal Jakarta adalah asumsi sementara, bukan tanggal periode yang sudah dikonfirmasi. Jangan impor ulang histori lama secara massal sebelum memeriksa perubahan hari UTC/LT; audit `--dates` menunjukkan dampaknya. Jalur API menggunakan tanggal periode yang diminta endpoint.
 - In Port (`report_id=14`) dan At Sea (`report_id=16`) disinkronkan setiap hari pukul 15:10 WIB, setelah batas revisi 15:00.
@@ -98,7 +98,7 @@ Ringkasan menambahkan rata-rata jarak per perjalanan. Tekan kartu untuk membuka 
 
 Alias salah eja disatukan secara eksplisit; payload JSON asli dipertahankan. **Periksa nama pelabuhan** menyediakan saran typo baru untuk dikonfirmasi admin, bukan merge fuzzy otomatis. Benturan identitas membatalkan perubahan. Setelah alias tambahan diterapkan, latih ulang model pada Forecast. Nama kapal tetap berdasarkan ID master; kapal/anchorage/terminal berbeda tidak digabung dari kemiripan nama saja.
 
-Rumus, asumsi, pembatasan, hasil pengukuran terbaru, dan pertanyaan mentor dicatat di [MARITIME_FORECAST_AUDIT.md](MARITIME_FORECAST_AUDIT.md). Artefak forecast dilatih ulang pada 29 September, tetapi error BBM tetap tinggi dan pembelian otomatis tetap ditahan. Pengambilan API nyata perlu diuji dari jaringan perusahaan.
+Artefak forecast dilatih ulang pada 29 September, tetapi error BBM tetap tinggi dan pembelian otomatis tetap ditahan. Pengambilan API nyata perlu diuji dari jaringan perusahaan.
 
 ## SSO
 

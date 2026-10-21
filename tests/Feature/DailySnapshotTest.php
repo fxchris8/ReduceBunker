@@ -17,6 +17,7 @@ class DailySnapshotTest extends TestCase
     {
         return array_replace([
             'id' => '1', 'vesselid' => 'DAILYTEST', 'tanggal' => '2026-08-01T12:00:00Z',
+            'departure' => 'SURABAYA', 'destination' => 'MAKASSAR',
             'me_mfo' => '6820', 'ae_hsd' => '720', 'steam_time' => '24', 'steam_dist' => '256.1',
             'ship_speed' => '10.67', 'me_rpm' => '520', 'load_ae_1' => '40',
             'rob_mfo' => '98425', 'rob_hsd' => '18289', 'prop_slip' => '6.65',
@@ -111,6 +112,6 @@ class DailySnapshotTest extends TestCase
         ]))->assertOk()->assertSeeText('versi terbaru dipakai')->assertSeeText('_source_reports')->assertSeeText('Tidak ada penanda dari aturan saat ini');
         $this->get(route('report.analysis.data', [
             'type' => 'port', 'vessel_id' => 'DAILYTEST', 'flagged_only' => 1,
-        ]))->assertOk()->assertDontSeeText('DAILYTEST');
+        ]))->assertOk()->assertSeeText('dari 0 catatan pilihan')->assertDontSee('<td class="p-2">DAILYTEST</td>', false);
     }
 }

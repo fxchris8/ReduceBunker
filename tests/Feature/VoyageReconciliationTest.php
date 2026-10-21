@@ -108,27 +108,6 @@ class VoyageReconciliationTest extends TestCase
         $this->assertNull(app(VoyageReconciliation::class)->forVoyage(999999999));
     }
 
-    public function test_fleet_summary_counts_consistent(): void
-    {
-        $voyage = DB::table('voyages')->where('source_key', 'FIX-reconciled')->first();
-        $this->assertNotNull($voyage);
-
-        $arrival = Carbon::parse($voyage->arrival_at);
-        $summary = app(VoyageReconciliation::class)->fleetSummary($arrival->copy()->subMonth(), $arrival->copy()->addMonth());
-
-        $this->assertSame(
-            ['compared', 'selaras', 'ditinjau', 'tanpa_data', 'tidak_dinilai',
-                'data_tidak_lengkap', 'examples', 'limit_applied', 'note'],
-            array_keys($summary)
-        );
-        $this->assertSame($summary['compared'],
-            $summary['selaras'] + $summary['ditinjau'] + $summary['tanpa_data']
-            + $summary['tidak_dinilai'] + $summary['data_tidak_lengkap']);
-        $this->assertLessThanOrEqual(3, count($summary['examples']));
-        $this->assertStringContainsString('Laporan harian bisa melintasi batas voyage', $summary['note']);
-        $this->assertStringContainsString('voyage terbaru', $summary['note']);
-    }
-
     public function test_partial_coverage_is_never_called_aligned(): void
     {
         // Voyage 3 hari, laporan harian hanya 1 hari. Menjawab "selaras" di
@@ -151,50 +130,5 @@ class VoyageReconciliationTest extends TestCase
         $this->assertSame('partial', $result['coverage']);
         $this->assertSame('data harian tidak lengkap', $result['verdict']);
         $this->assertNotSame('selaras', $result['verdict']);
-    }
-
-    public function test_examples_report_percent_not_fraction(): void
-    {
-        $summary = app(VoyageReconciliation::class)->fleetSummary(
-            Carbon::parse('2025-01-01'), Carbon::parse('2026-09-24'));
-        $this->assertNotEmpty($summary['examples']);
-        foreach ($summary['examples'] as $example) {
-            $this->assertGreaterThanOrEqual(30.0, $example['selisih_pct']);
-        }
-    }
-
-    public function test_fleet_summary_skips_unrealistic_speed_voyages(): void
-    {
-        $bad = DB::table('voyages')->where('source_key', 'FIX-invalid-speed')->first();
-        $this->assertNotNull($bad);
-        $summary = app(VoyageReconciliation::class)->fleetSummary(
-            Carbon::parse('2025-01-01'), Carbon::parse('2026-12-31'));
-        $this->assertArrayHasKey('tidak_dinilai', $summary);
-        $this->assertGreaterThan(0, $summary['tidak_dinilai']);
-        $this->assertSame($summary['compared'],
-            $summary['selaras'] + $summary['ditinjau'] + $summary['tanpa_data']
-            + $summary['tidak_dinilai'] + $summary['data_tidak_lengkap']);
-        foreach ($summary['examples'] as $example) {
-            $this->assertNotSame($bad->id, $example['id']);
-        }
-    }
-
-    public function test_fleet_reconciliation_reads_reports_in_one_batch_not_per_trip(): void
-    {
-        DB::flushQueryLog();
-        DB::enableQueryLog();
-        try {
-            $summary = app(VoyageReconciliation::class)->fleetSummary(
-                Carbon::parse('2026-05-01'), Carbon::parse('2026-07-31'), 200, 'FIX');
-            $queries = DB::getQueryLog();
-        } finally {
-            DB::disableQueryLog();
-        }
-
-        $this->assertSame(3, $summary['compared']);
-        $this->assertSame(1, $summary['selaras']);
-        $this->assertSame(1, $summary['ditinjau']);
-        $this->assertSame(1, $summary['tanpa_data']);
-        $this->assertLessThanOrEqual(2, count($queries));
     }
 }

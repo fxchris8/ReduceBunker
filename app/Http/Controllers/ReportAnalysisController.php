@@ -2,87 +2,211 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SyncMaritimeReports;
+use App\Services\AtSeaAssessment;
 use App\Services\BunkerApiStatus;
 use App\Services\DailyAnomalyScan;
+use App\Services\MaritimeAnomalyExport;
 use App\Services\MaritimeReportService;
-use App\Jobs\SyncMaritimeReports;
+use App\Services\SpeedFuelSimulation;
+use App\Services\VesselPassages;
 use App\Services\VoyageReconciliation;
 use Carbon\Carbon;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ReportAnalysisController extends Controller
 {
-    public function index(Request $request, MaritimeReportService $service)
+    public function index(Request $request, VesselPassages $passages)
+    {
+        // Parameter lama (scope, route_key) sengaja diabaikan: tautan lama tetap terbuka.
+        [$start, $end, $vesselId] = $this->period($request);
+        $fleetFilter = $request->validate(['fleet' => ['nullable', Rule::in([...VesselPassages::FLEETS, 'tanpa'])]],
+            ['fleet.in' => 'Fleet tidak dikenal. Pilih dari tombol fleet.'])['fleet'] ?? null;
+        // Input simulasi hanya kecepatan; sim_route dan sim_nm dari tautan lama diabaikan.
+        $sim = $request->validate(['sim_speed' => ['nullable', 'numeric', 'between:1,25']],
+            ['sim_speed.numeric' => 'Kecepatan simulasi harus berupa angka.', 'sim_speed.between' => 'Kecepatan simulasi harus 1–25 knot.']);
+        $vessels = $passages->vessels();
+        if ($vesselId !== null && ! isset($vessels[$vesselId])) {
+            throw ValidationException::withMessages(['vessel_id' => 'Kapal yang dipilih tidak ditemukan. Pilih kapal dari daftar.']);
+        }
+        $fleet = $vesselId ? [] : $passages->fleet($start, $end);
+        $vessel = $vesselId ? $passages->forVessel($vesselId, $start, $end) : null;
+        // Tombol fleet: fleet yang punya kapal ber-At Sea pada periode, ditambah fleet yang sedang dipilih.
+        $present = array_map(fn ($row) => $row['fleet'] ?? 'tanpa', $fleet);
+
+        return view('pages.report_analysis', [
+            'start' => $start->toDateString(), 'end' => $end->toDateString(),
+            'vessels' => $vessels, 'vesselId' => $vesselId,
+            'vessel' => $vessel, 'sim' => $sim,
+            'simulation' => $vessel !== null && isset($sim['sim_speed']) ? $this->simulate($vessel, (float) $sim['sim_speed']) : null,
+            'simNormal' => $vessel === null ? null : app(SpeedFuelSimulation::class)->normal($vessel['sea_rows']),
+            'fleet' => $fleetFilter === null ? $fleet : array_values(array_filter($fleet, fn ($row) => ($row['fleet'] ?? 'tanpa') === $fleetFilter)),
+            'fleetCodes' => array_values(array_filter([...VesselPassages::FLEETS, 'tanpa'],
+                fn ($code) => in_array($code, $present, true) || $code === $fleetFilter)),
+            'fleetFilter' => $fleetFilter,
+        ]);
+    }
+
+    /** Simulasi kecepatan halaman kapal: satu kecepatan untuk semua rute, jarak dari jarak per pelayaran rute. */
+    private function simulate(array $vessel, float $speed): array
+    {
+        $distances = [];
+        foreach ($vessel['routes'] as $route) {
+            $distances[$route['origin'].'|'.$route['destination']] = $route['distance_median'];
+        }
+
+        return app(SpeedFuelSimulation::class)->simulate($vessel['sea_rows'], $speed, $distances);
+    }
+
+    public function checks(Request $request, MaritimeReportService $service)
+    {
+        [$start, $end, $vesselId, $resumeFilters, $assessment, $resumeRoutes, $allAssessment] = $this->checksAssessment($request);
+        $analysis = $service->analyze(['vessel_id' => $vesselId,
+            'start_date' => $start->toDateString(), 'end_date' => $end->toDateString()]);
+        $page = max(1, $request->integer('page', 1));
+        $findings = new LengthAwarePaginator(array_slice($assessment['findings'], ($page - 1) * 50, 50),
+            count($assessment['findings']), 50, $page, ['path' => $request->url(), 'query' => $request->query()]);
+
+        return view('pages.report_analysis_checks', [
+            'analysis' => $analysis,
+            'management' => app(\App\Services\ManagementInsights::class)->scope($vesselId, $start, $end),
+            'dailyAnomalies' => app(DailyAnomalyScan::class)->scan($start, $end, $vesselId, null, $allAssessment),
+            'inventory' => app(\App\Services\InventoryReconciliation::class)->fleet($start, $end, $vesselId),
+            'assessment' => $assessment,
+            'resumeFilters' => $resumeFilters,
+            'resumeRoutes' => $resumeRoutes,
+            'findings' => $findings,
+            'masterVessels' => array_fill_keys(DB::table('vessels')->pluck('vessel_id')->all(), true),
+            // Seluruh data kapal pilihan, bukan periode: tanggal masa depan tidak pernah masuk periode yang dipilih.
+            'futureDepartures' => DB::table('voyage_departure_reports')->when($vesselId, fn ($query) => $query->where('vessel_id', $vesselId))
+                ->where('departed_at', '>', now())->count(),
+            'syncRun' => DB::table('maritime_sync_runs')->orderByDesc('created_at')->first(),
+            // Pemilih kapal: kapal yang punya laporan di laut pada tanggal yang dipilih, ditambah kapal yang sedang dipilih.
+            'pickerVessels' => $this->pickerVessels([...DB::table('vessel_consumption_daily')->where('session_type', 'sea')
+                ->whereBetween('report_date', [$start->toDateString(), $end->toDateString()])->distinct()->pluck('vessel_id')->all(), ...array_filter([$vesselId])]),
+        ]);
+    }
+
+    /** Tombol pemilih kapal: kode, nama, dan fleet-nya. */
+    private function pickerVessels(array $ids): array
+    {
+        $names = DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all();
+        $fleets = DB::table('maritime_vessel_fleets')->pluck('fleet', 'vessel_id')->all();
+
+        return array_map(fn ($id) => ['id' => $id, 'name' => $names[$id] ?? $id, 'fleet' => $fleets[$id] ?? null], array_values(array_unique($ids)));
+    }
+
+    /** Pencocok kapal untuk satu fleet ('tanpa' = kode di luar daftar fleet), atau null bila tidak ada fleet yang dipilih. */
+    private function fleetMatcher(?string $fleet): ?\Closure
+    {
+        if ($fleet === null) {
+            return null;
+        }
+        $fleets = DB::table('maritime_vessel_fleets')->pluck('fleet', 'vessel_id')->all();
+
+        return fn (string $vesselId) => ($fleets[$vesselId] ?? 'tanpa') === $fleet;
+    }
+
+    public function exportChecks(Request $request, MaritimeAnomalyExport $export)
+    {
+        [, , , $filters, $assessment] = $this->checksAssessment($request);
+
+        return $export->download($assessment, $filters);
+    }
+
+    private function checksAssessment(Request $request): array
+    {
+        [$start, $end, $vesselId] = $this->period($request);
+        $extra = $request->validate([
+            'route_key' => ['nullable', 'string', 'max:255', 'regex:/^[^|]*\|[^|]*$/u'],
+            'finding_code' => ['nullable', 'string', 'max:80'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'fleet' => ['nullable', Rule::in([...VesselPassages::FLEETS, 'tanpa'])],
+        ], ['fleet.in' => 'Fleet tidak dikenal. Pilih dari tombol fleet.']);
+        if ($vesselId !== null && ! DB::table('vessels')->where('vessel_id', $vesselId)->exists()
+            && ! DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId)->exists()) {
+            throw ValidationException::withMessages(['vessel_id' => 'Kapal yang dipilih tidak ditemukan.']);
+        }
+        $service = app(AtSeaAssessment::class);
+        $assessment = $service->forPeriod($start, $end, $vesselId);
+        $allAssessment = $assessment;
+        $routes = [];
+        foreach ($assessment['rows_by_id'] as $row) {
+            if ($row['in_period']) {
+                $routes[$row['route_key']] = ($row['departure'] ?: 'Asal belum tersedia').' → '.($row['destination'] ?: 'Tujuan belum tersedia');
+            }
+        }
+        asort($routes);
+        $route = \App\Services\MaritimeNames::route($extra['route_key'] ?? null);
+        $code = $extra['finding_code'] ?? null;
+        if ($route !== null && ! array_key_exists($route, $routes)) {
+            throw ValidationException::withMessages(['route_key' => 'Rute tidak tersedia pada pilihan kapal dan periode ini.']);
+        }
+        if ($code !== null && ! array_key_exists($code, $assessment['rules'])) {
+            throw ValidationException::withMessages(['finding_code' => 'Jenis temuan tidak dikenali.']);
+        }
+        $fleet = $extra['fleet'] ?? null;
+        // Fleet menyaring ke kapal-kapalnya bila belum ada kapal yang dipilih.
+        $inFleet = $vesselId === null ? $this->fleetMatcher($fleet) : null;
+        $selectedRows = array_filter($assessment['rows_by_id'], fn ($row) => $row['in_period']
+            && ($route === null || $row['route_key'] === $route) && ($inFleet === null || $inFleet($row['vessel_id'])));
+        $selectedFindings = array_values(array_filter($assessment['findings'], function ($finding) use ($code, $selectedRows) {
+            if ($code !== null && $finding['code'] !== $code) {
+                return false;
+            }
+            foreach ($finding['related_row_ids'] as $id) {
+                if (isset($selectedRows[$id])) {
+                    return true;
+                }
+            }
+
+            return false;
+        }));
+        // Urutan sama di halaman dan Excel: urutan aturan, kapal, tanggal.
+        $order = array_flip(array_keys($assessment['rules']));
+        usort($selectedFindings, fn ($a, $b) => [$order[$a['code']], $a['vessel_id'], $a['date']]
+            <=> [$order[$b['code']], $b['vessel_id'], $b['date']]);
+        $contextIds = [];
+        foreach ($selectedFindings as $finding) {
+            foreach ($finding['related_row_ids'] as $id) {
+                $contextIds[$id] = true;
+            }
+        }
+        $assessment['rows_by_id'] = array_filter($assessment['rows_by_id'], fn ($row) => isset($selectedRows[$row['id']]) || isset($contextIds[$row['id']]));
+        // A row outside a selected route remains evidence, never part of the filtered denominator.
+        foreach ($assessment['rows_by_id'] as &$row) {
+            $row['in_period'] = isset($selectedRows[$row['id']]);
+        }
+        unset($row);
+        $assessment['findings'] = $selectedFindings;
+        $assessment['summary'] = $service->summarize($assessment['rows_by_id'], $selectedFindings);
+        $filters = ['vessel_id' => $vesselId, 'start_date' => $start->toDateString(),
+            'end_date' => $end->toDateString(), 'route_key' => $route, 'finding_code' => $code, 'fleet' => $fleet];
+
+        return [$start, $end, $vesselId, $filters, $assessment, $routes, $allAssessment];
+    }
+
+    /** @return array{Carbon, Carbon, ?string} */
+    private function period(Request $request): array
     {
         $filters = $request->validate([
-            'scope' => ['nullable', 'in:overall,vessel,route'],
             'vessel_id' => ['nullable', 'string', 'max:20'],
-            'route_key' => ['nullable', 'string', 'max:510'],
             'start_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
         ]);
         if (isset($filters['start_date'], $filters['end_date']) && $filters['start_date'] > $filters['end_date']) {
             throw ValidationException::withMessages(['start_date' => 'Tanggal mulai harus sebelum tanggal selesai.']);
         }
+        $end = Carbon::parse($filters['end_date'] ?? today('Asia/Jakarta')->toDateString(), 'Asia/Jakarta')->endOfDay();
+        $start = Carbon::parse($filters['start_date'] ?? $end->copy()->subYear()->addDay()->toDateString(), 'Asia/Jakarta')->startOfDay();
 
-        $analysis = $service->analyze($filters);
-        $scope = $filters['scope'] ?? 'overall';
-        $vesselId = $scope === 'vessel' ? ($analysis['vessel_id'] ?? null) : null;
-        $routeKey = $scope === 'route' ? ($analysis['route_key'] ?? null) : null;
-        $insights = app(\App\Services\BusinessInsights::class)->fleet(
-            \Carbon\Carbon::parse($analysis['start_date'], 'Asia/Jakarta'),
-            \Carbon\Carbon::parse($analysis['end_date'], 'Asia/Jakarta'),
-            $vesselId,
-            $routeKey
-        );
-        $management = app(\App\Services\ManagementInsights::class)->scope(
-            $vesselId,
-            \Carbon\Carbon::parse($analysis['start_date'], 'Asia/Jakarta'),
-            \Carbon\Carbon::parse($analysis['end_date'], 'Asia/Jakarta'),
-            $routeKey
-        );
-        $reconciliation = app(VoyageReconciliation::class)->fleetSummary(
-            Carbon::parse($analysis['start_date'], 'Asia/Jakarta'),
-            Carbon::parse($analysis['end_date'], 'Asia/Jakarta')->endOfDay(),
-            200,
-            $vesselId,
-            $routeKey
-        );
-        $dailyAnomalies = app(\App\Services\DailyAnomalyScan::class)->scan(
-            Carbon::parse($analysis['start_date'], 'Asia/Jakarta'),
-            Carbon::parse($analysis['end_date'], 'Asia/Jakarta'),
-            $vesselId,
-            $routeKey
-        );
-        $inventory = app(\App\Services\InventoryReconciliation::class)->fleet(
-            Carbon::parse($analysis['start_date'], 'Asia/Jakarta'),
-            Carbon::parse($analysis['end_date'], 'Asia/Jakarta'),
-            $vesselId,
-            $routeKey
-        );
-        $spine = app(\App\Services\OperationalDaySpine::class)->build(
-            \Carbon\Carbon::parse($analysis['start_date'], 'Asia/Jakarta'),
-            \Carbon\Carbon::parse($analysis['end_date'], 'Asia/Jakarta'),
-            $vesselId,
-            $routeKey
-        );
-        $spine['inventory'] = $inventory;
-        $spine['scope'] = $management['scope'];
-
-        return view('pages.report_analysis', [
-            'analysis' => $analysis,
-            'reconciliation' => $reconciliation,
-            'syncStatus' => DB::table('sync_progress')->orderByDesc('updated_at')->limit(4)->get(),
-            'insights' => $insights,
-            'management' => $management,
-            'dailyAnomalies' => $dailyAnomalies,
-            'spine' => $spine,
-            'syncRun' => DB::table('maritime_sync_runs')->orderByDesc('created_at')->first(),
-        ]);
+        return [$start, $end, \App\Services\MaritimeNames::vessel($filters['vessel_id'] ?? '') ?: null];
     }
 
     public function show(int $id, MaritimeReportService $service)
@@ -91,27 +215,6 @@ class ReportAnalysisController extends Controller
         abort_if($detail === null, 404);
 
         return view('pages.report_analysis_voyage', ['detail' => $detail, 'reconciliation' => app(VoyageReconciliation::class)->forVoyage($id)]);
-    }
-
-    public function metric(Request $request, \App\Services\BusinessInsights $insights)
-    {
-        $filters = $request->validate([
-            'metric' => ['required', 'in:journeys,distance,average_distance,speed,fuel,consumption,time,fuel_split,trend'],
-            'scope' => ['required', 'in:overall,vessel,route'],
-            'vessel_id' => ['required_if:scope,vessel', 'nullable', 'string', 'max:20'],
-            'route_key' => ['required_if:scope,route', 'nullable', 'string', 'max:510', 'regex:/^[^|]+\|[^|]+$/'],
-            'start_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
-            'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date', 'before_or_equal:today'],
-            'dataset' => ['nullable', 'in:voyages,port,previous'],
-            'page' => ['nullable', 'integer', 'min:1'],
-        ]);
-        $detail = $insights->metricDetail($filters['metric'], Carbon::parse($filters['start_date'], 'Asia/Jakarta'),
-            Carbon::parse($filters['end_date'], 'Asia/Jakarta')->endOfDay(),
-            $filters['scope'] === 'vessel' ? \App\Services\MaritimeNames::vessel($filters['vessel_id']) : null,
-            $filters['scope'] === 'route' ? \App\Services\MaritimeNames::route($filters['route_key']) : null,
-            $filters['dataset'] ?? 'voyages', (int) ($filters['page'] ?? 1));
-
-        return view($request->ajax() ? 'pages.partials.maritime_metric' : 'pages.report_analysis_metric', compact('detail'));
     }
 
     public function syncDaily(Request $request)
@@ -147,10 +250,13 @@ class ReportAnalysisController extends Controller
         $filters = $request->validate([
             'type' => ['nullable', 'in:voyage,departure,sea,port'],
             'vessel_id' => ['nullable', 'string', 'max:20'],
+            'fleet' => ['nullable', Rule::in([...VesselPassages::FLEETS, 'tanpa'])],
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d'],
+            'assessment_start_date' => ['nullable', 'required_with:assessment_end_date', 'date_format:Y-m-d'],
+            'assessment_end_date' => ['nullable', 'required_with:assessment_start_date', 'date_format:Y-m-d', 'after_or_equal:assessment_start_date'],
             'flagged_only' => ['nullable', 'in:1'],
-        ]);
+        ], ['fleet.in' => 'Fleet tidak dikenal. Pilih dari tombol fleet.']);
         if (isset($filters['start_date'], $filters['end_date']) && $filters['start_date'] > $filters['end_date']) {
             throw ValidationException::withMessages(['start_date' => 'Tanggal mulai harus sebelum tanggal selesai.']);
         }
@@ -167,18 +273,29 @@ class ReportAnalysisController extends Controller
         if (in_array($type, ['sea', 'port'], true)) {
             $query->where('session_type', $type);
         }
-        if (! empty($filters['vessel_id'])) {
-            $query->where('vessel_id', strtoupper(trim($filters['vessel_id'])));
-        }
         if (! empty($filters['start_date'])) {
             $query->whereDate($dataset['date'], '>=', $filters['start_date']);
         }
         if (! empty($filters['end_date'])) {
             $query->whereDate($dataset['date'], '<=', $filters['end_date']);
         }
+        $vesselId = empty($filters['vessel_id']) ? null : strtoupper(trim($filters['vessel_id']));
+        // Pemilih kapal: kapal yang punya laporan jenis ini pada tanggal yang dipilih, ditambah kapal yang sedang dipilih.
+        $pickerVessels = $this->pickerVessels([...(clone $query)->distinct()->pluck('vessel_id')->all(), ...array_filter([$vesselId])]);
+        if ($vesselId !== null) {
+            $query->where('vessel_id', $vesselId);
+        } elseif (isset($filters['fleet'])) {
+            // Fleet menyaring ke kapal-kapalnya bila belum ada kapal yang dipilih; 'tanpa' = kode di luar daftar fleet.
+            $fleetVessels = DB::table('maritime_vessel_fleets')->select('vessel_id');
+            if ($filters['fleet'] === 'tanpa') {
+                $query->whereNotIn('vessel_id', $fleetVessels);
+            } else {
+                $query->whereIn('vessel_id', $fleetVessels->where('fleet', $filters['fleet']));
+            }
+        }
 
         $flags = [];
-        if (in_array($type, ['voyage', 'sea'], true)) {
+        if ($type === 'voyage') {
             $first = min(array_filter([
                 DB::table('voyages')->min('arrival_at'), DB::table('voyages')->min('departure_at'),
                 DB::table('vessel_consumption_daily')->min('report_date'),
@@ -192,13 +309,29 @@ class ReportAnalysisController extends Controller
                 'end_date' => substr($last, 0, 10),
             ]);
             foreach ($analysis['anomalies'] as $anomaly) {
-                if (($type === 'sea') === str_starts_with((string) $anomaly['id'], 'SEA-')) {
-                    $id = str_replace('SEA-', '', (string) $anomaly['id']);
-                    $flags[$id][] = $anomaly;
+                $flags[$anomaly['id']][] = $anomaly;
+            }
+        }
+        $sourceAssessment = [];
+        if ($type === 'sea') {
+            $firstDaily = (clone $query)->min('report_date');
+            $lastDaily = (clone $query)->max('report_date');
+            if ($firstDaily && $lastDaily) {
+                $assessmentStart = $filters['assessment_start_date'] ?? $filters['start_date'] ?? $firstDaily;
+                $assessmentEnd = $filters['assessment_end_date'] ?? $filters['end_date'] ?? $lastDaily;
+                $sourceAssessment = app(AtSeaAssessment::class)->forPeriod(Carbon::parse($assessmentStart), Carbon::parse($assessmentEnd),
+                    ! empty($filters['vessel_id']) ? \App\Services\MaritimeNames::vessel($filters['vessel_id']) : null);
+                foreach ($sourceAssessment['findings'] as $finding) {
+                    foreach ($finding['related_row_ids'] as $id) {
+                        if (isset($sourceAssessment['rows_by_id'][$id])) {
+                            $flags[$id][] = ['type' => $finding['code'], 'reason' => $finding['message'],
+                                'label' => $sourceAssessment['rules'][$finding['code']]['label']];
+                        }
+                    }
                 }
             }
         }
-        if (in_array($type, ['sea', 'port'], true)) {
+        if ($type === 'port') {
             $firstDaily = (clone $query)->min('report_date');
             $lastDaily = (clone $query)->max('report_date');
             if ($firstDaily && $lastDaily) {
@@ -229,7 +362,10 @@ class ReportAnalysisController extends Controller
             'type' => $type,
             'filters' => $filters,
             'flags' => $flags,
+            'sourceAssessment' => $sourceAssessment['rows_by_id'] ?? [],
             'usedDepartures' => $usedDepartures,
+            'pickerVessels' => $pickerVessels,
+            'pickerVessel' => $vesselId,
             'records' => $query->orderByDesc($dataset['date'])->orderByDesc('id')->paginate(50)->withQueryString(),
             'counts' => [
                 'voyage' => DB::table('voyages')->count(),
@@ -298,9 +434,13 @@ class ReportAnalysisController extends Controller
         $catalog = array_keys($names);
         $suggestions = [];
         foreach ($catalog as $name) {
-            if (in_array($name, \App\Services\MaritimeNames::knownPorts(), true)) continue;
+            if (in_array($name, \App\Services\MaritimeNames::knownPorts(), true)) {
+                continue;
+            }
             $matches = \App\Services\MaritimeNames::suggestions($name, \App\Services\MaritimeNames::knownPorts());
-            if ($matches) $suggestions[$name] = $matches;
+            if ($matches) {
+                $suggestions[$name] = $matches;
+            }
         }
 
         return view('pages.maritime_names', ['names' => $names, 'catalog' => $catalog, 'suggestions' => $suggestions,
@@ -328,7 +468,9 @@ class ReportAnalysisController extends Controller
             \App\Services\MaritimeNames::forgetAliases();
             try {
                 $code = \Illuminate\Support\Facades\Artisan::call('bunker:normalize-names', ['--apply' => true]);
-                if ($code !== 0) throw new \RuntimeException('Nama belum dapat diterapkan.');
+                if ($code !== 0) {
+                    throw new \RuntimeException('Nama belum dapat diterapkan.');
+                }
             } catch (\RuntimeException $exception) {
                 throw ValidationException::withMessages(['alias' => 'Penyatuan dibatalkan: periksa konflik identitas laporan sebelum menggabungkan nama.']);
             } finally {

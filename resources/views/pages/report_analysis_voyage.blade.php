@@ -12,7 +12,7 @@
         <h1 class="text-2xl font-bold text-gray-900">Detail Perjalanan Antarpelabuhan #{{ $v->id }}</h1>
         <p class="mt-1 text-xs text-gray-600">Satu perjalanan asal → tujuan. Nomor # adalah ID data aplikasi, bukan nomor voyage resmi kapal.</p>
         <p class="mt-1 text-sm text-gray-600">{{ $detail['vessel_name'] }} ({{ $v->vessel_id }}) · {{ $v->departure_port }} → {{ $v->destination }}</p>
-        <a href="{{ route('report.analysis') }}" class="mt-3 inline-block rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Kembali ke analisis</a>
+        <a href="{{ route('report.analysis') }}" class="mt-3 inline-block rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Kembali ke analisis kapal</a>
     </header>
 
     @if($detail['future_arrival'])
@@ -43,19 +43,19 @@
                 <tr><td class="py-2 font-semibold">Total terhitung</td><td class="py-2 text-right font-semibold">{{ number_format($engine['me'] + $engine['ae'] + $engine['other'], 0, ',', '.') }}</td></tr>
             </tbody>
         </table>
-        <p class="mt-2 text-sm text-gray-600">Total BBM perjalanan: MFO {{ number_format((float) $v->total_mfo, 0, ',', '.') }} L · HSD {{ number_format((float) $v->total_hsd, 0, ',', '.') }} L.</p>
+        <p class="mt-2 text-sm text-gray-600">BBM pada laporan tiba dan manuver berangkat (belum termasuk laporan siang): MFO {{ number_format((float) $v->total_mfo, 0, ',', '.') }} L · HSD {{ number_format((float) $v->total_hsd, 0, ',', '.') }} L.</p>
     </section>
 
     @if(!empty($reconciliation))
     <section class="rounded border border-gray-200 bg-white p-5">
-        <h2 class="text-xl font-bold">Apakah total perjalanan cocok dengan laporan harian?</h2>
-        <p class="mt-1 text-sm text-gray-600">Di kiri: total BBM perjalanan. Di kanan: jumlah laporan harian <strong>di laut</strong> pada tanggal berangkat sampai tiba. Ada {{ $reconciliation['daily']['rows'] }} laporan At Sea pada {{ $reconciliation['daily']['days'] }} tanggal untuk perbandingan ini. Laporan In Port yang muncul di tabel bawah tidak masuk kolom pembanding ini. Kedua total tidak dijumlahkan.</p>
+        <h2 class="text-xl font-bold">BBM di laporan tiba dan di laporan siang</h2>
+        <p class="mt-1 text-sm text-gray-600">Di kiri: BBM yang ditulis pada laporan tiba ditambah manuver berangkat. Di kanan: jumlah laporan harian <strong>di laut</strong> pada tanggal berangkat sampai tiba. Ada {{ $reconciliation['daily']['rows'] }} laporan At Sea pada {{ $reconciliation['daily']['days'] }} tanggal untuk perbandingan ini. Laporan In Port yang muncul di tabel bawah tidak masuk kolom pembanding ini.</p>
         @if($reconciliation['daily']['rows'] > 0)
             @php $fuelDifference = $reconciliation['daily']['mfo'] + $reconciliation['daily']['hsd'] - $reconciliation['reported']['mfo'] - $reconciliation['reported']['hsd']; @endphp
-            <p data-voyage-reading class="mt-3 rounded border border-gray-200 bg-gray-50 p-3 text-sm">Total harian {{ $fuelDifference === 0.0 ? 'sama dengan total perjalanan' : ($fuelDifference > 0 ? 'lebih besar' : 'lebih kecil') }}@if($fuelDifference !== 0.0) sebesar <strong>{{ number_format(abs($fuelDifference), 0, ',', '.') }} liter</strong>@endif. Selisih ini belum menunjukkan BBM hilang: hari pelaporan bisa mencakup waktu di luar perjalanan, dan total perjalanan juga mencakup manuver.</p>
+            <p data-voyage-reading class="mt-3 rounded border border-gray-200 bg-gray-50 p-3 text-sm">Total harian {{ $fuelDifference === 0.0 ? 'sama dengan angka laporan tiba' : ($fuelDifference > 0 ? 'lebih besar' : 'lebih kecil') }}@if($fuelDifference !== 0.0) sebesar <strong>{{ number_format(abs($fuelDifference), 0, ',', '.') }} liter</strong>@endif. Selisih ini wajar dan bukan tanda BBM hilang.</p>
         @endif
         <table class="mt-3 w-full text-left text-base">
-            <thead><tr class="border-b border-gray-200 text-sm text-gray-500"><th class="py-2">Jenis</th><th class="py-2 text-right">Total perjalanan</th><th class="py-2 text-right">Jumlah harian</th></tr></thead>
+            <thead><tr class="border-b border-gray-200 text-sm text-gray-500"><th class="py-2">Jenis</th><th class="py-2 text-right">Laporan tiba + manuver berangkat</th><th class="py-2 text-right">Jumlah laporan siang</th></tr></thead>
             <tbody>
                 <tr class="border-b border-gray-100"><td class="py-2">MFO</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['reported']['mfo'], 0, ',', '.') }} L</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['daily']['mfo'], 0, ',', '.') }} L</td></tr>
                 <tr class="border-b border-gray-100"><td class="py-2">HSD</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['reported']['hsd'], 0, ',', '.') }} L</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['daily']['hsd'], 0, ',', '.') }} L</td></tr>
@@ -64,21 +64,7 @@
             </tbody>
         </table>
         <p class="mt-2 text-sm text-gray-600">Cakupan laporan harian: <strong>{{ $reconciliation['coverage'] === 'full' ? 'penuh' : ($reconciliation['coverage'] === 'partial' ? 'sebagian' : 'tidak ada') }}</strong>@if(count($reconciliation['gap_days'])) — tanggal tanpa laporan: {{ implode(', ', $reconciliation['gap_days']) }}@endif.</p>
-        <p class="mt-2 text-base">
-            @if($reconciliation['verdict'] === 'selaras')
-                <span class="inline-block rounded bg-gray-100 px-3 py-1 text-sm font-bold text-gray-800">Selisih masih dalam batas sementara</span>
-                <span class="text-sm text-gray-700">Selisih tidak melebihi 30% dari total yang lebih besar. Ini batas pemeriksaan sementara, bukan bukti kedua sumber sudah tepat atau boleh ditambahkan.</span>
-            @elseif($reconciliation['verdict'] === 'perlu ditinjau')
-                <span class="inline-block rounded bg-amber-100 px-3 py-1 text-sm font-bold text-amber-800">Perlu ditinjau</span>
-                <span class="text-sm text-gray-700">Selisih melebihi 30% dari total yang lebih besar. Cek dulu tanggal mana yang dicakup tiap laporan dan apakah ada koreksi atau kegiatan tambahan.</span>
-            @elseif($reconciliation['verdict'] === 'data harian tidak lengkap')
-                <span class="inline-block rounded bg-blue-100 px-3 py-1 text-sm font-bold text-blue-800">Data harian tidak lengkap</span>
-                <span class="text-sm text-gray-700">Sebagian tanggal belum punya laporan di laut. Total harian bisa tampak lebih kecil karena laporannya belum lengkap, jadi kecocokannya belum dinilai.</span>
-            @else
-                <span class="inline-block rounded bg-gray-200 px-3 py-1 text-sm font-bold text-gray-700">Tak dapat dibandingkan</span>
-                <span class="text-sm text-gray-700">Belum ada laporan harian di laut pada tanggal perjalanan ini.</span>
-            @endif
-        </p>
+        <p class="mt-2 text-sm text-gray-700">Kedua kolom tidak diharapkan sama. Laporan siang mencatat BBM dari siang ke siang; laporan tiba mencatat sisa sejak siang terakhir pada sebagian kapal dan total seluruh perjalanan pada kapal lain. Karena itu selisihnya tidak dinilai dan kedua angka tidak dijumlahkan.</p>
     </section>
     @endif
 

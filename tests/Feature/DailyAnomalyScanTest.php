@@ -44,7 +44,7 @@ class DailyAnomalyScanTest extends TestCase
         $this->assertSame(1, $scan['rows_scanned']);
     }
 
-    public function test_steam_time_above_24_hours_is_flagged(): void
+    public function test_steam_time_above_25_hours_is_flagged(): void
     {
         $this->row('DVA', '2026-04-02', 'sea', ['steam_time' => 73.2, 'steam_dist' => 890,
             'ship_speed' => 12, 'prop_slip' => 4, 'me_mfo' => 1000]);
@@ -52,7 +52,15 @@ class DailyAnomalyScanTest extends TestCase
         $codes = $this->codes();
 
         $this->assertContains('steam_time', $codes);
-        $this->assertStringContainsString('lebih dari 24 jam', $this->messageFor('steam_time'));
+        $this->assertStringContainsString('25 jam', $this->messageFor('steam_time'));
+    }
+
+    public function test_25_hour_report_is_not_flagged_as_overlong(): void
+    {
+        $this->row('DVA', '2026-04-02', 'sea', ['steam_time' => 25, 'steam_dist' => 250,
+            'ship_speed' => 10, 'me_mfo' => 1000]);
+
+        $this->assertNotContains('steam_time', $this->codes());
     }
 
     public function test_at_sea_day_with_zero_speed_is_an_observation_not_a_warning(): void
@@ -145,6 +153,7 @@ class DailyAnomalyScanTest extends TestCase
     {
         DB::table('vessel_consumption_daily')->insert(array_merge([
             'report_date' => $date, 'vessel_id' => $vessel, 'session_type' => $session,
+            'departure' => 'SURABAYA', 'destination' => 'MAKASSAR',
             'me_mfo' => 0, 'me_hsd' => 0, 'ae_mfo' => 0, 'ae_hsd' => 0,
             'boiler_mfo' => 0, 'boiler_hsd' => 0, 'genset_consum_hsd' => 0,
             'steam_time' => 0, 'steam_dist' => null, 'ship_speed' => null, 'prop_slip' => null,
