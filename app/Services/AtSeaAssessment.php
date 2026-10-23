@@ -13,57 +13,83 @@ class AtSeaAssessment
     /** Urutan ini juga urutan tampil di resume dan Excel. Batas angka adalah kebijakan pemeriksaan sementara. */
     private const RULES = [
         'steam_time' => ['label' => 'Jam layar lebih dari 25 jam', 'short' => '>25 jam', 'threshold' => 25, 'unit' => 'jam',
+            'group' => 'tidak_dipakai', 'effect' => 'jam, jarak, dan speed laporan itu tidak dipakai',
             'meaning' => 'Satu laporan siang mestinya mencakup paling lama 24 jam, atau 25 jam bila melewati pergantian zona waktu.',
-            'treatment' => 'Tetap dihitung 1 hari. Jam, jarak, dan speed laporan itu tidak dipakai, kecuali speed pada rangkaian yang berpola kumulatif. Angkanya tidak dipotong.'],
+            'treatment' => 'Tetap dihitung 1 hari. Jam, jarak, dan speed laporan itu tidak dipakai. Laporan yang ternyata bagian dari rangkaian kumulatif dibaca per hari dan tidak muncul di sini.'],
         'dugaan_kumulatif' => ['label' => 'Jam dan jarak diduga kumulatif', 'short' => 'Kumulatif', 'threshold' => [22, 26], 'unit' => 'jam',
+            'group' => 'dibetulkan', 'effect' => 'jam dan jarak dibaca per hari',
             'meaning' => 'Jam naik sekitar 24 (22–26) dari satu laporan ke laporan berikutnya dan jaraknya ikut naik, seperti total sejak berangkat, bukan angka per hari.',
-            'treatment' => 'Tetap 1 hari per laporan. Speed tetap dipakai karena jarak ÷ jam kumulatif tetap kecepatan rata-rata. Jam dan jarak tidak dijumlahkan dan tidak diubah menjadi harian.'],
+            'treatment' => 'Jam dan jarak dibaca per hari (selisih dengan laporan sebelumnya) lalu dipakai. Laporan pertama dipakai apa adanya bila tidak lebih dari 25 jam. Speed tetap dipakai. Angka tertulis tidak diubah.'],
         'speed_nol_berjarak' => ['label' => 'Speed tertulis 0, padahal ada jarak dan jam', 'short' => 'Speed 0', 'threshold' => null, 'unit' => null,
+            'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
             'meaning' => 'Kolom speed berisi 0, tetapi jarak dan jam terisi, jadi kapal sebenarnya bergerak.',
             'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai; jarak ÷ jam ditampilkan sebagai pembanding, bukan pengganti.'],
         'kecepatan_tidak_konsisten' => ['label' => 'Speed tertulis tidak cocok dengan jarak ÷ jam', 'short' => 'Speed ≠ jarak ÷ jam', 'threshold' => .5, 'unit' => 'knot',
+            'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
             'meaning' => 'Speed tertulis berbeda lebih dari 0,5 knot dari jarak ÷ jam pada laporan yang sama.',
             'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai karena belum jelas angka mana yang benar.'],
         'durasi_pendek' => ['label' => 'Laporan kurang dari 1 jam', 'short' => '<1 jam', 'threshold' => 1, 'unit' => 'jam',
+            'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
             'meaning' => 'Laporan hanya mencakup kurang dari satu jam berlayar, biasanya sesaat setelah berangkat.',
             'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai supaya tidak menyeret rata-rata.'],
         'jeda_laporan' => ['label' => 'Tanggal tanpa laporan', 'short' => 'Tanggal kosong', 'threshold' => null, 'unit' => null,
+            'group' => 'tidak_dipakai', 'effect' => 'pelayaran itu tidak ikut nilai tengah per pelayaran',
             'meaning' => 'Di antara dua laporan di laut ada tanggal tanpa laporan apa pun yang tersimpan: di laut, di pelabuhan, tiba, maupun berangkat.',
             'treatment' => 'Tanggal kosong tidak dihitung sebagai hari. Bila rutenya sama dan sisa jarak ke tujuan terus mengecil, kedua sisinya dihitung satu pelayaran. Pelayaran yang kena ditandai terpotong dan tidak ikut nilai tengah hari, jarak, dan BBM per pelayaran; kecepatannya tetap dipakai.'],
+        'laporan_telat' => ['label' => 'Laporan dikirim telat, tersimpan di tanggal berikutnya', 'short' => 'Laporan telat', 'threshold' => [20, .2], 'unit' => 'NM',
+            'group' => 'dibetulkan', 'effect' => 'dikembalikan ke tanggalnya',
+            'meaning' => 'Pada satu tanggal tersimpan dua versi laporan di laut yang isinya berbeda, sedangkan tanggal sebelumnya kosong. Sisa jarak ke tujuan versi pertama dikurangi versi kedua sama dengan jarak versi kedua (selisih paling banyak 20 NM atau 20%), jadi versi pertama adalah laporan hari sebelumnya yang baru dikirim keesokan harinya.',
+            'treatment' => 'Versi pertama dikembalikan ke tanggal sebelumnya dan dihitung sebagai laporan hari itu; versi kedua tetap di tanggalnya. Data sumber tidak diubah.'],
         'rute_berubah_sementara' => ['label' => 'Rute berubah sehari lalu kembali', 'short' => 'Rute berubah', 'threshold' => null, 'unit' => null,
+            'group' => 'catatan', 'effect' => 'tetap dihitung',
             'meaning' => 'Rute tertulis berbeda selama satu hari, lalu kembali ke rute semula keesokan harinya.',
             'treatment' => 'Laporan itu tetap dihitung di pelayaran yang sedang berjalan, jadi tidak muncul sebagai rute tersendiri. Rute tertulisnya tidak diubah.'],
         'nama_rute_berubah' => ['label' => 'Nama rute berubah di tengah pelayaran', 'short' => 'Nama rute berubah', 'threshold' => [20, .2], 'unit' => 'NM',
+            'group' => 'catatan', 'effect' => 'tetap dihitung',
             'meaning' => 'Pada tanggal berurutan, asal atau tujuan ditulis dengan nama lain (ejaan, kode, terminal, atau posisi), sedangkan ujung rute lainnya sama dan sisa jarak ke tujuan turun sebesar jarak hari itu (selisih paling banyak 20 NM atau 20%).',
             'treatment' => 'Tetap satu pelayaran, karena sisa jarak menunjukkan kapal masih menuju tempat yang sama. Nama tertulis tidak diubah.'],
         'sisa_jarak_naik' => ['label' => 'Sisa jarak ke tujuan naik', 'short' => 'Sisa jarak naik', 'threshold' => 20, 'unit' => 'NM',
+            'group' => 'tidak_dipakai', 'effect' => 'pelayaran itu tidak ikut nilai tengah per pelayaran',
             'meaning' => 'Pada dua laporan berurutan dalam satu pelayaran, sisa jarak ke tujuan naik 20 NM atau lebih, padahal kapal terus berlayar.',
             'treatment' => 'Tetap dihitung 1 hari dan pelayaran tidak dipisah. Kedua laporan ditandai, karena salah ketik bisa di salah satunya, atau kapal memulai pelayaran baru dengan nama rute yang sama.'],
         'laporan_tersalin' => ['label' => 'Isian sama persis dengan hari sebelumnya', 'short' => 'Isian tersalin', 'threshold' => null, 'unit' => null,
+            'group' => 'catatan', 'effect' => 'tetap dihitung',
             'meaning' => 'Jam, jarak, speed, dan sisa jarak ke tujuan sama persis dengan laporan hari sebelumnya pada pelayaran yang sama, padahal kapal berlayar.',
             'treatment' => 'Tetap dihitung 1 hari dan angkanya tidak diubah. Yang ditandai laporan yang lebih baru.'],
         'nama_pelabuhan_tidak_wajar' => ['label' => 'Nama pelabuhan tidak wajar', 'short' => 'Nama pelabuhan', 'threshold' => null, 'unit' => null,
+            'group' => 'catatan', 'effect' => 'tetap dihitung',
             'meaning' => 'Pelabuhan asal atau tujuan diisi jam, tanggal, angka, koordinat, atau posisi berjarak (misalnya "00.30", "06/2026", "16 NM BARAT DAYA ..."), bukan nama pelabuhan.',
             'treatment' => 'Tetap dihitung 1 hari. Rute tertulis tidak diubah dan tidak ditebak.'],
         'rute_tiba_berbeda' => ['label' => 'Rute laporan tiba berbeda dengan laporan di laut', 'short' => 'Rute tiba beda', 'threshold' => [1, 25], 'unit' => 'knot',
+            'group' => 'catatan', 'effect' => 'tetap dihitung',
             'meaning' => 'Laporan tiba (pasangan berangkat terverifikasi, jam kejadian terukur, kecepatan berangkat–tiba 1–25 knot) mencatat rute yang tidak tertulis pada satu pun laporan di laut di antara waktu berangkat dan tibanya. Laporan siang dianggap dibuat pukul 12.00.',
             'treatment' => 'Laporan di laut tetap dihitung seperti biasa. Laporan tiba itu tidak dijadikan pelayaran tersendiri, jadi perjalanan yang sama tidak terhitung dua kali.'],
+        'bbm_satuan' => ['label' => 'BBM mesin utama ditulis dalam m³ atau dengan titik ribuan', 'short' => 'BBM m³', 'threshold' => [5, .5, 2], 'unit' => 'L/jam',
+            'group' => 'dibetulkan', 'effect' => 'dibaca liter (×1.000)',
+            'meaning' => 'BBM mesin utama per jam berlayar di bawah 5, padahal bila dikali 1.000 hasilnya 0,5–2 kali kebiasaan kapal itu sendiri (nilai tengah laporan 12–25 jam, sedikitnya 10 laporan). Artinya angka ditulis dalam m³ (22,5 untuk 22.500 L) atau dengan titik ribuan.',
+            'treatment' => 'Dibaca dalam liter (dikali 1.000) dan dipakai seperti biasa. Angka tertulis di sumber tidak diubah.'],
         'bbm_me_nol_berlayar' => ['label' => 'BBM mesin utama 0 padahal berlayar', 'short' => 'BBM M/E 0', 'threshold' => null, 'unit' => 'L',
+            'group' => 'tidak_dipakai', 'effect' => 'BBM laporan itu tidak dipakai',
             'meaning' => 'BBM mesin utama (M/E MFO dan HSD) tertulis 0, padahal laporan mencatat jarak dan sedikitnya 1 jam berlayar.',
             'treatment' => 'Tetap dihitung 1 hari. BBM tertulis tidak diganti perkiraan, tetapi tidak dipakai untuk BBM per NM, per 24 jam, per hari, dan simulasi kecepatan.'],
         'bbm_me_tidak_biasa' => ['label' => 'BBM mesin utama per jam jauh di atas kebiasaan kapal', 'short' => 'BBM M/E tinggi', 'threshold' => 3, 'unit' => 'kali',
+            'group' => 'tidak_dipakai', 'effect' => 'BBM laporan itu tidak dipakai',
             'meaning' => 'BBM mesin utama per jam berlayar 3 kali atau lebih dari nilai tengah kapal itu sendiri pada periode yang dipilih, dihitung dari laporan 12–25 jam (perlu sedikitnya 10 laporan). Sering karena salah ketik digit atau satuan berbeda. Pembandingnya periode yang dipilih, jadi laporan yang sama bisa ditandai pada satu periode dan tidak pada periode lain.',
             'treatment' => 'Tetap dihitung 1 hari. BBM tertulis tidak diganti perkiraan, tetapi tidak dipakai untuk BBM per NM, per 24 jam, per hari, dan simulasi kecepatan.'],
         'bbm_me_sangat_rendah' => ['label' => 'BBM mesin utama per jam jauh di bawah kebiasaan kapal padahal lajunya biasa', 'short' => 'BBM M/E rendah', 'threshold' => 8, 'unit' => 'kali',
+            'group' => 'tidak_dipakai', 'effect' => 'BBM laporan itu tidak dipakai',
             'meaning' => 'BBM mesin utama per jam berlayar kurang dari 1/8 nilai tengah kapal itu sendiri pada periode yang dipilih, padahal speed (atau jarak ÷ jam bila speed tidak dipakai) sedikitnya separuh speed biasa kapal itu. Pada separuh speed pun mesin masih butuh sekitar 1/8 BBM biasa (hukum baling-baling), jadi angka serendah ini bukan karena berlayar lambat; biasanya salah ketik digit atau satuan berbeda, misalnya m³ ditulis sebagai liter. Nilai tengahnya dari laporan 12–25 jam (perlu sedikitnya 10 laporan); yang diperiksa semua laporan dengan jam layar sah sedikitnya 1 jam.',
             'treatment' => 'Tetap dihitung 1 hari. BBM tertulis tidak diganti perkiraan, tetapi tidak dipakai untuk BBM per NM, per 24 jam, per hari, dan simulasi kecepatan.'],
         'kecepatan_di_luar_rentang' => ['label' => 'Speed di luar 1–25 knot', 'short' => 'Speed di luar batas', 'threshold' => [1, 25], 'unit' => 'knot',
+            'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
             'meaning' => 'Speed tertulis di bawah 1 knot atau di atas 25 knot. Kapal yang memang berhenti (speed 0 dan jarak 0) tidak ditandai.',
             'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai.'],
         'data_tidak_lengkap' => ['label' => 'Isian kosong', 'short' => 'Isian kosong', 'threshold' => null, 'unit' => null,
+            'group' => 'tidak_dipakai', 'effect' => 'angka yang kosong tidak dipakai, tidak dianggap nol',
             'meaning' => 'Jam, jarak, speed, pelabuhan asal, atau tujuan tidak diisi; atau ada jarak tetapi jam layarnya nol.',
             'treatment' => 'Tetap dihitung 1 hari. Angka yang kosong tidak dipakai dan tidak dianggap nol.'],
         'nilai_negatif' => ['label' => 'Angka negatif', 'short' => 'Negatif', 'threshold' => 0, 'unit' => null,
+            'group' => 'tidak_dipakai', 'effect' => 'angka negatif tidak dipakai',
             'meaning' => 'Ada isian jam, jarak, speed, atau BBM yang bertanda minus.',
             'treatment' => 'Tetap dihitung 1 hari. Jam, jarak, atau speed yang negatif tidak dipakai; BBM tetap seperti tertulis.'],
     ];
@@ -97,13 +123,19 @@ class AtSeaAssessment
             ->when($vesselId !== null, fn ($query) => $query->where('vessel_id', $vesselId))
             ->whereBetween('report_date', [$from, $to])->orderBy('vessel_id')->orderBy('report_date')
             ->select(['id', 'vessel_id', 'report_date', 'session_type', 'departure', 'destination', 'steam_time', 'steam_dist',
-                'ship_speed', 'distance_to_go', 'me_mfo', 'me_hsd', 'ae_mfo', 'ae_hsd', 'boiler_mfo', 'boiler_hsd', 'genset_consum_hsd'])
+                'ship_speed', 'distance_to_go', 'me_mfo', 'me_hsd', 'ae_mfo', 'ae_hsd', 'boiler_mfo', 'boiler_hsd', 'genset_consum_hsd', 'total_rf'])
             // Laporan mentah utuh setahun armada memakai ratusan MB; yang dibutuhkan hanya tujuh isian ini.
             // Payload kosong ('{}', data lama) tetap NULL supaya nilai kolom yang dipakai.
             ->selectRaw("CASE WHEN session_type = 'sea' AND JSON_LENGTH(raw_payload) > 0 THEN JSON_OBJECT("
                 .implode(', ', array_map(fn ($key) => "'$key', JSON_EXTRACT(raw_payload, '$.$key')", self::PAYLOAD_KEYS))
                 .') END AS raw_payload')
             ->get();
+        // Versi laporan yang tidak terpilih saat sinkron; bisa berisi laporan hari sebelumnya yang dikirim telat.
+        $versions = DB::table('vessel_consumption_daily')->where('session_type', 'sea')
+            ->when($vesselId !== null, fn ($query) => $query->where('vessel_id', $vesselId))
+            ->whereBetween('report_date', [$from, $to])->whereRaw("JSON_CONTAINS_PATH(raw_payload, 'one', '$._source_reports')")
+            ->selectRaw("id, JSON_EXTRACT(raw_payload, '$._source_reports') AS versions")->pluck('versions', 'id')
+            ->map(fn ($json) => json_decode((string) $json, true) ?: [])->all();
         $sea = [];
         $events = [];
         foreach ($daily as $row) {
@@ -147,7 +179,62 @@ class AtSeaAssessment
                 'type' => 'departure', 'at' => (string) $departure->departed_at];
         }
 
-        return $this->assess($sea, array_values($events), $start, $end, $arrivals);
+        return $this->assess(self::lateReports($sea, $versions), array_values($events), $start, $end, $arrivals);
+    }
+
+    /**
+     * Laporan hari sebelumnya yang dikirim telat tersimpan sebagai versi lama di tanggal berikutnya. Bila tanggal sebelumnya kosong dan
+     * sisa jarak versi a dikurangi versi b sama dengan jarak b (satu ujung rute sama), a dikembalikan ke tanggal sebelumnya (id negatif)
+     * dan b menjadi laporan tanggal itu.
+     *
+     * @param  array<int, array>  $versionsByRowId  id baris => versi mentah dari raw_payload._source_reports
+     */
+    public static function lateReports(array $seaRows, array $versionsByRowId): array
+    {
+        [$tolerance, $share] = self::RULES['laporan_telat']['threshold'];
+        $value = fn (array $version, string $field) => self::measurement([], $version, $field);
+        $dates = [];
+        foreach ($seaRows as $row) {
+            $dates[MaritimeNames::vessel($row['vessel_id'])][substr((string) $row['report_date'], 0, 10)] = true;
+        }
+        foreach ($seaRows as $index => $row) {
+            $date = substr((string) $row['report_date'], 0, 10);
+            $previous = Carbon::parse($date)->subDay()->toDateString();
+            $versions = array_values(array_unique($versionsByRowId[$row['id']] ?? [], SORT_REGULAR));
+            if (count($versions) < 2 || isset($dates[MaritimeNames::vessel($row['vessel_id'])][$previous])) {
+                continue;
+            }
+            foreach ($versions as $a) {
+                foreach ($versions as $b) {
+                    [$left, $right, $distance] = [$value($a, 'distance_to_go'), $value($b, 'distance_to_go'), $value($b, 'steam_dist')];
+                    $sameEnd = MaritimeNames::port($a['departure'] ?? '') === MaritimeNames::port($b['departure'] ?? '')
+                        || MaritimeNames::port($a['destination'] ?? '') === MaritimeNames::port($b['destination'] ?? '');
+                    if ($a === $b || ! $sameEnd || ! ($left > 0 && $right >= 0 && $distance > 0)
+                        || $left - $right <= 0 || abs($left - $right - $distance) > max($tolerance, $share * $distance)) {
+                        continue;
+                    }
+                    $late = ['stored_date' => $date, 'sent' => $a['tanggal'] ?? null, 'pair' => [-$row['id'], $row['id']],
+                        'drop' => $left - $right, 'distance' => $distance];
+                    $seaRows[$index] = self::fromVersion($row, $b, $date, $row['id']) + ['late_report' => $late];
+                    $seaRows[] = self::fromVersion($row, $a, $previous, -$row['id']) + ['late_report' => $late];
+                    $dates[MaritimeNames::vessel($row['vessel_id'])][$previous] = true;
+
+                    continue 3;
+                }
+            }
+        }
+
+        return $seaRows;
+    }
+
+    /** Baris laporan di laut dari satu versi mentah; kolom lain (kapal, jenis laporan) dari baris yang tersimpan. */
+    private static function fromVersion(array $row, array $version, string $date, int $id): array
+    {
+        $fields = ['departure', 'destination', 'steam_time', 'steam_dist', 'ship_speed', 'distance_to_go', 'me_mfo', 'me_hsd',
+            'ae_mfo', 'ae_hsd', 'boiler_mfo', 'boiler_hsd', 'genset_consum_hsd', 'total_rf'];
+
+        return ['id' => $id, 'report_date' => $date, 'raw_payload' => json_encode(array_intersect_key($version, array_flip(self::PAYLOAD_KEYS)))]
+            + array_intersect_key($version, array_flip($fields)) + $row;
     }
 
     public function assess(array $seaRows, array $events, Carbon $start, Carbon $end, array $arrivals = []): array
@@ -225,6 +312,16 @@ class AtSeaAssessment
             if ($hint !== '' && isset($findings[$mark])) {
                 $findings[$mark]['message'] .= ' '.$hint;
                 $findings[$mark]['evidence']['hint'] = $hint;
+            }
+        }
+
+        foreach ($rows as $row) {
+            $late = $row['late_report'];
+            if ($late !== null && $row['id'] < 0 && isset($rows[-$row['id']])) {
+                $sent = $late['sent'] === null ? '' : ' (dikirim '.Carbon::parse($late['sent'])->setTimezone('Asia/Jakarta')->format('j-n H.i').' WIB)';
+                $this->finding($findings, $rows, 'laporan_telat', $late['pair'], $late,
+                    'Laporan '.$row['date'].$sent.' tersimpan sebagai versi lama laporan '.$late['stored_date'].'; dikembalikan ke '.$row['date']
+                    .' karena sisa jarak turun '.$this->num($late['drop']).' NM, sama dengan jarak '.$late['stored_date'].' ('.$this->num($late['distance']).' NM).');
             }
         }
 
@@ -336,6 +433,7 @@ class AtSeaAssessment
             $this->cumulativeFinding($chain, $rows, $findings);
         }
         // Sesudah rangkaian kumulatif ditandai, supaya jam kumulatif tidak dipakai sebagai pembagi.
+        $this->cubicMetres($rows, $findings);
         $this->unusualFuel($rows, $findings);
         $this->arrivalRoutes($arrivals, $byVessel, $rows, $findings);
         foreach ($rows as $row) {
@@ -478,6 +576,57 @@ class AtSeaAssessment
         return '';
     }
 
+    /** BBM M/E yang ditulis dalam m³ atau dengan titik ribuan (22,5 untuk 22.500 L) dibaca liter bila hasilnya sesuai kebiasaan kapal. */
+    private function cubicMetres(array &$rows, array &$findings): void
+    {
+        [$minHours, $maxHours] = self::FUEL_RATE_HOURS;
+        [$ceiling, $low, $high] = self::RULES['bbm_satuan']['threshold'];
+        foreach (['mfo', 'hsd'] as $fuel) {
+            $field = 'fuel_me_'.$fuel;
+            $rates = [];
+            foreach ($rows as $id => $row) {
+                if ($row['in_period'] && $row['hours_ok'] && $row['hours'] >= 1 && $row[$field] > 0) {
+                    $rates[$row['vessel_id']][$id] = $row[$field] / $row['hours'];
+                }
+            }
+            foreach ($rates as $vesselRates) {
+                // Nilai tengah pada skala liter, supaya kapal yang hampir selalu menulis m³ (MEN) tetap punya patokan.
+                $litres = [];
+                foreach ($vesselRates as $id => $rate) {
+                    if ($rows[$id]['hours'] >= $minHours && $rows[$id]['hours'] <= $maxHours) {
+                        $litres[] = $rate < $ceiling ? $rate * 1000 : $rate;
+                    }
+                }
+                if (count($litres) < self::FUEL_RATE_SAMPLE) {
+                    continue;
+                }
+                $median = $this->median($litres);
+                foreach ($vesselRates as $id => $rate) {
+                    if ($rate >= $ceiling || $rate * 1000 < $low * $median || $rate * 1000 > $high * $median) {
+                        continue;
+                    }
+                    $written = $rows[$id][$field];
+                    foreach ([$field, 'fuel_'.$fuel, 'fuel', 'me_fuel'] as $key) {
+                        $rows[$id][$key] = $rows[$id][$key] === null ? null : $rows[$id][$key] + $written * 999;
+                    }
+                    $this->finding($findings, $rows, 'bbm_satuan', [$id],
+                        ['field' => 'me_'.$fuel, 'written' => $written, 'litres' => $written * 1000, 'median' => round($median, 1)],
+                        'BBM mesin utama '.strtoupper($fuel).' tertulis '.rtrim(rtrim($this->num($written, 3), '0'), ',').'; dibaca '
+                        .$this->num($written * 1000, 0).' L (m³ atau titik ribuan), sesuai kebiasaan kapal ini '.$this->num($median, 0).' L/jam.');
+                }
+            }
+        }
+    }
+
+    private function median(array $values): float
+    {
+        $values = array_values($values);
+        sort($values);
+        $count = count($values);
+
+        return $count % 2 ? $values[intdiv($count, 2)] : ($values[$count / 2 - 1] + $values[$count / 2]) / 2;
+    }
+
     /** BBM M/E per jam dibanding nilai tengah kapal itu sendiri pada periode: jauh di atas, atau jauh di bawah padahal lajunya biasa. */
     private function unusualFuel(array &$rows, array &$findings): void
     {
@@ -497,13 +646,9 @@ class AtSeaAssessment
             if ($sample < self::FUEL_RATE_SAMPLE) {
                 continue;
             }
-            $values = array_values($vesselRates);
-            sort($values);
-            $median = $sample % 2 ? $values[intdiv($sample, 2)] : ($values[$sample / 2 - 1] + $values[$sample / 2]) / 2;
-            $speeds = array_values(array_filter(array_map(fn ($id) => $rows[$id]['speed_used'], array_keys($vesselRates)), fn ($speed) => $speed !== null));
-            sort($speeds);
-            $count = count($speeds);
-            $usualSpeed = $count === 0 ? null : ($count % 2 ? $speeds[intdiv($count, 2)] : ($speeds[$count / 2 - 1] + $speeds[$count / 2]) / 2);
+            $median = $this->median($vesselRates);
+            $speeds = array_filter(array_map(fn ($id) => $rows[$id]['speed_used'], array_keys($vesselRates)), fn ($speed) => $speed !== null);
+            $usualSpeed = $speeds === [] ? null : $this->median($speeds);
             // Sisi rendah memeriksa semua laporan berjam sah >= 1 jam: laporan pendek yang wajar memakai BBM per jam sama atau lebih tinggi.
             foreach ($checked[$vesselId] as $id => $rate) {
                 $row = $rows[$id];
@@ -582,24 +727,35 @@ class AtSeaAssessment
             return;
         }
         $deltas = [];
-        foreach ($ids as $index => $id) {
-            if ($index) {
-                $before = $rows[$ids[$index - 1]];
-                $hours = $rows[$id]['hours'] - $before['hours'];
-                $nm = $rows[$id]['nm'] - $before['nm'];
-                $deltas[] = ['from_row_id' => $before['id'], 'to_row_id' => $id,
-                    'hours' => $hours, 'nm' => $nm, 'derived_speed' => $nm / $hours];
-            }
-            $rows[$id]['hours_ok'] = false;
-            $rows[$id]['distance_ok'] = false;
-            foreach (['hours', 'distance'] as $metric) {
-                $rows[$id]['metric_reasons'][$metric][] = 'Bagian dari rangkaian yang diduga kumulatif.';
-            }
+        foreach (array_slice($ids, 1, null, true) as $index => $id) {
+            $before = $rows[$ids[$index - 1]];
+            $hours = $rows[$id]['hours'] - $before['hours'];
+            $nm = $rows[$id]['nm'] - $before['nm'];
+            $deltas[] = ['from_row_id' => $before['id'], 'to_row_id' => $id,
+                'hours' => $hours, 'nm' => $nm, 'derived_speed' => $nm / $hours];
+        }
+        foreach ($ids as $id) {
             // Jarak kumulatif ÷ jam kumulatif tetap kecepatan rata-rata sejak berangkat, jadi speed tidak ikut ditahan.
             $speedReasons = array_values(array_diff($rows[$id]['metric_reasons']['speed'], [self::OVER_LONG]));
             $rows[$id]['metric_reasons']['speed'] = $speedReasons;
             $rows[$id]['speed_used'] = $speedReasons === [] ? $rows[$id]['speed'] : null;
         }
+        // Laporan berikutnya dibaca per hari (selisih); laporan pertama tetap angkanya sendiri, sah bila tidak lebih dari 25 jam.
+        $converted = array_column($deltas, 'to_row_id');
+        foreach ($deltas as $delta) {
+            $id = $delta['to_row_id'];
+            $rows[$id] = ['hours_written' => $rows[$id]['hours'], 'nm_written' => $rows[$id]['nm'], 'hours' => $delta['hours'], 'nm' => $delta['nm'],
+                'derived_speed' => $delta['derived_speed'], 'hours_ok' => true, 'distance_ok' => true] + $rows[$id];
+            $rows[$id]['metric_reasons']['hours'] = $rows[$id]['metric_reasons']['distance'] = [];
+        }
+        // Jam lebih dari 25 pada laporan yang sudah dibaca per hari bukan temuan tersendiri.
+        foreach ($findings as $key => $finding) {
+            if ($finding['code'] === 'steam_time' && in_array($finding['related_row_ids'][0], $converted, true)) {
+                $rows[$finding['related_row_ids'][0]]['finding_ids'] = array_values(array_diff($rows[$finding['related_row_ids'][0]]['finding_ids'], [$finding['id']]));
+                unset($findings[$key]);
+            }
+        }
+        $findings = array_values($findings);
         $limited = count($ids) === 2;
         $this->finding($findings, $rows, 'dugaan_kumulatif', $ids,
             ['support' => $limited ? 'bukti_terbatas' : 'pola_berulang', 'deltas' => $deltas],
@@ -664,6 +820,8 @@ class AtSeaAssessment
             'derived_speed' => $derived, 'fuel' => $fuel, 'fuel_mfo' => $fuelParts['mfo'], 'fuel_hsd' => $fuelParts['hsd'],
             // Bagian mesin utama per jenis, dari kolom yang sama dengan rincian di atas, untuk simulasi kecepatan.
             'fuel_me_mfo' => (float) ($source['me_mfo'] ?? 0), 'fuel_me_hsd' => (float) ($source['me_hsd'] ?? 0),
+            // Jumlah reefer di kapal: penggerak HSD mesin bantu, untuk analisis HSD per hari.
+            'reefers' => (int) ($source['total_rf'] ?? 0),
             'fuel_ok' => $fuel > 0 && ! $negativeFuel,
             'me_fuel' => $meMfo === null || $meHsd === null ? null : $meMfo + $meHsd,
             'distance_to_go' => $this->measurement($source, $payload, 'distance_to_go'),
@@ -672,7 +830,7 @@ class AtSeaAssessment
             'segment_id' => $source['id'], 'speed_used' => $speedReasons ? null : $speed,
             'hours_ok' => $hoursReasons === [], 'distance_ok' => $distanceReasons === [],
             'metric_reasons' => ['speed' => $speedReasons, 'hours' => $hoursReasons, 'distance' => $distanceReasons],
-            'finding_ids' => [], 'incomplete' => false, 'usage' => '', 'context_events' => []];
+            'finding_ids' => [], 'incomplete' => false, 'usage' => '', 'context_events' => [], 'late_report' => $source['late_report'] ?? null];
     }
 
     private function speedMismatch(float $source, float $derived): bool
@@ -681,7 +839,7 @@ class AtSeaAssessment
         return abs($source - $derived) > .5 + PHP_FLOAT_EPSILON * max(1, abs($source), abs($derived)) * 2;
     }
 
-    private function measurement(array $source, array $payload, string $field): ?float
+    private static function measurement(array $source, array $payload, string $field): ?float
     {
         // A real source payload distinguishes an omitted field from DB defaults; legacy '{}' has no provenance.
         $value = $payload !== [] ? ($payload[$field] ?? null) : ($source[$field] ?? null);

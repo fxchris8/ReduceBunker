@@ -14,6 +14,10 @@ class MaritimeAnalysisPageTest extends TestCase
 
     private const PERIOD = 'start_date=2026-06-01&end_date=2026-06-30';
 
+    private const SPRING = 'start_date=2026-03-01&end_date=2026-07-31';
+
+    private const HALF_YEAR = 'start_date=2026-01-01&end_date=2026-06-30';
+
     public function test_home_page_filters_only_by_date_and_fleet(): void
     {
         $this->twoFleets();
@@ -53,13 +57,73 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->actingAs($this->user())->get('/report-analysis?fleet=Z&'.self::PERIOD)->assertSessionHasErrors('fleet');
     }
 
-    public function test_home_rates_show_total_and_mfo_hsd(): void
+    public function test_home_shows_me_per_nm_mfo_per_24h_and_hsd_per_day(): void
     {
         $this->twoFleets();
 
-        // Dua laporan default FIX: 650 L (MFO 600, HSD 50), 240 NM, 24 jam.
+        // Dua laporan default FIX: M/E MFO 500 L, A/E MFO 100 L, boiler HSD 50 L, 240 NM, 24 jam.
         $this->actingAs($this->user())->get('/report-analysis?fleet=G&'.self::PERIOD)->assertOk()
-            ->assertSee('MFO 2,5 · HSD 0,2')->assertSee('MFO 600 · HSD 50');
+            ->assertSeeInOrder(['BBM M/E per NM (L)', 'MFO per 24 jam layar (L)', 'HSD per hari (L)'])
+            // Semua BBM (termasuk per hari di laut) ditambahkan sesudahnya sejak 23 Okt 2026; tiga kolom utama tetap di depan.
+            ->assertSee('data-rate="me-nm">2,1<', false)->assertSee('data-rate="mfo-24h">600<', false)->assertSee('data-rate="hsd-day">50<', false)
+            ->assertSeeInOrder(['HSD per hari (L)', 'per NM (L)', 'per 24 jam layar (L)', 'per hari di laut (L)']);
+    }
+
+    public function test_speed_effect_leaves_out_a_fuel_the_vessel_does_not_burn(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        // Pola PBE: seluruh BBM HSD, tanpa MFO sama sekali.
+        foreach (['2026-06-01' => 1500, '2026-06-02' => 1260, '2026-06-03' => 1020, '2026-06-04' => 780, '2026-06-05' => 540] as $date => $toGo) {
+            $this->day('FIX', $date, ['distance_to_go' => $toGo, 'me_mfo' => 0, 'ae_mfo' => 0, 'me_hsd' => 500]);
+        }
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertDontSee('data-chart="speed-', false)
+            ->assertSee('MFO hampir nol pada hari berlayar penuh');
+    }
+
+    public function test_fleet_summary_cards_add_up_the_listed_vessels(): void
+    {
+        $this->twoFleets();
+
+        // FIA dan FIX masing-masing 2 laporan: M/E MFO 4 × 500 L ÷ 4 × 240 NM = 2,1 L/NM; MFO 600 per 24 jam; HSD 50 per hari.
+        $this->actingAs($this->user())->get('/report-analysis?'.self::PERIOD)->assertOk()
+            ->assertSee('data-summary="vessels">2<', false)->assertSee('data-summary="days">4<', false)
+            ->assertSee('data-summary="me-nm">2,1<', false)->assertSee('data-summary="mfo-24h">600<', false)
+            ->assertSee('data-summary="hsd-day">50<', false)->assertSee('data-summary="valid">100%<', false)
+            // Total di laut: 4 laporan × (500 + 100) L MFO dan 4 × 50 L HSD.
+            ->assertSee('data-summary="mfo-total">2.400<', false)->assertSee('data-summary="hsd-total">200<', false);
+        $this->get('/report-analysis?fleet=G&'.self::PERIOD)->assertOk()
+            ->assertSee('data-summary="vessels">1<', false)->assertSee('data-summary="days">2<', false);
+    }
+
+    public function test_fleet_names_vessels_with_low_valid_data(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        $this->day('FIX', '2026-06-01');
+        // BBM mesin utama 0 padahal berlayar: BBM laporan ini tidak sah.
+        $this->day('FIX', '2026-06-02', ['me_mfo' => 0, 'me_hsd' => 0]);
+
+        $this->actingAs($this->user())->get('/report-analysis?'.self::PERIOD)->assertOk()
+            ->assertSee('data-attention="valid"', false)->assertSee('Data sah di bawah 80%')
+            ->assertSee('title="SPIL FIXTURE · data sah 50%"', false)->assertSee('>FIX 50%<', false);
+    }
+
+    public function test_hsd_main_engine_shows_its_hsd_per_nm_labelled(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        // Pola PBE: mesin utama memakai HSD, MFO mesin utama 0.
+        $this->day('FIX', '2026-06-01', ['me_mfo' => 0, 'me_hsd' => 500]);
+        $this->day('FIX', '2026-06-02', ['me_mfo' => 0, 'me_hsd' => 500]);
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('#data-rate="me-nm">2,1</span>\s*<span[^>]*>HSD</span>#', $html);
+        $this->assertStringNotContainsString('data-rate="me-nm">0,0<', $html);
+        $this->assertStringContainsString('2,1 L = 1.000 L M/E HSD ÷ 480,0 NM dari 2 laporan sah', $html);
     }
 
     public function test_vessel_with_little_valid_data_is_marked(): void
@@ -70,30 +134,64 @@ class MaritimeAnalysisPageTest extends TestCase
         // BBM mesin utama 0 padahal berlayar: BBM laporan ini tidak sah.
         $this->day('FIX', '2026-06-02', ['me_mfo' => 0, 'me_hsd' => 0]);
 
-        $this->actingAs($this->user())->get('/report-analysis?'.self::PERIOD)->assertOk()->assertSee('data sah 50%');
+        $this->actingAs($this->user())->get('/report-analysis?'.self::PERIOD)->assertOk()->assertSee('Data sah 50%');
+        $this->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()->assertSee('data-quality="valid"', false)->assertSee('Data sah 50%');
     }
 
-    public function test_vessel_page_shows_fuel_rates_with_mfo_and_hsd(): void
+    public function test_vessel_page_and_routes_show_the_three_numbers_with_their_formulas(): void
     {
         $this->twoFleets();
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
-            ->assertSeeInOrder(['BBM per NM', 'MFO 2,5 · HSD 0,2', 'Laporan terakhir'])
-            ->assertSeeInOrder(['Rute yang dilayari', 'JAKARTA → SURABAYA', 'MFO 2,5 · HSD 0,2', 'MFO 600 · HSD 50'])
-            ->assertSee('2,7 L = 1.300 L ÷ 480,0 NM dari 2 laporan sah');
+            ->assertSeeInOrder(['Laporan terakhir', 'data-tile="me_nm"', 'BBM M/E per NM', 'data-rate="me-nm">2,1<', 'data-tile="mfo_24h"', 'MFO per 24 jam layar',
+                'data-rate="mfo-24h">600<', 'data-tile="hsd_day"', 'HSD per hari', 'data-rate="hsd-day">50<'], false)
+            ->assertSeeInOrder(['Rute yang dilayari', 'JAKARTA → SURABAYA', 'data-rate="me-nm">2,1<', 'data-rate="mfo-24h">600<', 'data-rate="hsd-day">50<'], false)
+            ->assertSee('2,1 L = 1.000 L M/E MFO ÷ 480,0 NM dari 2 laporan sah')
+            ->assertSee('600 L = 1.200 L MFO ÷ 48,0 jam × 24 dari 2 laporan sah')
+            ->assertSee('50 L = 100 L HSD ÷ 2 laporan (1 laporan = 1 hari)')
+            // Jumlah periode: 2 × 240 NM, MFO 2 × 600 L, HSD 2 × 50 L.
+            // Semua BBM per hari di laut kembali ditampilkan sebagai tambahan (permintaan 23 Okt 2026), bukan pengganti tiga angka di atas.
+            ->assertSee('data-total="nm">480<', false)->assertSee('data-total="mfo">1.200<', false)->assertSee('data-total="hsd">100<', false);
     }
 
-    public function test_speed_input_estimates_every_route_from_the_normal_point(): void
+    public function test_a_day_the_main_engine_ran_on_hsd_is_named_and_kept_out_of_the_daily_rates(): void
+    {
+        $this->fiveDaysAtTenKnots();
+        // 6 Juni mesin utama memakai HSD: MFO tinggal mesin bantu 100 L, HSD 480 + 50 L.
+        $this->day('FIX', '2026-06-06', ['me_mfo' => 0, 'me_hsd' => 480, 'distance_to_go' => 300]);
+
+        // Laju dari 5 hari biasa (MFO 600 per 24 jam, HSD 50 per hari); total di laut tetap memuat 6 Juni.
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('data-rate="mfo-24h">600<', false)->assertSee('data-rate="hsd-day">50<', false)
+            ->assertSee('data-total="mfo">3.100<', false)->assertSee('data-total="hsd">780<', false)
+            ->assertSee('M/E pakai HSD 1 hari');
+    }
+
+    public function test_speed_input_estimates_every_route_with_mfo_and_hsd_apart(): void
     {
         $this->fiveDaysAtTenKnots();
 
-        // Normal 10 knot: M/E 500 L per 24 jam, lainnya 150 L. Pada 12 knot: 500/24 x 1,728 = 36,0 + 6,25 = 42,25 L/jam.
-        // Satu pelayaran lengkap 5 x 240 = 1.200 NM: 100,0 jam, 4.225 L.
+        // Normal 10 knot: M/E MFO 20,83 L/jam, A/E MFO 4,17 L/jam, boiler HSD 2,08 L/jam.
+        // Pada 12 knot: MFO 20,83 × 1,728 + 4,17 = 40,17 L/jam (964 L per 24 jam); HSD tetap 2,08 L/jam (50 L per hari);
+        // M/E MFO 36,0 ÷ 12 = 3,0 L/NM. Satu pelayaran lengkap 1.200 NM: 100,0 jam, MFO 4.017 L, HSD 208 L.
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_speed=12&'.self::PERIOD)->assertOk()
-            ->assertSee('Perkiraan pada 12,0 knot')->assertSee('normal 10,0 knot')->assertSee('42 L/jam')
-            ->assertSee('1.200 NM → 100,0 jam')->assertSee('4.225')
+            ->assertSee('data-sim-result="mfo_24h">964<', false)->assertSee('data-sim-result="hsd_day">50<', false)
+            ->assertSee('data-sim-result="me_nm">3,0<', false)->assertSee('Titik normal (hari berlayar penuh): 10,0 knot')
+            // Selisih dari kecepatan normal pada jarak yang sama: 120 jam, MFO 25 L/jam × 120 = 3.000 L, HSD 2,08 × 120 = 250 L.
+            ->assertSee('Pada 12,0 knot')->assertSeeInOrder(['data-sim-route', '100,0', '4,2 hari', '−20,0 jam', '4.017', '+1.017', '208', '−42'], false)->assertDontSee('BBM ±')
             // Batas ketepatan hasil uji data selalu menyertai perkiraan.
             ->assertSee('bila titik normal diambil dari bulan lain');
+    }
+
+    public function test_speed_effect_table_renders_for_the_normal_point(): void
+    {
+        $this->fiveDaysAtTenKnots();
+
+        // Pada 9 knot: MFO (20,83 × 0,729 + 4,17) ÷ 9 × 1.000 = 2.150 L per 1.000 NM (−14% dari 2.500), HSD 231 L (+11%), 111,1 jam.
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('Simulasi kecepatan')->assertSee('data-speed-index', false)->assertSee('data-sim-result="mfo_24h">600<', false)
+            ->assertSeeInOrder(['8,0 knot', '9,0 knot', '10,0 knot', '11,0 knot', '12,0 knot'])
+            ->assertSee('2.150')->assertSee('−14%')->assertSee('+11%')->assertSee('111,1');
     }
 
     public function test_speed_far_from_normal_is_warned(): void
@@ -139,7 +237,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->fiveDaysAtTenKnots();
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_speed=12&sim_nm=300&sim_route=X%7CY&'.self::PERIOD)->assertOk()
-            ->assertSee('1.200 NM → 100,0 jam')->assertDontSee('300 NM');
+            ->assertSeeInOrder(['data-sim-route', '100,0'], false)->assertDontSee('300 NM');
     }
 
     public function test_vessel_page_has_only_a_date_filter_and_a_way_back(): void
@@ -148,7 +246,7 @@ class MaritimeAnalysisPageTest extends TestCase
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&fleet=G&'.self::PERIOD)->assertOk()
             ->assertDontSee('<select name="vessel_id"', false)->assertSee('type="hidden" name="vessel_id" value="FIX"', false)
-            ->assertSee('← Semua kapal')->assertSee('end_date=2026-06-30&amp;fleet=G', false)->assertSee('Fleet G');
+            ->assertSee('>Semua kapal</a>', false)->assertSee('end_date=2026-06-30&amp;fleet=G', false)->assertSee('Fleet G');
     }
 
     public function test_route_links_to_its_anomalies(): void
@@ -160,7 +258,252 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSee('Lihat anomali rute ini');
     }
 
-    /** Lima laporan berlayar penuh 10 knot pada satu pelayaran lengkap; sisa jarak turun supaya tidak terbaca tersalin. */
+    public function test_fixed_numbers_are_marked_on_the_main_engine_tile_without_a_warning_panel(): void
+    {
+        $this->fourMonthsTwoRoutes();
+
+        // M/E MFO 500 L atau 600 L per 24 jam: 21 L/jam yang sama pada 22 dari 42 hari berlayar penuh (52%).
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::SPRING)->assertOk()
+            ->assertSeeInOrder(['data-tile="me_nm"', 'data-pattern="per_jam"', 'Angka tetap per jam', 'data-tile="mfo_24h"'], false)
+            ->assertSee('BBM M/E MFO ditulis 21 L per jam yang sama pada 52% dari 42 hari berlayar penuh')
+            ->assertDontSee('Seberapa bisa dipercaya')->assertDontSee('Yang menonjol')->assertDontSee('data-route-bar', false);
+    }
+
+    public function test_route_difference_is_tested_between_passages(): void
+    {
+        $this->fourMonthsTwoRoutes();
+
+        // Tiap pelayaran Surabaya → Makassar 2,50 L/NM dan Jakarta → Surabaya 2,08 L/NM: terpisah sempurna, jadi nyata.
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::SPRING)->assertOk()
+            ->assertSee('data-route-test="nyata"', false)
+            ->assertSeeInOrder(['Beda antar-rute nyata', 'SURABAYA → MAKASSAR', '2,5', 'JAKARTA → SURABAYA', '2,1'], false)
+            ->assertSee('uji permutasi antar-pelayaran, p')->getContent();
+
+        // Titik grafik = satu pelayaran yang ikut diuji: 4 pelayaran Surabaya → Makassar, 5 Jakarta → Surabaya (termasuk Juli).
+        $this->assertSame(4, substr_count($html, 'data-passage-rate="2,50"'));
+        $this->assertSame(5, substr_count($html, 'data-passage-rate="2,08"'));
+        // Grafik yang bisa digeser di layar sempit bisa difokus keyboard; begitu pula tabel per bulan.
+        $this->assertMatchesRegularExpression('#<div class="mt-2 overflow-x-auto" tabindex="0" role="region" aria-label="[^"]+">#', $html);
+        $this->assertMatchesRegularExpression('#data-view="tabel" hidden tabindex="0" role="region" aria-label="[^"]+"#', $html);
+    }
+
+    public function test_monthly_charts_flag_only_months_outside_the_usual_variation(): void
+    {
+        $this->sixMonthsWithAJump();
+
+        // BBM M/E ditulis tetap 21 L per jam (pola angka tetap), Juni 37,5 L per jam: artinya angka kru berubah.
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
+            ->assertSeeInOrder(['data-tile="me_nm"', 'data-tile-status="signal"', 'Jun 2026: angka tetap kru berubah (21,0 → 37,5 L/jam)',
+                'data-tile="mfo_24h"', 'data-tile-status="signal"', 'Jun 2026: angka tetap kru berubah (21,0 → 37,5 L/jam)',
+                'data-tile="hsd_day"', 'data-tile-status="calm"', 'Normal: semua bulan dalam kisaran'], false)
+            ->assertSee('Juni 2026: angka tetap kru berubah (21,0 → 37,5 L/jam).')->assertSee('data-month-chart="hsd_day"', false)->getContent();
+
+        preg_match('#data-month-chart="me_nm".*?(?=data-month-chart=)#s', $html, $chart);
+        preg_match_all('#data-point="([0-9-]+)"#', $chart[0], $months);
+        $this->assertSame(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06'], $months[1]);
+        $this->assertSame(1, substr_count($chart[0], 'data-signal="atas"'));
+        // Titik Juni digambar di atas pita kisaran normal, titik Januari di dalamnya.
+        preg_match('#data-band style="top: ([0-9.]+)%; height: ([0-9.]+)%#', $chart[0], $band);
+        preg_match('#data-point="2026-06"[^>]*style="left: [0-9.]+%; top: ([0-9.]+)%#', $chart[0], $june);
+        preg_match('#data-point="2026-01"[^>]*style="left: [0-9.]+%; top: ([0-9.]+)%#', $chart[0], $january);
+        $this->assertLessThan((float) $band[1], (float) $june[1]);
+        $this->assertGreaterThan((float) $band[1], (float) $january[1]);
+        $this->assertLessThan((float) $band[1] + (float) $band[2], (float) $january[1]);
+        $this->assertStringContainsString('data-callout>Jun 2026 · angka tetap kru berubah (21,0 → 37,5 L/jam)<', $chart[0]);
+        // Layar sempit: nama bulan satu huruf supaya dua belas label tidak bertumpuk.
+        $this->assertStringContainsString('<span class="max-sm:hidden">Jan</span><span class="sm:hidden">J</span>', $chart[0]);
+    }
+
+    public function test_speed_section_says_how_far_the_data_supports_the_formula(): void
+    {
+        $this->sixMonthsWithAJump();
+
+        // Kecepatan laporan 9–11 knot, BBM per jam tetap dalam sebulan: eksponen data 0.
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
+            ->assertSee('data-speed-data', false)->assertSee('BBM M/E per jam hampir tidak ikut kecepatan yang ditulis (eksponen 0,00');
+    }
+
+    public function test_reefer_section_shows_the_hsd_added_per_reefer_when_it_is_real(): void
+    {
+        $this->sixMonthsWithAJump(fn (int $i) => ['total_rf' => $i % 6, 'boiler_hsd' => 50 + 40 * ($i % 6)]);
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
+            ->assertSee('data-reefer', false)->assertSee('data-reefer-slope>+40 L<', false)->assertSee('HSD per hari untuk tiap reefer')->getContent();
+
+        preg_match_all('#data-reefer-group="([^"]+)" data-median="([0-9]+)"#', $html, $groups);
+        $this->assertSame(['0', '1–2', '3–4', '5'], $groups[1]);
+        // Kelompok 1–2 reefer: 5 hari 90 L dan 5 hari 130 L → nilai tengah 110; kelompok 3–4: 170 dan 210 → 190.
+        $this->assertSame(['50', '110', '190', '250'], $groups[2]);
+    }
+
+    public function test_reefer_card_stays_hidden_when_the_effect_is_not_proven(): void
+    {
+        $this->sixMonthsWithAJump(fn (int $i) => ['total_rf' => $i % 6]);
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
+            ->assertDontSee('data-reefer', false)->assertDontSee('belum terbukti');
+    }
+
+    public function test_vessel_page_without_enough_data_says_so_instead_of_comparing(): void
+    {
+        $this->twoFleets();
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('Belum cukup hari berlayar penuh (2, perlu 20)')
+            ->assertSee('data-tile-status="few"', false)->assertSee('Belum cukup bulan untuk kisaran normal')
+            ->assertSee('data-route-test="kurang"', false)->assertSee('Rute belum bisa dibandingkan')
+            ->assertDontSee('data-point=', false)->assertDontSee('data-reefer', false)->assertDontSee('Yang menonjol');
+    }
+
+    public function test_route_table_gives_mfo_and_hsd_of_one_passage_and_mfo_24h_is_not_an_estimate(): void
+    {
+        $this->fiveDaysAtTenKnots();
+        $this->day('FIX', '2026-06-06', ['session_type' => 'port']);
+
+        // Lima hari × (M/E 500 + A/E 100) L MFO = 3.000 L; boiler HSD 5 × 50 = 250 L.
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('Satu pelayaran · nilai tengah')
+            ->assertSee('data-passage-fuel="mfo">3.000<', false)->assertSee('data-passage-fuel="hsd">250<', false)
+            ->assertSee('disetarakan ke 24 jam berlayar, bukan perkiraan');
+    }
+
+    public function test_fleet_lists_vessels_to_check_with_their_signs_in_the_table(): void
+    {
+        $this->sixMonthsWithAJump();
+
+        // Lonjakan Juni pada kapal berangka tetap = angka kru berubah: masuk kartu angka tetap, bukan kartu boros.
+        $this->actingAs($this->user())->get('/report-analysis?'.self::HALF_YEAR)->assertOk()
+            ->assertSee('data-attention="patterns"', false)->assertDontSee('data-attention="changes"', false)
+            ->assertDontSee('data-attention="valid"', false)
+            ->assertSee('Angka tetap per jam · 67% hari · Jun 2026 berubah')->assertDontSee('▲')
+            ->assertSee('data-issues="pattern"', false)->assertSee('data-issue-filter="pattern"', false)
+            ->assertDontSee('Rinciannya ada di bawah nama kapal');
+    }
+
+    public function test_fleet_shows_vessels_that_burn_more_at_the_same_speed_with_what_it_means(): void
+    {
+        $this->sixMonthsBusierAtTheSameSpeed();
+
+        $this->actingAs($this->user())->get('/report-analysis?'.self::HALF_YEAR)->assertOk()
+            ->assertSee('data-attention="changes"', false)->assertSee('Lebih boros atau hemat dari biasanya, di kecepatan yang sama')
+            ->assertSee('>FIX +80%<', false)->assertSee('Lebih boros · BBM/NM +80% (Jun 2026)')
+            ->assertSee('data-issues="change"', false)->assertDontSee('data-attention="patterns"', false);
+    }
+
+    public function test_monthly_signal_says_what_it_means_at_the_same_speed(): void
+    {
+        $this->sixMonthsBusierAtTheSameSpeed();
+
+        // Juni: BBM M/E 1,8 kali pada kecepatan yang sama; MFO per 24 jam ikut A/E 100 L, jadi +67%.
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
+            ->assertSeeInOrder(['data-tile="me_nm"', 'Jun 2026: lebih boros, +80% di kecepatan sama', 'data-tile="mfo_24h"',
+                'Jun 2026: lebih boros, +67% di kecepatan sama', 'data-tile="hsd_day"', 'Normal: semua bulan dalam kisaran'], false)
+            ->assertSee('Juni 2026: lebih boros, +80% di kecepatan sama.')->getContent();
+        $this->assertStringContainsString('data-callout>Jun 2026 · lebih boros, +80% di kecepatan sama<', $html);
+    }
+
+    public function test_pages_add_all_fuel_rates_next_to_the_three_current_ones(): void
+    {
+        $this->fiveDaysAtTenKnots();
+        $this->day('FIX', '2026-06-06', ['session_type' => 'port']);
+
+        // Sehari: MFO 500 + 100, HSD boiler 50, 240 NM. Semua BBM = 650 L per hari, 2,7 L per NM.
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSeeInOrder(['Semua BBM (MFO + HSD)', 'per NM', 'data-all="nm">2,7<', 'MFO 2,5 · HSD 0,2',
+                'per 24 jam layar', 'data-all="24h">650<', 'MFO 600 · HSD 50', 'per hari di laut', 'data-all="day">650<'], false)
+            ->assertSee('Total BBM')->assertSee('data-passage-fuel="total">3.250<', false);
+        $this->get('/report-analysis?'.self::PERIOD)->assertOk()
+            ->assertSeeInOrder(['Semua BBM (MFO + HSD)', 'data-summary="all-nm">2,7<', 'data-summary="all-24h">650<', 'data-summary="all-day">650<'], false)
+            ->assertSeeInOrder(['data-rate="all-nm">2,7<', 'MFO 2,5 · HSD 0,2', 'data-rate="all-24h">650<', 'data-rate="all-day">650<'], false);
+    }
+
+    public function test_pages_draw_their_charts_without_a_chart_library(): void
+    {
+        $this->sixMonthsWithAJump();
+
+        $this->actingAs($this->user())->get('/report-analysis?'.self::HALF_YEAR)->assertOk()->assertDontSee('chart.js', false);
+        $this->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()->assertDontSee('chart.js', false)->assertSee('data-sparkline', false);
+    }
+
+    public function test_speed_presets_are_the_normal_speed_and_one_or_two_knots_either_side(): void
+    {
+        $this->fiveDaysAtTenKnots();
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_speed=12&'.self::PERIOD)->assertOk()->getContent();
+
+        preg_match_all('#data-speed-preset="([0-9.]+)"#', $html, $presets);
+        $this->assertSame(['8', '9', '10', '11', '12'], $presets[1]);
+        $this->assertMatchesRegularExpression('#data-speed-preset="12" aria-current="true"#', $html);
+        $this->assertMatchesRegularExpression('#data-speed-preset="10" aria-current="false"#', $html);
+    }
+
+    public function test_speed_presets_compute_exactly_the_speed_they_show(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        foreach (['2026-06-01' => 1500, '2026-06-02' => 1260, '2026-06-03' => 1020, '2026-06-04' => 780, '2026-06-05' => 540] as $date => $toGo) {
+            $this->day('FIX', $date, ['distance_to_go' => $toGo, 'ship_speed' => 10.05, 'steam_dist' => 241.2]);
+        }
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_speed=9.1&'.self::PERIOD)->assertOk()->getContent();
+
+        // Normal 10,05 knot: tombol lain dibulatkan ke 0,1 knot, jadi kecepatan yang tertulis sama dengan yang dihitung.
+        preg_match_all('#data-speed-preset="([0-9.]+)"#', $html, $presets);
+        $this->assertSame(['8.1', '9.1', '10.05', '11.1', '12.1'], $presets[1]);
+        $this->assertMatchesRegularExpression('#data-speed-preset="9.1" aria-current="true"#', $html);
+        $this->assertMatchesRegularExpression('#<tr class="[^"]*bg-blue-50[^"]*">\s*<td[^>]*>9,1 knot</td>#', $html);
+    }
+
+    /** Maret–Juni 2026: tiap bulan 5 hari Jakarta → Surabaya (M/E MFO 500 L) dan 5 hari Surabaya → Makassar (600 L); Juli hanya 2 hari. */
+    private function fourMonthsTwoRoutes(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        foreach (['03', '04', '05', '06'] as $month) {
+            foreach ([['JAKARTA', 'SURABAYA', 500, 1], ['SURABAYA', 'MAKASSAR', 600, 10]] as [$from, $to, $meMfo, $firstDay]) {
+                foreach (range(0, 4) as $i) {
+                    $this->day('FIX', sprintf('2026-%s-%02d', $month, $firstDay + $i), ['departure' => $from, 'destination' => $to,
+                        'me_mfo' => $meMfo, 'distance_to_go' => 1200 - 240 * $i]);
+                }
+            }
+        }
+        $this->day('FIX', '2026-07-01', ['distance_to_go' => 480]);
+        $this->day('FIX', '2026-07-02', ['distance_to_go' => 240]);
+    }
+
+    /**
+     * Januari–Juni 2026, 5 hari tiap bulan Jakarta → Surabaya; kecepatan 10, 11, 9, 10, 11 knot (jarak = kecepatan × 24).
+     * M/E MFO 500, 510, 490, 505, 495, lalu 900 L di Juni. $extra(i) menambah isian hari ke-i (0–29).
+     */
+    private function sixMonthsWithAJump(?callable $extra = null): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        $i = 0;
+        foreach (['01' => 500, '02' => 510, '03' => 490, '04' => 505, '05' => 495, '06' => 900] as $month => $meMfo) {
+            foreach (range(1, 5) as $day) {
+                $speed = [1 => 10, 11, 9, 10, 11][$day];
+                $this->day('FIX', sprintf('2026-%s-%02d', $month, $day), ['me_mfo' => $meMfo, 'ship_speed' => $speed,
+                    'steam_dist' => $speed * 24, 'distance_to_go' => 1500 - 250 * $day] + ($extra ? $extra($i) : []));
+                $i++;
+            }
+        }
+    }
+
+    /** Enam bulan tanpa pola angka tetap (BBM M/E per jam 17/20/24 L pada 9/10/11 knot); Juni 1,8 kali pada kecepatan yang sama. */
+    private function sixMonthsBusierAtTheSameSpeed(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        foreach (['01', '02', '03', '04', '05', '06'] as $month) {
+            foreach (range(1, 5) as $day) {
+                $speed = [1 => 10, 11, 9, 10, 11][$day];
+                $this->day('FIX', sprintf('2026-%s-%02d', $month, $day), ['me_mfo' => [9 => 17, 10 => 20, 11 => 24][$speed] * 24 * ($month === '06' ? 1.8 : 1),
+                    'ship_speed' => $speed, 'steam_dist' => $speed * 24, 'distance_to_go' => 1500 - 250 * $day]);
+            }
+        }
+    }
+
     private function fiveDaysAtTenKnots(): void
     {
         DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);

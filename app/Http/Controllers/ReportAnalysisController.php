@@ -9,6 +9,7 @@ use App\Services\DailyAnomalyScan;
 use App\Services\MaritimeAnomalyExport;
 use App\Services\MaritimeReportService;
 use App\Services\SpeedFuelSimulation;
+use App\Services\VesselEvidence;
 use App\Services\VesselPassages;
 use App\Services\VoyageReconciliation;
 use Carbon\Carbon;
@@ -37,6 +38,7 @@ class ReportAnalysisController extends Controller
         }
         $fleet = $vesselId ? [] : $passages->fleet($start, $end);
         $vessel = $vesselId ? $passages->forVessel($vesselId, $start, $end) : null;
+        $simNormal = $vessel === null ? null : app(SpeedFuelSimulation::class)->normal($vessel['sea_rows']);
         // Tombol fleet: fleet yang punya kapal ber-At Sea pada periode, ditambah fleet yang sedang dipilih.
         $present = array_map(fn ($row) => $row['fleet'] ?? 'tanpa', $fleet);
 
@@ -45,7 +47,8 @@ class ReportAnalysisController extends Controller
             'vessels' => $vessels, 'vesselId' => $vesselId,
             'vessel' => $vessel, 'sim' => $sim,
             'simulation' => $vessel !== null && isset($sim['sim_speed']) ? $this->simulate($vessel, (float) $sim['sim_speed']) : null,
-            'simNormal' => $vessel === null ? null : app(SpeedFuelSimulation::class)->normal($vessel['sea_rows']),
+            'simNormal' => $simNormal,
+            'evidence' => $vessel === null ? null : VesselEvidence::of($vessel),
             'fleet' => $fleetFilter === null ? $fleet : array_values(array_filter($fleet, fn ($row) => ($row['fleet'] ?? 'tanpa') === $fleetFilter)),
             'fleetCodes' => array_values(array_filter([...VesselPassages::FLEETS, 'tanpa'],
                 fn ($code) => in_array($code, $present, true) || $code === $fleetFilter)),

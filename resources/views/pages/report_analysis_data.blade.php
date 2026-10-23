@@ -9,11 +9,29 @@
         <p class="mt-1 text-sm text-gray-600">Di sini Anda bisa melihat laporan yang tersimpan, termasuk yang belum masuk hitungan. Ada 50 baris per halaman. Penanda hanya membantu memilih isian yang perlu dicek; bukan memastikan datanya salah.</p>
     </header>
 
-    @include('pages.partials.maritime_nav')
+    <div class="flex flex-wrap items-end justify-between gap-4">
+        @include('pages.partials.maritime_nav')
+        <form method="GET" action="{{ route('report.analysis.data') }}" class="flex flex-wrap items-end gap-2" aria-label="Periode">
+            <input type="hidden" name="type" value="{{ $type }}">
+            @foreach(['vessel_id', 'fleet'] as $key)
+                @isset($filters[$key])<input type="hidden" name="{{ $key }}" value="{{ $filters[$key] }}">@endisset
+            @endforeach
+            <label class="flex flex-col gap-1 text-xs font-semibold text-gray-700">Dari tanggal
+                <input type="date" name="start_date" value="{{ $filters['start_date'] ?? '' }}" class="h-11 rounded border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900">
+            </label>
+            <label class="flex flex-col gap-1 text-xs font-semibold text-gray-700">Sampai tanggal
+                <input type="date" name="end_date" value="{{ $filters['end_date'] ?? '' }}" class="h-11 rounded border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900">
+            </label>
+            @if(in_array($type, ['voyage', 'sea', 'port'], true))
+                <label class="flex h-11 items-center gap-2 px-1 text-sm text-gray-800"><input type="checkbox" name="flagged_only" value="1" @checked(isset($filters['flagged_only']))> Hanya yang ditandai</label>
+            @endif
+            <button class="h-11 rounded bg-red-700 px-5 text-sm font-semibold text-white hover:bg-red-800">Terapkan</button>
+        </form>
+    </div>
 
     <nav class="flex flex-wrap gap-2" aria-label="Jenis laporan">
         @foreach(['voyage' => 'Saat tiba (Arrival)', 'departure' => 'Saat berangkat (Departure)', 'sea' => 'Harian di laut (At Sea)', 'port' => 'Harian di pelabuhan (In Port)'] as $key => $label)
-            <a href="{{ route('report.analysis.data', array_merge($filters, ['type' => $key])) }}" class="rounded border px-3 py-2 text-sm font-semibold {{ $type === $key ? 'border-red-700 bg-red-700 text-white' : 'border-gray-300 bg-white hover:bg-gray-50' }}">{{ $label }} ({{ number_format($counts[$key], 0, ',', '.') }})</a>
+            <a href="{{ route('report.analysis.data', array_merge($filters, ['type' => $key])) }}" @if($type === $key) aria-current="page" @endif class="inline-flex min-h-[36px] items-center rounded-full border px-3.5 text-sm font-semibold {{ $type === $key ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-700 hover:border-gray-500' }}">{{ $label }} ({{ number_format($counts[$key], 0, ',', '.') }})</a>
         @endforeach
     </nav>
     <p class="text-xs text-gray-600">Jumlah pada tab adalah seluruh laporan yang tersimpan. Filter kapal dan tanggal di bawah membatasi isi tabel, bukan jumlah pada tab. Saat mengganti tab, filter Anda tetap dipakai.</p>
@@ -22,24 +40,7 @@
         <p class="rounded border bg-white p-3 text-sm text-gray-700">Penanda mempertahankan konteks pemeriksaan {{ $filters['assessment_start_date'] }} sampai {{ $filters['assessment_end_date'] }}. Tabel menampilkan laporan pada tanggal pilihan. Terapkan filter baru untuk menilai periode pilihan tersebut.</p>
     @endif
 
-    <form method="GET" action="{{ route('report.analysis.data') }}" class="grid gap-3 rounded border bg-white p-4 md:grid-cols-4">
-        <input type="hidden" name="type" value="{{ $type }}">
-        @foreach(['vessel_id', 'fleet'] as $key)
-            @isset($filters[$key])<input type="hidden" name="{{ $key }}" value="{{ $filters[$key] }}">@endisset
-        @endforeach
-        <label class="text-sm font-semibold">Dari tanggal
-            <input type="date" name="start_date" value="{{ $filters['start_date'] ?? '' }}" class="mt-1 w-full rounded border px-3 py-2">
-        </label>
-        <label class="text-sm font-semibold">Sampai tanggal
-            <input type="date" name="end_date" value="{{ $filters['end_date'] ?? '' }}" class="mt-1 w-full rounded border px-3 py-2">
-        </label>
-        @if(in_array($type, ['voyage', 'sea', 'port'], true))
-            <label class="flex items-end gap-2 pb-2 text-sm"><input type="checkbox" name="flagged_only" value="1" @checked(isset($filters['flagged_only']))> Hanya yang ditandai</label>
-        @else
-            <p class="self-end pb-2 text-xs text-amber-800">Aturan anomali belum menilai jenis laporan ini.</p>
-        @endif
-        <button class="self-end rounded bg-red-700 px-4 py-2 font-semibold text-white">Terapkan</button>
-    </form>
+    @unless(in_array($type, ['voyage', 'sea', 'port'], true))<p class="text-xs text-amber-800">Aturan anomali belum menilai jenis laporan ini.</p>@endunless
     @include('pages.partials.maritime_vessel_picker', ['pickerVessels' => $pickerVessels, 'pickerVessel' => $pickerVessel,
         'pickerFleet' => $filters['fleet'] ?? null, 'pickerRoute' => 'report.analysis.data',
         'pickerQuery' => array_filter(['type' => $type, 'start_date' => $filters['start_date'] ?? null, 'end_date' => $filters['end_date'] ?? null,

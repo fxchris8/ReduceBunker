@@ -9,8 +9,9 @@
     $presentFleets = $pickerList->map(fn ($vessel) => $vessel['fleet'] ?? 'tanpa')->unique()->all();
     $fleetCodes = array_values(array_filter([...\App\Services\VesselPassages::FLEETS, 'tanpa'],
         fn ($code) => in_array($code, $presentFleets, true) || $code === $activeFleet));
-    $chip = 'inline-flex min-h-[36px] items-center rounded-full border px-3';
-    $chipState = static fn (bool $on) => $on ? 'border-red-700 bg-red-700 font-semibold text-white' : 'border-gray-300 bg-white text-gray-800 hover:border-red-700';
+    // Gaya sama dengan tombol fleet di halaman Kapal.
+    $chip = 'inline-flex min-h-[36px] items-center rounded-full border px-3.5 font-semibold';
+    $chipState = static fn (bool $on) => $on ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-700 hover:border-gray-500';
 @endphp
 <nav aria-label="Pilih kapal" class="space-y-2 text-sm">
     <div class="flex flex-wrap items-center gap-2">

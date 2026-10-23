@@ -15,6 +15,10 @@
             <details data-report-revision="information" class="mt-3 rounded border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
                 <summary class="cursor-pointer font-semibold">{{ count($dailyAnomalies['revisions']) }} laporan memiliki versi sebelumnya · versi terbaru sudah dipakai</summary>
                 <p class="mt-2">Ini riwayat perubahan, bukan kesalahan data. Versi tidak dijumlahkan. Buka sumber bila ingin membandingkan isian lama dan terbaru.</p>
+                @php
+                    $lateReports = collect($assessment['findings'] ?? [])->where('code', 'laporan_telat')->count();
+                @endphp
+                @if($lateReports > 0)<p class="mt-2">{{ $lateReports }} di antaranya laporan hari sebelumnya yang dikirim telat; sudah dikembalikan ke tanggalnya (lihat "Dibetulkan otomatis").</p>@endif
                 <ul class="mt-2 space-y-1">@foreach($dailyAnomalies['revisions'] as $revision)
                     <li><a class="font-semibold text-red-700 underline" href="{{ route('report.analysis.data', ['type' => $revision['session'], 'vessel_id' => $revision['vessel_id'], 'start_date' => $revision['date'], 'end_date' => $revision['date']]) }}">{{ $revision['vessel_id'] }} · {{ $revision['date'] }} · {{ $revision['session'] === 'sea' ? 'Di laut' : 'Di pelabuhan' }}</a>: perubahan pada {{ implode(', ', array_map(fn ($field) => ['rob_hsd' => 'sisa stok HSD (rob_hsd)', 'rob_mfo' => 'sisa stok MFO (rob_mfo)'][$field] ?? 'kolom sumber '.$field, $revision['changed_fields'])) }}.</li>
                 @endforeach</ul>
@@ -26,20 +30,21 @@
         <p class="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-800">{{ session('success') }}</p>
     @endif
 
-    @include('pages.partials.maritime_nav')
-
-    <form method="GET" action="{{ route('report.analysis.checks') }}" class="grid grid-cols-2 gap-4 rounded border border-gray-200 bg-white p-5 md:grid-cols-3">
-        @foreach(['vessel_id', 'route_key', 'finding_code', 'fleet'] as $key)
-            @if($resumeFilters[$key] !== null)<input type="hidden" name="{{ $key }}" value="{{ $resumeFilters[$key] }}">@endif
-        @endforeach
-        <label class="block text-sm font-semibold">Dari tanggal
-            <input type="date" name="start_date" value="{{ $analysis['start_date'] }}" required class="mt-1 w-full rounded border border-gray-300 px-3 py-2 text-base">
-        </label>
-        <label class="block text-sm font-semibold">Sampai tanggal
-            <input type="date" name="end_date" value="{{ $analysis['end_date'] }}" required class="mt-1 w-full rounded border border-gray-300 px-3 py-2 text-base">
-        </label>
-        <div class="col-span-2 flex items-end md:col-span-1"><button type="submit" class="w-full rounded bg-red-700 px-4 py-2 text-base font-semibold text-white hover:bg-red-800">Tampilkan</button></div>
-    </form>
+    <div class="flex flex-wrap items-end justify-between gap-4">
+        @include('pages.partials.maritime_nav')
+        <form method="GET" action="{{ route('report.analysis.checks') }}" class="flex flex-wrap items-end gap-2" aria-label="Periode">
+            @foreach(['vessel_id', 'route_key', 'finding_code', 'fleet'] as $key)
+                @if($resumeFilters[$key] !== null)<input type="hidden" name="{{ $key }}" value="{{ $resumeFilters[$key] }}">@endif
+            @endforeach
+            <label class="flex flex-col gap-1 text-xs font-semibold text-gray-700">Dari tanggal
+                <input type="date" name="start_date" value="{{ $analysis['start_date'] }}" required class="h-11 rounded border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900">
+            </label>
+            <label class="flex flex-col gap-1 text-xs font-semibold text-gray-700">Sampai tanggal
+                <input type="date" name="end_date" value="{{ $analysis['end_date'] }}" required class="h-11 rounded border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900">
+            </label>
+            <button type="submit" class="h-11 rounded bg-red-700 px-5 text-sm font-semibold text-white hover:bg-red-800">Tampilkan</button>
+        </form>
+    </div>
     @php
         // Jenis dan rute dipasang dengan mengklik tabel; yang aktif bisa dihapus di sini. Kapal dipilih lewat pemilih di bawah.
         $activeFilters = array_filter([
@@ -56,7 +61,7 @@
             <span class="font-semibold text-gray-700">Filter:</span>
             @foreach($activeFilters as $key => $label)
                 <a href="{{ route('report.analysis.checks', array_filter(array_diff_key($resumeFilters, [$key => true]), fn ($value) => $value !== null)) }}" aria-label="Hapus filter {{ $label }}"
-                   class="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-red-700 bg-white px-3 text-red-800 hover:bg-red-50">{{ $label }} <span aria-hidden="true">×</span></a>
+                   class="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-gray-900 bg-white px-3.5 font-semibold text-gray-900 hover:bg-gray-50">{{ $label }} <span aria-hidden="true">×</span></a>
             @endforeach
         </nav>
     @endif
@@ -372,7 +377,7 @@
             <div class="mt-3 overflow-x-auto">
                 <table class="w-full min-w-[640px] text-left text-sm">
                     <thead class="border-b bg-gray-50">
-                        <tr><th class="p-2">Jenis Laporan</th><th class="p-2 text-right">Data Ditarik</th><th class="p-2 text-right">Baru</th><th class="p-2 text-right">Diperbarui</th><th class="p-2 text-right">Tetap Sama</th><th class="p-2 text-right">Dilewati</th><th class="p-2">Keterangan</th></tr>
+                        <tr><th class="p-2">Jenis Laporan</th><th class="p-2 text-right">Data Ditarik</th><th class="p-2 text-right">Baru</th><th class="p-2 text-right">Diperbarui</th><th class="p-2 text-right">Tetap Sama</th><th class="p-2 text-right">Dilewati @include('pages.partials.maritime_info', ['label' => 'dilewati', 'text' => 'Laporan dari server yang tidak disimpan sebagai baris sendiri. Laporan harian: dikirim lebih dari sekali untuk kapal dan tanggal yang sama (yang dipakai versi terbaru; versi lain tetap tersimpan di data mentahnya), atau tanpa kode kapal. Laporan tiba/berangkat: isian wajib (kode kapal, pelabuhan, atau tanggal/jam) kosong atau tidak terbaca.'])</th><th class="p-2">Keterangan</th></tr>
                     </thead>
                     <tbody>
                         @foreach($sr['documents'] as $doc)
@@ -392,7 +397,7 @@
                     </tfoot>
                 </table>
             </div>
-            <p class="mt-2 text-xs text-gray-600">"Baru" = data yang belum pernah tersimpan. "Diperbarui" = isi laporan direvisi. "Tetap sama" = data sudah sesuai, tidak ada perubahan. "Dilewati" = baris tidak lengkap, tidak punya kode kapal, atau versi harian tambahan yang tidak dihitung sebagai laporan harian terpisah.</p>
+            <p class="mt-2 text-xs text-gray-600">"Baru" = data yang belum pernah tersimpan. "Diperbarui" = isi laporan direvisi. "Tetap sama" = data sudah sesuai, tidak ada perubahan. "Dilewati" = laporan harian yang dikirim lebih dari sekali untuk kapal dan tanggal yang sama (yang dipakai versi terbaru; versi lain tetap tersimpan di data mentahnya), laporan tanpa kode kapal, atau laporan tiba/berangkat yang isian wajibnya (kode kapal, pelabuhan, tanggal/jam) kosong.</p>
         </details>
     @endif
 

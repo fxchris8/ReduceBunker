@@ -45,7 +45,7 @@ class AtSeaAssessmentTest extends TestCase
         $this->assertSame('original-2', $result['rows_by_id'][2]['source_id']);
     }
 
-    public function test_cumulative_chains_include_the_initial_row_keep_their_speed_and_never_sum_hours_or_distance(): void
+    public function test_cumulative_chains_are_read_as_daily_differences_and_keep_their_speed(): void
     {
         $result = $this->assess([
             $this->row(1, '2026-06-01'),
@@ -59,12 +59,33 @@ class AtSeaAssessmentTest extends TestCase
         $this->assertSame([[1, 2, 3], [4, 5, 6]], array_column($chains, 'related_row_ids'));
         $this->assertSame('pola_berulang', $chains[0]['evidence']['support']);
         $this->assertSame([24.0, 24.0], array_column($chains[0]['evidence']['deltas'], 'hours'));
-        // Jarak kumulatif ÷ jam kumulatif tetap kecepatan rata-rata yang sah; yang tidak bisa dijumlahkan hanya jam dan jarak.
-        $this->assertSame([10.0, 10.0, 10.0, 10.0, 10.0, 10.0], array_column($result['rows_by_id'], 'speed_used'));
-        $this->assertSame([false, false], [$result['rows_by_id'][1]['hours_ok'], $result['rows_by_id'][3]['distance_ok']]);
-        $this->assertSame('Tidak dipakai: jam, jarak.', $result['rows_by_id'][3]['usage']);
-        $this->assertSame(72.0, $result['rows_by_id'][3]['hours']);
-        $this->assertNull($result['summary']['hours_total']);
+        // Jam dan jarak per hari = selisih dengan laporan sebelumnya; laporan pertama (≤ 25 jam sejak berangkat) dipakai apa adanya.
+        $rows = $result['rows_by_id'];
+        $this->assertSame([24.0, 24.0, 24.0, 5.0, 24.0, 24.0], array_column($rows, 'hours'));
+        $this->assertSame([240.0, 240.0, 240.0, 50.0, 240.0, 240.0], array_column($rows, 'nm'));
+        $this->assertSame([72.0, 720.0], [$rows[3]['hours_written'], $rows[3]['nm_written']]);
+        $this->assertSame(array_fill(0, 6, true), array_column($rows, 'hours_ok'));
+        $this->assertSame(array_fill(0, 6, true), array_column($rows, 'distance_ok'));
+        $this->assertSame('', $rows[3]['usage']);
+        // Jarak kumulatif ÷ jam kumulatif tetap kecepatan rata-rata yang sah.
+        $this->assertSame([10.0, 10.0, 10.0, 10.0, 10.0, 10.0], array_column($rows, 'speed_used'));
+        $this->assertSame(125.0, $result['summary']['hours_total']);
+        // Jam lebih dari 25 yang ternyata kumulatif bukan temuan tersendiri.
+        $this->assertSame(['dugaan_kumulatif', 'dugaan_kumulatif'], array_column($result['findings'], 'code'));
+    }
+
+    public function test_a_cumulative_chain_that_starts_after_its_first_day_keeps_the_first_report_out(): void
+    {
+        // Pola APE 17–18 Agt 2026 tanpa laporan hari berangkat: 48,7 lalu 72,7 jam.
+        $result = $this->assess([
+            $this->row(1, '2026-06-01', ['steam_time' => 48.7, 'steam_dist' => 464.8, 'ship_speed' => 9.54]),
+            $this->row(2, '2026-06-02', ['steam_time' => 72.7, 'steam_dist' => 697, 'ship_speed' => 9.59]),
+        ]);
+        $rows = $result['rows_by_id'];
+
+        $this->assertSame([false, true], [$rows[1]['hours_ok'], $rows[2]['hours_ok']]);
+        $this->assertSame([48.7, 24.0, 232.2], [$rows[1]['hours'], round($rows[2]['hours'], 1), round($rows[2]['nm'], 1)]);
+        $this->assertSame(['steam_time', 'dugaan_kumulatif'], array_column($result['findings'], 'code'));
     }
 
     public function test_arrival_departure_or_port_report_on_a_report_date_never_splits_consecutive_days(): void
@@ -383,19 +404,19 @@ class AtSeaAssessmentTest extends TestCase
     public function test_main_engine_fuel_far_below_the_vessels_own_median_at_its_usual_speed_is_flagged_and_not_valid(): void
     {
         $rows = $this->usualFuelDays();
-        // Pola OGA Jul 2026: 4,8 ditulis untuk 4.800 L (satuan m³), pada speed biasa.
-        $rows[] = $this->row(11, '2026-06-11', ['me_mfo' => 4.8, 'me_hsd' => 0, 'distance_to_go' => 2360]);
+        // Salah digit: 20 L untuk sehari penuh. Bukan m³, karena 20.000 L juga jauh dari kebiasaan kapal.
+        $rows[] = $this->row(11, '2026-06-11', ['me_mfo' => 20, 'me_hsd' => 0, 'distance_to_go' => 2360]);
         // Speed ditolak (0 padahal berjarak); laju diambil dari jarak ÷ jam = 10 knot.
-        $rows[] = $this->row(12, '2026-06-12', ['ship_speed' => 0, 'me_mfo' => 4.8, 'me_hsd' => 0, 'distance_to_go' => 2120]);
+        $rows[] = $this->row(12, '2026-06-12', ['ship_speed' => 0, 'me_mfo' => 20, 'me_hsd' => 0, 'distance_to_go' => 2120]);
         // Hari berangkat 8 jam juga diperiksa terhadap nilai tengah laporan 12–25 jam.
-        $rows[] = $this->row(13, '2026-06-13', ['steam_time' => 8, 'steam_dist' => 80, 'me_mfo' => 1.6, 'me_hsd' => 0, 'distance_to_go' => 2040]);
+        $rows[] = $this->row(13, '2026-06-13', ['steam_time' => 8, 'steam_dist' => 80, 'me_mfo' => 8, 'me_hsd' => 0, 'distance_to_go' => 2040]);
         $result = $this->assess($rows);
 
         $low = array_values(array_filter($result['findings'], fn ($finding) => $finding['code'] === 'bbm_me_sangat_rendah'));
         $this->assertSame([[11], [12], [13]], array_column($low, 'related_row_ids'));
-        $this->assertSame([0.2, 200.0, 10.0, 10.0, 12], [$low[0]['evidence']['rate'], $low[0]['evidence']['median'],
+        $this->assertSame([0.8, 200.0, 10.0, 10.0, 12], [$low[0]['evidence']['rate'], $low[0]['evidence']['median'],
             $low[0]['evidence']['speed'], $low[0]['evidence']['usual_speed'], $low[0]['evidence']['sample']]);
-        $this->assertStringContainsString('1.000 kali lebih kecil', $low[0]['message']);
+        $this->assertStringContainsString('240 kali lebih kecil', $low[0]['message']);
         $this->assertSame([true, false, false], [$result['rows_by_id'][1]['fuel_ok'], $result['rows_by_id'][11]['fuel_ok'], $result['rows_by_id'][12]['fuel_ok']]);
     }
 
@@ -408,6 +429,75 @@ class AtSeaAssessmentTest extends TestCase
         $rows[] = $this->row(12, '2026-06-12', ['me_mfo' => 686, 'me_hsd' => 0, 'distance_to_go' => 2264]);
 
         $this->assertSame([], array_filter($this->assess($rows)['findings'], fn ($finding) => $finding['code'] === 'bbm_me_sangat_rendah'));
+    }
+
+    public function test_main_engine_fuel_written_in_cubic_metres_is_read_as_litres_when_that_matches_the_vessel(): void
+    {
+        $rows = $this->usualFuelDays();
+        // Pola OGA Jul 2026: 4,8 ditulis untuk 4.800 L (m³ atau titik ribuan), juga pada hari berangkat 8 jam.
+        $rows[] = $this->row(11, '2026-06-11', ['me_mfo' => 4.8, 'me_hsd' => 0, 'distance_to_go' => 2360]);
+        $rows[] = $this->row(12, '2026-06-12', ['steam_time' => 8, 'steam_dist' => 80, 'me_mfo' => 1.6, 'me_hsd' => 0, 'distance_to_go' => 2280]);
+        // Pola BGI: 98 bukan m³, karena 98.000 L jauh dari kebiasaan kapal; tetap ditandai rendah.
+        $rows[] = $this->row(13, '2026-06-13', ['me_mfo' => 98, 'me_hsd' => 0, 'distance_to_go' => 2040]);
+        $result = $this->assess($rows);
+
+        $units = array_values(array_filter($result['findings'], fn ($finding) => $finding['code'] === 'bbm_satuan'));
+        $this->assertSame([[11], [12]], array_column($units, 'related_row_ids'));
+        $this->assertStringContainsString('dibaca 4.800 L', $units[0]['message']);
+        $rows = $result['rows_by_id'];
+        $this->assertSame([4800.0, 1600.0, 98.0], [$rows[11]['fuel_me_mfo'], $rows[12]['fuel_me_mfo'], $rows[13]['fuel_me_mfo']]);
+        $this->assertSame([4800.0, 4800.0], [$rows[11]['me_fuel'], $rows[11]['fuel_mfo']]);
+        $this->assertSame([true, true, false], [$rows[11]['fuel_ok'], $rows[12]['fuel_ok'], $rows[13]['fuel_ok']]);
+        $low = array_values(array_filter($result['findings'], fn ($finding) => $finding['code'] === 'bbm_me_sangat_rendah'));
+        $this->assertSame([[13]], array_column($low, 'related_row_ids'));
+    }
+
+    public function test_a_late_report_stored_under_the_next_date_returns_to_its_own_date(): void
+    {
+        // Pola HAY 16–17 Mar 2026: laporan 16 Mar dikirim pagi 17 Mar, lalu laporan 17 Mar menimpanya.
+        $route = ['departure' => 'MAKASSAR', 'destination' => 'TIMIKA'];
+        $before = $this->row(1, '2026-06-15', $route + ['distance_to_go' => 856]);
+        $stored = $this->row(2, '2026-06-17', $route + ['steam_time' => 23, 'steam_dist' => 266.8, 'ship_speed' => 11.6, 'distance_to_go' => 307]);
+        $late = $this->version(['tanggal' => '2026-06-17T00:58:00Z', 'steam_time' => '24', 'steam_dist' => '265', 'ship_speed' => '11.04', 'distance_to_go' => '592', 'me_mfo' => '9000']);
+        $latest = $this->version(['tanggal' => '2026-06-17T11:23:00Z', 'steam_time' => '23', 'steam_dist' => '266.8', 'ship_speed' => '11.6', 'distance_to_go' => '307', 'me_mfo' => '8700']);
+
+        $rows = array_column(AtSeaAssessment::lateReports([$before, $stored], [2 => [$late, $latest]]), null, 'id');
+
+        $this->assertSame(['2026-06-16', '2026-06-17'], [$rows[-2]['report_date'], $rows[2]['report_date']]);
+        $this->assertSame(['265', '592', '8700'], [$rows[-2]['steam_dist'], $rows[-2]['distance_to_go'], $rows[2]['me_mfo']]);
+        $result = $this->assess(array_values($rows), [], '2026-06-15', '2026-06-30');
+        // Tanggal 16 tidak lagi kosong dan ketiganya satu pelayaran.
+        $this->assertSame(['laporan_telat'], array_column($result['findings'], 'code'));
+        $this->assertSame([-2, 2], $result['findings'][0]['related_row_ids']);
+        $this->assertStringContainsString('dikembalikan ke 2026-06-16', $result['findings'][0]['message']);
+        $this->assertSame([9000.0, 265.0], [$result['rows_by_id'][-2]['fuel_me_mfo'], $result['rows_by_id'][-2]['nm']]);
+        $this->assertCount(1, array_unique(array_column($result['rows_by_id'], 'segment_id')));
+    }
+
+    public function test_versions_that_correct_the_same_day_or_meet_a_filled_date_stay_where_they_are(): void
+    {
+        $versions = [2 => [$this->version(['distance_to_go' => '592', 'steam_dist' => '265']), $this->version(['distance_to_go' => '307', 'steam_dist' => '266.8'])]];
+        // Tanggal sebelumnya sudah punya laporan: tidak ada yang dipindah.
+        $filled = [$this->row(1, '2026-06-16', ['distance_to_go' => 592]), $this->row(2, '2026-06-17', ['distance_to_go' => 307, 'steam_dist' => 266.8])];
+        $this->assertSame($filled, AtSeaAssessment::lateReports($filled, $versions));
+        // Koreksi pada hari yang sama: sisa jarak tidak turun sebesar jarak versi lain.
+        $alone = [$this->row(2, '2026-06-17', ['distance_to_go' => 307])];
+        $corrections = [2 => [$this->version(['distance_to_go' => '307', 'me_mfo' => '8000']), $this->version(['distance_to_go' => '307', 'me_mfo' => '8700'])]];
+        $this->assertSame($alone, AtSeaAssessment::lateReports($alone, $corrections));
+    }
+
+    public function test_a_vessel_that_mostly_writes_cubic_metres_keeps_its_litre_reports(): void
+    {
+        // Pola MEN Agt–Okt 2026: hampir semua laporan ditulis m³ (22,5), beberapa dalam liter.
+        $rows = array_map(fn ($day) => $this->row($day, sprintf('2026-06-%02d', $day),
+            ['me_mfo' => 22.5, 'me_hsd' => 0, 'distance_to_go' => 5000 - 240 * $day]), range(1, 10));
+        $rows[] = $this->row(11, '2026-06-11', ['me_mfo' => 22000, 'me_hsd' => 0, 'distance_to_go' => 2360]);
+        $rows[] = $this->row(12, '2026-06-12', ['me_mfo' => 21500, 'me_hsd' => 0, 'distance_to_go' => 2120]);
+        $result = $this->assess($rows);
+
+        $this->assertSame(['bbm_satuan' => 10], array_count_values(array_column($result['findings'], 'code')));
+        $this->assertSame([22500.0, 22000.0], [$result['rows_by_id'][1]['fuel_me_mfo'], $result['rows_by_id'][11]['fuel_me_mfo']]);
+        $this->assertTrue($result['rows_by_id'][11]['fuel_ok']);
     }
 
     /** Sepuluh hari berlayar 24 jam pada 10 knot dengan BBM M/E 200 L/jam. */
@@ -512,11 +602,10 @@ class AtSeaAssessmentTest extends TestCase
             $this->row(5, '2026-06-02', ['vessel_id' => 'BBB']),
         ])['summary'];
 
-        $this->assertSame(['steam_time', 'dugaan_kumulatif', 'speed_nol_berjarak'], array_keys($summary['by_code']));
-        $this->assertSame(['findings' => 2, 'reports' => 2, 'vessels' => ['AAA' => 2]], $summary['by_code']['steam_time']);
+        $this->assertSame(['dugaan_kumulatif', 'speed_nol_berjarak'], array_keys($summary['by_code']));
         $this->assertSame(['findings' => 1, 'reports' => 3, 'vessels' => ['AAA' => 3]], $summary['by_code']['dugaan_kumulatif']);
         $this->assertSame(['findings' => 1, 'reports' => 1, 'vessels' => ['BBB' => 1]], $summary['by_code']['speed_nol_berjarak']);
-        $this->assertSame(['reports' => 3, 'flagged' => 3, 'codes' => ['steam_time' => 2, 'dugaan_kumulatif' => 3]], $summary['by_vessel']['AAA']);
+        $this->assertSame(['reports' => 3, 'flagged' => 3, 'codes' => ['dugaan_kumulatif' => 3]], $summary['by_vessel']['AAA']);
         $this->assertSame(['reports' => 2, 'flagged' => 1, 'codes' => ['speed_nol_berjarak' => 1]], $summary['by_vessel']['BBB']);
     }
 
@@ -525,18 +614,28 @@ class AtSeaAssessmentTest extends TestCase
         $rules = $this->assess([])['rules'];
 
         $this->assertSame(['steam_time', 'dugaan_kumulatif', 'speed_nol_berjarak', 'kecepatan_tidak_konsisten', 'durasi_pendek',
-            'jeda_laporan', 'rute_berubah_sementara', 'nama_rute_berubah', 'sisa_jarak_naik', 'laporan_tersalin', 'nama_pelabuhan_tidak_wajar', 'rute_tiba_berbeda', 'bbm_me_nol_berlayar',
+            'jeda_laporan', 'laporan_telat', 'rute_berubah_sementara', 'nama_rute_berubah', 'sisa_jarak_naik', 'laporan_tersalin', 'nama_pelabuhan_tidak_wajar', 'rute_tiba_berbeda', 'bbm_satuan', 'bbm_me_nol_berlayar',
             'bbm_me_tidak_biasa', 'bbm_me_sangat_rendah', 'kecepatan_di_luar_rentang', 'data_tidak_lengkap', 'nilai_negatif'], array_keys($rules));
         foreach ($rules as $code => $rule) {
-            foreach (['label', 'short', 'meaning', 'treatment'] as $key) {
+            foreach (['label', 'short', 'meaning', 'treatment', 'effect'] as $key) {
                 $this->assertNotSame('', trim((string) ($rule[$key] ?? '')), $code.'.'.$key);
             }
+            $this->assertContains($rule['group'] ?? null, ['dibetulkan', 'tidak_dipakai', 'speed', 'catatan'], $code);
         }
+        // Yang dibetulkan otomatis hanya yang angkanya bisa dibaca ulang dengan pasti.
+        $this->assertSame(['dugaan_kumulatif', 'laporan_telat', 'bbm_satuan'], array_keys(array_filter($rules, fn ($rule) => $rule['group'] === 'dibetulkan')));
     }
 
     private function assess(array $rows, array $events = [], string $start = '2026-06-01', string $end = '2026-06-30'): array
     {
         return (new AtSeaAssessment)->assess($rows, $events, Carbon::parse($start), Carbon::parse($end));
+    }
+
+    /** Satu versi laporan mentah dari API (isian berupa teks), seperti di raw_payload._source_reports. */
+    private function version(array $changes): array
+    {
+        return array_replace(['id' => 'v', 'tanggal' => '2026-06-17T11:00:00Z', 'vesselid' => 'FIX', 'departure' => 'makassar', 'destination' => 'timika',
+            'steam_time' => '24', 'steam_dist' => '240', 'ship_speed' => '10', 'distance_to_go' => '500', 'me_mfo' => '8000', 'me_hsd' => '0'], $changes);
     }
 
     private function row(int $id, string $date, array $changes = []): array

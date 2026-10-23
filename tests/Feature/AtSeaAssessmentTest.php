@@ -47,6 +47,33 @@ class AtSeaAssessmentTest extends TestCase
         $this->assertEquals($before, DB::table('vessel_consumption_daily')->where('vessel_id', 'FIX')->orderBy('id')->get()->all());
     }
 
+    public function test_a_late_report_kept_as_an_older_version_is_read_back_into_its_own_date(): void
+    {
+        $this->fixtureDaily(['report_date' => '2026-06-15', 'departure' => 'MAKASSAR', 'destination' => 'TIMIKA', 'distance_to_go' => 856]);
+        $sea = ['vesselid' => 'FIX', 'departure' => 'MAKASSAR', 'destination' => 'TIMIKA', 'me_mfo' => '9000', 'me_hsd' => '0'];
+        app(BunkerAnalysisService::class)->ingestDocument([
+            $sea + ['id' => 'a', 'tanggal' => '2026-06-17T00:58:00Z', 'steam_time' => '24', 'steam_dist' => '265', 'ship_speed' => '11.04', 'distance_to_go' => '592'],
+            $sea + ['id' => 'b', 'tanggal' => '2026-06-17T11:23:00Z', 'steam_time' => '23', 'steam_dist' => '266.8', 'ship_speed' => '11.6', 'distance_to_go' => '307'],
+        ], Carbon::parse('2026-06-17'), 16);
+        $before = DB::table('vessel_consumption_daily')->where('vessel_id', 'FIX')->orderBy('id')->get()->all();
+
+        $result = app(AtSeaAssessment::class)->forPeriod(Carbon::parse('2026-06-15'), Carbon::parse('2026-06-17'), 'FIX');
+
+        $this->assertSame(['2026-06-15', '2026-06-16', '2026-06-17'], array_column(array_values($result['rows_by_id']), 'date'));
+        $this->assertSame(['laporan_telat'], array_column($result['findings'], 'code'));
+        $this->assertEquals($before, DB::table('vessel_consumption_daily')->where('vessel_id', 'FIX')->orderBy('id')->get()->all());
+    }
+
+    public function test_rows_carry_the_reefer_count_of_the_daily_report(): void
+    {
+        $this->fixtureDaily(['report_date' => '2026-06-01', 'departure' => 'MAKASSAR', 'destination' => 'SURABAYA', 'total_rf' => 12]);
+        $this->fixtureDaily(['report_date' => '2026-06-02', 'departure' => 'MAKASSAR', 'destination' => 'SURABAYA']);
+
+        $rows = app(AtSeaAssessment::class)->forPeriod(Carbon::parse('2026-06-01'), Carbon::parse('2026-06-02'), 'FIX')['rows_by_id'];
+
+        $this->assertSame([12, 0], collect($rows)->sortBy('date')->pluck('reefers')->all());
+    }
+
     public function test_main_engine_fuel_zero_is_measured_only_when_the_source_reports_both_fields(): void
     {
         // Kolom tabel bernilai 0 bila sumber tidak mengirim isiannya; payload sumber yang menentukan.

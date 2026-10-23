@@ -7,6 +7,12 @@
     $top = static fn (array $vessels) => implode(', ', array_map(fn ($vessel, $count) => $vessel.' ('.$count.')',
         array_keys(array_slice($vessels, 0, 5, true)), array_slice($vessels, 0, 5, true)))
         .(count($vessels) > 5 ? ', dan '.(count($vessels) - 5).' kapal lain' : '');
+    // Jenis anomali dikelompokkan menurut akibatnya pada hitungan, lalu dari kejadian terbanyak; batang membandingkan dengan jenis terbanyak.
+    $byCode = collect($s['by_code'])->sortByDesc('findings')->all();
+    $groupNames = ['dibetulkan' => 'Dibetulkan otomatis', 'tidak_dipakai' => 'Tidak dipakai di hitungan',
+        'speed' => 'Hanya speed yang tidak dipakai', 'catatan' => 'Catatan saja (tetap dihitung)'];
+    $byGroup = collect($byCode)->groupBy(fn ($found, $code) => $rules[$code]['group'], true);
+    $mostFindings = max([1, ...array_column($s['by_code'], 'findings')]);
 @endphp
 <section id="uncounted-title" class="rounded border border-gray-200 bg-white p-5" aria-labelledby="resume-title">
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -15,7 +21,7 @@
     </div>
     <p class="mt-2 text-sm text-gray-700">
         <strong>{{ $int($s['rows_with_finding']) }}</strong> dari {{ $int($s['rows_scanned']) }} laporan di laut punya catatan, pada <strong>{{ $int($s['vessels_affected']) }}</strong> kapal.
-        Anomali = perlu diperiksa, belum tentu salah isi. Laporannya tetap dihitung satu hari di laut; angka yang tidak sah tidak dipakai untuk kecepatan dan BBM, dan angka asli tidak diubah.
+        Dikelompokkan menurut akibatnya pada hitungan; setiap laporan tetap dihitung satu hari di laut dan angka asli tidak diubah.
     </p>
 
     @if($s['by_code'] === [])
@@ -23,19 +29,24 @@
     @else
         <div class="mt-4 overflow-x-auto">
             <table class="w-full min-w-[720px] text-left text-sm">
-                <thead class="border-b bg-gray-50"><tr><th class="p-2">Jenis anomali</th><th class="p-2 text-right">Kejadian</th><th class="p-2 text-right">Laporan terkait</th><th class="p-2 text-right">Kapal</th><th class="p-2">Kapal terbanyak (jumlah laporan)</th></tr></thead>
-                <tbody>
-                    @foreach($s['by_code'] as $code => $found)
-                        <tr class="border-b align-top" data-anomaly-type="{{ $code }}" data-findings="{{ $found['findings'] }}" data-reports="{{ $found['reports'] }}" data-vessels="{{ count($found['vessels']) }}">
-                            <td class="p-2"><a class="font-semibold text-red-700 underline" href="{{ route('report.analysis.checks', ['finding_code' => $code] + $query) }}#daftar-temuan">{{ $rules[$code]['label'] }}</a>
-                                <details class="mt-1 text-xs text-gray-600"><summary class="cursor-pointer">Arti dan perlakuan</summary><p class="mt-1">{{ $rules[$code]['meaning'] }}</p><p class="mt-1"><strong>Perlakuan:</strong> {{ $rules[$code]['treatment'] }}</p></details></td>
-                            <td class="p-2 text-right font-semibold">{{ $int($found['findings']) }}</td>
-                            <td class="p-2 text-right">{{ $int($found['reports']) }}</td>
-                            <td class="p-2 text-right">{{ count($found['vessels']) }}</td>
-                            <td class="p-2">{{ $top($found['vessels']) }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
+                <thead class="border-b bg-gray-50"><tr><th class="p-2">Jenis anomali</th><th class="p-2">Artinya untuk hitungan</th><th class="p-2 text-right">Kejadian</th><th class="p-2 text-right">Laporan terkait</th><th class="p-2 text-right">Kapal</th><th class="p-2">Kapal terbanyak (jumlah laporan)</th></tr></thead>
+                @foreach($groupNames as $group => $groupName)
+                    @continue(! isset($byGroup[$group]))
+                    <tbody data-anomaly-group="{{ $group }}">
+                        <tr><th colspan="6" scope="colgroup" class="border-b border-gray-300 px-2 pb-1.5 pt-4 text-left text-sm font-semibold text-gray-900">{{ $groupName }}</th></tr>
+                        @foreach($byGroup[$group] as $code => $found)
+                            <tr class="border-b align-top" data-anomaly-type="{{ $code }}" data-findings="{{ $found['findings'] }}" data-reports="{{ $found['reports'] }}" data-vessels="{{ count($found['vessels']) }}">
+                                <td class="p-2"><a class="font-semibold text-red-700 underline" href="{{ route('report.analysis.checks', ['finding_code' => $code] + $query) }}#daftar-temuan">{{ $rules[$code]['label'] }}</a>
+                                    <details class="mt-1 text-xs text-gray-600"><summary class="cursor-pointer">Arti dan perlakuan</summary><p class="mt-1">{{ $rules[$code]['meaning'] }}</p><p class="mt-1"><strong>Perlakuan:</strong> {{ $rules[$code]['treatment'] }}</p></details></td>
+                                <td class="p-2 text-gray-700">{{ $rules[$code]['effect'] }}</td>
+                                <td class="p-2"><div class="flex items-center justify-end gap-2"><span aria-hidden="true" class="inline-block h-2 w-20 rounded-sm bg-gray-100"><span class="block h-2 rounded-sm bg-[#2a78d6]" data-bar="{{ round(100 * $found['findings'] / $mostFindings) }}" style="width: {{ round(100 * $found['findings'] / $mostFindings) }}%"></span></span><span class="w-12 text-right font-semibold tabular-nums">{{ $int($found['findings']) }}</span></div></td>
+                                <td class="p-2 text-right">{{ $int($found['reports']) }}</td>
+                                <td class="p-2 text-right">{{ count($found['vessels']) }}</td>
+                                <td class="p-2">{{ $top($found['vessels']) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                @endforeach
             </table>
         </div>
         <p class="mt-2 text-xs leading-relaxed text-gray-600">
@@ -47,7 +58,7 @@
             <div class="mt-2 overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="border-b bg-gray-50"><tr><th class="p-2">Kapal</th><th class="p-2 text-right">Laporan di laut</th><th class="p-2 text-right">Bercatatan</th>
-                        @foreach($s['by_code'] as $code => $found)<th class="p-2 text-right">{{ $rules[$code]['short'] }}</th>@endforeach
+                        @foreach($byCode as $code => $found)<th class="p-2 text-right">{{ $rules[$code]['short'] }}</th>@endforeach
                     </tr></thead>
                     <tbody>
                         @foreach($s['by_vessel'] as $vessel => $group)
@@ -55,7 +66,7 @@
                                 <td class="p-2"><a class="font-semibold text-red-700 underline" href="{{ route('report.analysis.checks', ['vessel_id' => $vessel] + $query) }}">{{ $names[$vessel] ?? $vessel }}</a> <span class="text-gray-500">({{ $vessel }})</span>@unless(isset($masterVessels[$vessel]))<span class="block text-xs text-gray-500">belum ada di daftar kapal</span>@endunless</td>
                                 <td class="p-2 text-right">{{ $int($group['reports']) }}</td>
                                 <td class="p-2 text-right font-semibold">{{ $int($group['flagged']) }}</td>
-                                @foreach($s['by_code'] as $code => $found)<td class="p-2 text-right">{{ $group['codes'][$code] ?? '' }}</td>@endforeach
+                                @foreach($byCode as $code => $found)<td class="p-2 text-right">{{ $group['codes'][$code] ?? '' }}</td>@endforeach
                             </tr>
                         @endforeach
                     </tbody>

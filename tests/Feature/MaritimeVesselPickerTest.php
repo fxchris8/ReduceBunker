@@ -43,6 +43,9 @@ class MaritimeVesselPickerTest extends TestCase
 
         $this->assertMatchesRegularExpression('#aria-current="page"[^>]*>A</a>#', $html);
         $this->assertMatchesRegularExpression('#aria-current="page"[^>]*>KM FIXTURE A \(FIA\)</a>#', $html);
+        // Tombol terpilih bergaya sama dengan tombol fleet di halaman Kapal (gelap), bukan merah.
+        $this->assertMatchesRegularExpression('#aria-current="page"\s*class="[^"]*bg-gray-900[^"]*">A</a>#', $html);
+        $this->assertStringNotContainsString('bg-red-700 font-semibold text-white', $html);
     }
 
     public function test_unknown_fleet_on_checks_is_rejected(): void

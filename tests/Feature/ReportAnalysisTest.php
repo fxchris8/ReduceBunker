@@ -32,7 +32,7 @@ class ReportAnalysisTest extends TestCase
             ->assertSee('data-route="SEMARANG|PONTIANAK"', false)->assertSee('3 laporan harian')
             ->getContent();
         // Hari di laut = 3 laporan; kecepatan = rata-rata 11 dan 12, baris 765 knot tidak dipakai.
-        $this->assertMatchesRegularExpression('#Hari di laut</p><p[^>]*>3<#', $html);
+        $this->assertMatchesRegularExpression('#Hari di laut</dt>\s*<dd[^>]*>3<#', $html);
         $this->assertStringContainsString('11,5', $html);
         $this->assertStringContainsString('Speed tertulis 765,00 knot, di luar 1–25 knot.', $html);
     }

@@ -28,6 +28,37 @@ class MaritimeAnomalyResumeTest extends TestCase
         $this->actingAs($user);
     }
 
+    public function test_resume_rows_are_sorted_by_findings_with_bars(): void
+    {
+        // 3 laporan speed 765 knot dan 1 laporan 30 jam. Keempatnya juga speed tidak cocok dengan jarak ÷ jam (4 kejadian).
+        // Dikelompokkan menurut akibat: jam 1 (tidak dipakai) dulu, lalu kelompok speed: tidak konsisten 4, di luar batas 3; batang 25, 100, 75.
+        foreach (['2026-06-10', '2026-06-11', '2026-06-12'] as $i => $date) {
+            $this->fixtureDaily(['report_date' => $date, 'departure' => 'JAKARTA', 'destination' => 'SURABAYA',
+                'ship_speed' => 765, 'distance_to_go' => 1000 - 240 * $i]);
+        }
+        $this->fixtureDaily(['report_date' => '2026-06-13', 'departure' => 'JAKARTA', 'destination' => 'SURABAYA',
+            'steam_time' => 30, 'distance_to_go' => 280]);
+
+        $html = $this->get('/report-analysis/checks?'.$this->query())->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('#data-anomaly-type="steam_time".*?data-bar="25".*data-anomaly-type="kecepatan_tidak_konsisten".*?data-bar="100".*'
+            .'data-anomaly-type="kecepatan_di_luar_rentang".*?data-bar="75"#s', $html);
+    }
+
+    public function test_sync_results_explain_skipped_reports(): void
+    {
+        DB::table('maritime_sync_runs')->insert(['id' => '0de53b14-13c7-4320-988c-531c521b3699', 'active_key' => null, 'status' => 'done',
+            'from_date' => '2026-10-14', 'to_date' => '2026-10-15', 'created_at' => now(), 'updated_at' => now(),
+            'result' => json_encode(['from' => '2026-10-14', 'to' => '2026-10-15', 'days' => 2, 'status' => 'done', 'total_fetched' => 79,
+                'total_new' => 74, 'total_updated' => 0, 'total_unchanged' => 0, 'total_skipped' => 5, 'total_failed' => 0,
+                'documents' => ['di_laut' => ['label' => 'Laporan Harian di Laut', 'fetched' => 79, 'new' => 74, 'updated' => 0,
+                    'unchanged' => 0, 'skipped' => 5, 'error' => null]]])]);
+
+        $this->get('/report-analysis/checks?'.$this->query())->assertOk()
+            ->assertSee('dikirim lebih dari sekali untuk kapal dan tanggal yang sama')
+            ->assertSee('versi lain tetap tersimpan di data mentahnya');
+    }
+
     public function test_checks_resume_keeps_zero_speed_evidence_separate_from_metric_use(): void
     {
         $this->fixtureDaily(['report_date' => '2026-06-01', 'departure' => 'SURABAYA',
@@ -77,15 +108,16 @@ class MaritimeAnomalyResumeTest extends TestCase
         $summary = collect($book->getSheetByName('Ringkasan')->toArray(null, true, false))->keyBy(0);
         // Kolom: kejadian, laporan terkait, kapal. Satu rangkaian kumulatif = 1 kejadian, 3 laporan.
         $this->assertSame([1, 3, 1], array_slice($summary['Jam dan jarak diduga kumulatif'], 2, 3));
-        $this->assertSame([2, 2, 1], array_slice($summary['Jam layar lebih dari 25 jam'], 2, 3));
+        // Jam 48 dan 72 bagian dari rangkaian kumulatif (dibaca per hari), jadi bukan temuan jam lebih dari 25.
+        $this->assertSame([0, 0, 0], array_slice($summary['Jam layar lebih dari 25 jam'], 2, 3));
         $this->assertSame([0, 0, 0], array_slice($summary['Tanggal tanpa laporan'], 2, 3));
         $vessels = $book->getSheetByName('Per kapal')->toArray(null, true, false);
         $this->assertSame(['FIX', 'SPIL FIXTURE', 4, 4], array_slice($vessels[1], 0, 4));
         $list = $book->getSheetByName('Daftar laporan');
-        // 2 laporan >25 jam + 3 anggota rangkaian kumulatif + 1 speed nol, satu baris per laporan.
-        $this->assertSame(7, $list->getHighestRow());
+        // 3 anggota rangkaian kumulatif + 1 speed nol, satu baris per laporan.
+        $this->assertSame(5, $list->getHighestRow());
         // Rangkaian kumulatif: laporan pertama tanpa kenaikan, berikutnya naik 24 jam.
-        $this->assertEquals([null, 24, 24], [$list->getCell('J4')->getValue(), $list->getCell('J5')->getValue(), $list->getCell('J6')->getValue()]);
+        $this->assertEquals([null, 24, 24], [$list->getCell('J2')->getValue(), $list->getCell('J3')->getValue(), $list->getCell('J4')->getValue()]);
         foreach ($book->getAllSheets() as $sheet) {
             foreach ($sheet->toArray() as $row) {
                 foreach ($row as $cell) {
@@ -129,6 +161,31 @@ class MaritimeAnomalyResumeTest extends TestCase
 
         $this->get('/report-analysis/checks?'.$this->query())->assertOk()
             ->assertSee('Laporan berangkat bertanggal setelah hari ini: 1');
+    }
+
+    public function test_resume_groups_findings_by_what_they_do_to_the_numbers(): void
+    {
+        $this->cumulativeAndZeroSpeedReports();
+        // 5–7 Juni tanpa laporan: pelayaran itu tidak ikut nilai tengah per pelayaran.
+        $this->fixtureDaily(['report_date' => '2026-06-08', 'departure' => 'SURABAYA', 'destination' => 'MAKASSAR']);
+
+        $this->get('/report-analysis/checks?'.$this->query())->assertOk()
+            ->assertSeeInOrder(['Dibetulkan otomatis', 'data-anomaly-type="dugaan_kumulatif"', 'jam dan jarak dibaca per hari',
+                'Tidak dipakai di hitungan', 'data-anomaly-type="jeda_laporan"', 'pelayaran itu tidak ikut nilai tengah per pelayaran',
+                'Hanya speed yang tidak dipakai', 'data-anomaly-type="speed_nol_berjarak"', 'speed tidak dipakai; BBM, jam, dan jarak tetap'], false);
+    }
+
+    public function test_versions_section_names_late_reports_that_were_moved_back(): void
+    {
+        $this->fixtureDaily(['report_date' => '2026-06-15', 'departure' => 'MAKASSAR', 'destination' => 'TIMIKA', 'distance_to_go' => 856]);
+        $sea = ['vesselid' => 'FIX', 'departure' => 'MAKASSAR', 'destination' => 'TIMIKA', 'me_mfo' => '9000', 'me_hsd' => '0'];
+        app(\App\Services\BunkerAnalysisService::class)->ingestDocument([
+            $sea + ['id' => 'a', 'tanggal' => '2026-06-17T00:58:00Z', 'steam_time' => '24', 'steam_dist' => '265', 'ship_speed' => '11.04', 'distance_to_go' => '592'],
+            $sea + ['id' => 'b', 'tanggal' => '2026-06-17T11:23:00Z', 'steam_time' => '23', 'steam_dist' => '266.8', 'ship_speed' => '11.6', 'distance_to_go' => '307'],
+        ], Carbon::parse('2026-06-17'), 16);
+
+        $this->get('/report-analysis/checks?'.$this->query())->assertOk()
+            ->assertSee('1 di antaranya laporan hari sebelumnya yang dikirim telat')->assertSee('data-anomaly-type="laporan_telat"', false);
     }
 
     private function cumulativeAndZeroSpeedReports(): void
@@ -188,7 +245,8 @@ class MaritimeAnomalyResumeTest extends TestCase
         $ship = app(VesselPassages::class)->forVessel('FIX', $start, $end);
         $this->assertSame(3, $ship['headline']['sea_days']);
         $this->assertSame(10.0, $ship['headline']['speed']);
-        $this->assertNull($ship['headline']['sea_hours']);
+        // Dibaca per hari: 24 + 24 + 24 jam.
+        $this->assertSame(72.0, $ship['headline']['sea_hours']);
         $this->get('/report-analysis/checks?'.$this->query(['finding_code' => 'dugaan_kumulatif']))
             ->assertOk()->assertViewHas('assessment', fn ($a) => $a['summary']['rows_with_finding'] === 3
                 && $a['summary']['total_findings'] === 1);
@@ -234,7 +292,8 @@ class MaritimeAnomalyResumeTest extends TestCase
         $id = DB::table('vessel_consumption_daily')->where('vessel_id', 'FIX')->whereDate('report_date', '2026-06-01')->value('id');
         $this->get($link)->assertOk()
             ->assertViewHas('records', fn ($records) => $records->total() === 1)
-            ->assertViewHas('sourceAssessment', fn ($rows) => $rows[$id]['hours_ok'] === false)
+            // Laporan pertama rangkaian (24 jam sejak berangkat) dipakai apa adanya, tidak dibaca ulang.
+            ->assertViewHas('sourceAssessment', fn ($rows) => $rows[$id]['hours_ok'] === true && ! isset($rows[$id]['hours_written']))
             ->assertViewHas('flags', fn ($flags) => in_array('dugaan_kumulatif', array_column($flags[$id] ?? [], 'type'), true));
     }
 

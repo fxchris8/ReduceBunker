@@ -13,6 +13,8 @@ class VesselPassages
 
     private const ARRIVAL_CONTEXT_DAYS = 4;
 
+    private const ROB_UNIT_RATIO = 50;
+
     /** Urutan fleet di daftar Fleet Division PIC 1 Mei 2026 (SPIL, lalu Mana Lagi). */
     public const FLEETS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J1', 'J2', 'K', 'M1', 'M2', 'M3'];
 
@@ -21,26 +23,47 @@ class VesselPassages
     public function forVessel(string $vesselId, Carbon $start, Carbon $end): array
     {
         $assessment = $this->assessment->forPeriod($start, $end, $vesselId);
+        $assessment['rows_by_id'] = FuelRates::markSwitched($assessment['rows_by_id']);
         $passages = $this->passages($assessment, $this->arrivals($start, $end, $vesselId), $start, $end);
         $daily = DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId);
         $latestDate = (clone $daily)->where('report_date', '<=', $end->toDateString())->max('report_date');
         // Laporan di laut dan di pelabuhan bisa bertanggal sama; jamnya tidak tercatat, jadi keduanya ditampilkan.
         $latest = $latestDate === null ? [] : (clone $daily)->where('report_date', $latestDate)->orderByDesc('session_type')
             ->get(['report_date', 'session_type', 'position', 'departure', 'destination', 'rob_mfo', 'rob_hsd'])->all();
+        // Sisa BBM yang biasa bagi kapal ini (nilai tengah laporan periode). Sisa jauh di bawahnya ditulis dalam satuan lain (misalnya m³)
+        // atau salah isi, bukan hampir habis: kapal mengisi BBM jauh sebelum sisa tinggal 1/ROB_UNIT_RATIO dari biasanya.
+        $robs = (clone $daily)->whereBetween('report_date', [$start->toDateString(), $end->toDateString()])->get(['rob_mfo', 'rob_hsd']);
+        $robUsual = array_map(fn (string $fuel) => $robs->pluck('rob_'.$fuel)->map(fn ($value) => (float) $value)->filter(fn ($value) => $value > 0)->median(),
+            ['mfo' => 'mfo', 'hsd' => 'hsd']);
+        foreach ($latest as $report) {
+            foreach ($robUsual as $fuel => $usual) {
+                $rob = $report->{'rob_'.$fuel};
+                $odd = $rob > 0 && $usual !== null && $rob < $usual / self::ROB_UNIT_RATIO;
+                // Titik ribuan atau m³ (12,1 untuk 12.100 L): dibaca liter bila ×1.000 jatuh 1/5–5 kali kebiasaan kapal.
+                $thousands = $odd && $rob * 1000 >= $usual / 5 && $rob * 1000 <= $usual * 5;
+                $report->{'rob_'.$fuel.'_written'} = $rob;
+                $report->{'rob_'.$fuel} = $thousands ? $rob * 1000 : $rob;
+                $report->{'rob_'.$fuel.'_thousands'} = $thousands;
+                $report->{'rob_'.$fuel.'_odd'} = $odd && ! $thousands;
+            }
+        }
         $bothDays = (clone $daily)->whereBetween('report_date', [$start->toDateString(), $end->toDateString()])
             ->groupBy('report_date')->havingRaw('COUNT(DISTINCT session_type) = 2')->pluck('report_date')->count();
 
         $items = collect($passages['items']);
+        $seaRows = array_values(array_filter($assessment['rows_by_id'], fn ($row) => $row['in_period']));
 
         return [
             'headline' => [...$this->headline($passages, $this->portDays($start, $end, $vesselId)[$vesselId] ?? 0), 'both_days' => $bothDays],
             // Fokus At Sea: rute hanya dari laporan di laut; perjalanan tanpa laporan siang dicatat terpisah.
             'routes' => $this->routes($items->where('source_type', 'sea')->values()->all()),
             'short_trips' => $items->where('source_type', 'arrival_only')->values()->all(),
-            'latest' => $latest,
+            'latest' => $latest, 'rob_usual' => $robUsual,
             'fleet' => DB::table('maritime_vessel_fleets')->where('vessel_id', $vesselId)->value('fleet'),
             // Baris dalam periode untuk simulasi kecepatan.
-            'sea_rows' => array_values(array_filter($assessment['rows_by_id'], fn ($row) => $row['in_period'])),
+            'sea_rows' => $seaRows,
+            // Laju BBM per bulan untuk grafik variasi bulanan.
+            'months' => $this->months($seaRows),
         ];
     }
 
@@ -54,14 +77,25 @@ class VesselPassages
         $portDays = $this->portDays($start, $end);
         $fleet = [];
         foreach (collect($assessment['rows_by_id'])->groupBy('vessel_id') as $vesselId => $rows) {
+            $rows = collect(FuelRates::markSwitched($rows->all()));
             $passages = $this->passages(['rows_by_id' => $rows->all(), 'findings' => $assessment['findings']],
                 $arrivals[$vesselId] ?? collect(), $start, $end);
             if (collect($passages['items'])->where('source_type', 'sea')->isEmpty()) {
                 continue;
             }
+            $headline = $this->headline($passages, $portDays[$vesselId] ?? 0);
+            $meFuel = FuelRates::meFuel($headline['rates']);
+            $inPeriod = $rows->where('in_period', true)->values()->all();
+            $patterns = VesselEvidence::patterns($inPeriod, $meFuel);
+            $charts = VesselEvidence::months($this->months($inPeriod), $meFuel);
             $fleet[] = ['id' => $vesselId, 'name' => $names[$vesselId] ?? $vesselId, 'in_master' => isset($names[$vesselId]),
-                'fleet' => $fleets[$vesselId] ?? null,
-                ...$this->headline($passages, $portDays[$vesselId] ?? 0)];
+                'fleet' => $fleets[$vesselId] ?? null, ...$headline,
+                // Untuk daftar "perlu dicek": BBM M/E yang ditulis tetap, dan bulan terakhir yang di luar variasi biasa beserta artinya.
+                'patterns' => $patterns,
+                'recent_signals' => VesselEvidence::recentSignals($charts, VesselEvidence::meanings($inPeriod, $charts, $meFuel, $patterns)),
+                // Laporan yang dibaca ulang otomatis, untuk catatan kecil di tabel armada.
+                'fixes' => array_count_values(array_column(array_filter($assessment['findings'], fn ($finding) => $finding['vessel_id'] === $vesselId
+                    && in_array($finding['code'], ['bbm_satuan', 'dugaan_kumulatif', 'laporan_telat'], true)), 'code'))];
         }
         usort($fleet, fn ($a, $b) => $b['sea_days'] <=> $a['sea_days']);
 
@@ -163,6 +197,7 @@ class VesselPassages
                 'distance' => $distance['total'], 'distance_known' => $distance['known'],
                 'distance_used_rows' => $distance['used'], 'distance_source' => 'harian',
                 'fuel_noon' => $fuel, 'fuel' => $fuel, 'fuel_ok' => $rows->every('fuel_ok'),
+                'fuel_mfo' => round((float) $rows->sum('fuel_mfo'), 1), 'fuel_hsd' => round((float) $rows->sum('fuel_hsd'), 1),
                 ...$this->arrivalReference($arrival),
                 'excluded_rows' => $rows->count() - $speeds->count(),
                 'noted_rows' => $displayRows->whereNotNull('note')->count(),
@@ -191,7 +226,7 @@ class VesselPassages
                 'start' => substr((string) $voyage->departure_at, 0, 10), 'end' => $date,
                 'days' => 0, 'hours' => null, 'hours_known' => 0.0, 'hours_used_rows' => 0,
                 'speed' => null, 'distance' => null, 'distance_known' => 0.0, 'distance_used_rows' => 0,
-                'distance_source' => 'harian', 'fuel_noon' => 0.0, 'fuel' => 0.0,
+                'distance_source' => 'harian', 'fuel_noon' => 0.0, 'fuel' => 0.0, 'fuel_mfo' => 0.0, 'fuel_hsd' => 0.0,
                 ...$this->arrivalReference($voyage),
                 'excluded_rows' => 0, 'noted_rows' => 0, 'incomplete' => false, 'median_eligible' => false, 'distance_rise' => false,
                 'missing_days' => 0, 'source_type' => 'arrival_only', 'rows' => []];
@@ -241,6 +276,7 @@ class VesselPassages
                 ? null : round((float) $sea->sum('hours'), 1),
             'sea_hours_known' => round((float) $sea->sum('hours_known'), 1),
             'hours_used_rows' => (int) $sea->sum('hours_used_rows'),
+            'sea_nm_known' => round((float) $sea->sum('distance_known'), 1), 'distance_used_rows' => (int) $sea->sum('distance_used_rows'),
             'speed' => $this->median($speeds),
             'rates' => FuelRates::of($sea->flatMap(fn ($item) => $item['rows'])),
             'excluded_rows' => (int) $sea->sum('excluded_rows'), 'noted_rows' => (int) $sea->sum('noted_rows'),
@@ -254,6 +290,8 @@ class VesselPassages
         return collect($items)->groupBy(fn ($item) => $item['origin'].'|'.$item['destination'])
             ->map(function (Collection $group) {
                 $eligible = $group->where('median_eligible', true);
+                // BBM pelayaran yang memuat BBM tidak sah kurang dari sebenarnya, jadi hanya pelayaran ber-BBM sah semua yang dipakai.
+                $fuelOk = $eligible->where('fuel_ok', true);
                 $speeds = $group->pluck('speed')->filter(fn ($speed) => $speed !== null);
 
                 return ['origin' => $group[0]['origin'], 'destination' => $group[0]['destination'],
@@ -265,11 +303,19 @@ class VesselPassages
                     'speed_min' => $speeds->isEmpty() ? null : (float) $speeds->min(),
                     'speed_max' => $speeds->isEmpty() ? null : (float) $speeds->max(),
                     'distance_median' => $this->median($eligible->pluck('distance')),
-                    // BBM pelayaran yang memuat BBM tidak sah kurang dari sebenarnya, jadi hanya pelayaran ber-BBM sah semua yang dipakai.
-                    'fuel_median' => $this->median($eligible->where('fuel_ok', true)->pluck('fuel')),
+                    'fuel_median' => $this->median($fuelOk->pluck('fuel')),
+                    'fuel_mfo_median' => $this->median($fuelOk->pluck('fuel_mfo')),
+                    'fuel_hsd_median' => $this->median($fuelOk->pluck('fuel_hsd')),
                     'rates' => FuelRates::of($group->flatMap(fn ($item) => $item['rows'])),
                     'excluded_rows' => (int) $group->sum('excluded_rows'), 'items' => $group->values()->all()];
             })->sortBy([['passages', 'desc'], ['sea_days', 'desc']])->values()->all();
+    }
+
+    /** @return list<array{month: string, rates: array}> laju BBM per bulan dari baris dalam periode */
+    private function months(array $rows): array
+    {
+        return collect($rows)->groupBy(fn ($row) => substr($row['date'], 0, 7))->sortKeys()
+            ->map(fn ($rows, $month) => ['month' => $month, 'rates' => FuelRates::of($rows->all())])->values()->all();
     }
 
     private function median(Collection $values): ?float
