@@ -33,18 +33,21 @@ final class SpeedFuelSimulation
     }
 
     /**
-     * Satu pelayaran rute pada satu kecepatan. Pada kecepatan normal BBM-nya = nilai tengah pelayaran lengkap rute itu (seperti di tabel
-     * rute), karena pelayaran nyata juga memuat hari berangkat dan tiba yang tidak ada di titik normal; kecepatan lain menambah selisih
-     * rumus (BBM per jam × lama) dari kecepatan normal, tidak sampai di bawah nol.
+     * Satu pelayaran rute pada satu kecepatan. Pada kecepatan normal lama dan BBM-nya = nilai tengah pelayaran lengkap rute itu (seperti di
+     * tabel rute), karena pelayaran nyata juga memuat hari berangkat dan tiba yang tidak ada di titik normal. Kecepatan lain: lama
+     * dikali normal ÷ kecepatan, dan BBM ditambah selisih rumus (BBM per jam × lama) dari kecepatan normal, tidak sampai di bawah nol.
      *
-     * @param  array  $route  rute VesselPassages: distance_median, fuel_mfo_median, fuel_hsd_median
+     * @param  array  $route  rute VesselPassages: distance_median, hours_median, fuel_mfo_median, fuel_hsd_median
      */
     public function trip(array $normal, array $route, float $speed): array
     {
-        $formula = fn (float $at) => array_map(fn ($perHour) => $perHour * $route['distance_median'] / $at, $this->at($normal, $at)['per_hour']);
+        // Rute yang lama pelayarannya belum tercatat memakai jarak ÷ kecepatan normal.
+        $normalHours = $route['hours_median'] ?? $route['distance_median'] / $normal['speed'];
+        $hours = fn (float $at) => $normalHours * $normal['speed'] / $at;
+        $formula = fn (float $at) => array_map(fn ($perHour) => $perHour * $hours($at), $this->at($normal, $at)['per_hour']);
         [$now, $base] = [$formula($speed), $formula($normal['speed'])];
 
-        return ['speed' => $speed, 'hours' => $route['distance_median'] / $speed,
+        return ['speed' => $speed, 'hours' => $hours($speed),
             'mfo' => max(0.0, $route['fuel_mfo_median'] + $now['mfo'] - $base['mfo']),
             'hsd' => max(0.0, $route['fuel_hsd_median'] + $now['hsd'] - $base['hsd'])];
     }

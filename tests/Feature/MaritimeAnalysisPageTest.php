@@ -186,6 +186,23 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSee('bila titik normal diambil dari bulan lain');
     }
 
+    public function test_normal_passage_takes_the_real_duration_of_the_route(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        // Hari berangkat lambat (50 NM dalam 10 jam), lalu 5 hari penuh 10 knot: 1.250 NM dalam 130 jam, bukan 1.250 ÷ 10 = 125 jam.
+        $this->day('FIX', '2026-06-01', ['distance_to_go' => 1550, 'steam_time' => 10, 'steam_dist' => 50, 'ship_speed' => 5, 'me_mfo' => 200, 'ae_mfo' => 50]);
+        foreach (['2026-06-02' => 1310, '2026-06-03' => 1070, '2026-06-04' => 830, '2026-06-05' => 590, '2026-06-06' => 350] as $date => $toGo) {
+            $this->day('FIX', $date, ['distance_to_go' => $toGo]);
+        }
+
+        // Normal = lama nyata 130,0 jam; 12 knot = 130 × 10 ÷ 12 = 108,3 jam.
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('data-sim-result="hours">130,0<', false)->assertSee('nilai tengah pelayaran lengkap rute ini (130,0 jam)');
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_speed=12&'.self::PERIOD)->assertOk()
+            ->assertSee('data-sim-result="hours">108,3<', false)->assertSee('21,7 jam lebih cepat');
+    }
+
     public function test_speed_table_gives_one_passage_at_the_normal_speed_and_one_or_two_knots_either_side(): void
     {
         $this->fiveDaysAtTenKnots();
@@ -270,6 +287,23 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSee('Riwayat belum cukup')->assertDontSee('Perkiraan pada 12,0 knot');
     }
 
+    public function test_dates_after_today_cannot_be_picked_and_are_refused_in_indonesian(): void
+    {
+        $this->fiveDaysAtTenKnots();
+        $today = today()->toDateString();
+
+        // Kotak tanggal dibatasi sampai hari ini, di halaman analisis dan Pemeriksaan data.
+        $this->assertSame(2, substr_count($this->actingAs($this->user())->get('/report-analysis?'.self::PERIOD)->assertOk()->getContent(), 'max="'.$today.'"'));
+        $this->assertSame(2, substr_count($this->actingAs($this->user())->get('/report-analysis/checks?'.self::PERIOD)->assertOk()->getContent(), 'max="'.$today.'"'));
+        // Tautan lama atau isian tangan tetap ditolak dengan pesan Indonesia.
+        $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date='.today()->addMonth()->toDateString())
+            ->assertSessionHasErrors(['end_date' => 'Tanggal tidak boleh setelah hari ini.']);
+        $this->actingAs($this->user())->get('/report-analysis?start_date=01-06-2026')
+            ->assertSessionHasErrors(['start_date' => 'Tanggal harus berformat tahun-bulan-tanggal.']);
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_route[]=x&'.self::PERIOD)
+            ->assertSessionHasErrors(['sim_route' => 'Rute simulasi tidak dikenal. Pilih rute dari tombol rute.']);
+    }
+
     public function test_simulation_rejects_speed_outside_1_to_25(): void
     {
         $this->fiveDaysAtTenKnots();
@@ -315,6 +349,8 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSeeInOrder(['data-tile="me_nm"', 'data-tile-note="angka-tetap"', 'Angka tetap dari kru', 'data-tile="mfo_24h"', 'data-tile-note="angka-tetap"',
                 'Angka tetap dari kru', 'data-tile="hsd_day"'], false)
             ->assertSee('BBM M/E MFO ditulis 21 L per jam yang sama pada 52% dari 42 hari berlayar penuh')->assertDontSee('Tidak diukur')
+            // Hanya polanya yang disebut; kesimpulan "bukan hasil ukur" tidak ditulis seolah fakta.
+            ->assertSee('Pola angka kru:')->assertDontSee('hitungan kru, bukan hasil ukur')->assertDontSee('Diukur atau dihitung kru')
             ->assertDontSee('Seberapa bisa dipercaya')->assertDontSee('Yang menonjol')->assertDontSee('data-route-bar', false)->getContent();
         $this->assertSame(2, substr_count($html, 'data-tile-note='));
     }
@@ -344,7 +380,8 @@ class MaritimeAnalysisPageTest extends TestCase
         // Juni BBM M/E 1,8 kali pada kecepatan yang sama; HSD tetap.
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
             ->assertSeeInOrder(['data-tile="me_nm"', 'data-tile-status="signal"', 'data-tile="hsd_day"', 'data-tile-status="calm"', 'Normal sepanjang periode'], false)
-            ->assertSee('data-month-chart="hsd_day"', false)->getContent();
+            ->assertSee('data-month-chart="hsd_day"', false)
+            ->assertSee('Tidak ada pola angka tetap pada BBM M/E')->assertDontSee('tampak diukur')->getContent();
 
         preg_match('#data-month-chart="me_nm".*?(?=data-month-chart=)#s', $html, $chart);
         preg_match_all('#data-point="([0-9-]+)"#', $chart[0], $months);
@@ -458,7 +495,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->actingAs($this->user())->get('/report-analysis?'.self::HALF_YEAR)->assertOk()
             ->assertSee('data-attention="patterns"', false)->assertSee('data-attention="changes"', false)
             ->assertDontSee('data-attention="valid"', false)
-            ->assertSee('data-pattern="per_jam"', false)->assertSee('>Angka tetap dari kru</span>', false)
+            ->assertSee('data-pattern="per_jam"', false)->assertSee('>Angka tetap dari kru</span>', false)->assertDontSee('angka kru, bukan hasil ukur')
             ->assertSee('BBM M/E per NM 80% lebih boros (Jun 2026)')
             ->assertDontSee('Tidak diukur')->assertDontSee('Kru mengganti hitungan')->assertDontSee('▲')
             ->assertSee('data-issues="change pattern"', false)->assertSee('data-issue-filter="pattern"', false)

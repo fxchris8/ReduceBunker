@@ -128,6 +128,25 @@ class MaritimeAnomalyResumeTest extends TestCase
         }
     }
 
+    public function test_a_report_whose_fuel_is_left_out_says_so_on_the_page_and_in_excel(): void
+    {
+        // BBM mesin utama 0 padahal berlayar 240 NM: BBM laporan itu tidak dipakai, jam dan jaraknya tetap.
+        $this->fixtureDaily(['report_date' => '2026-06-01', 'departure' => 'SURABAYA', 'destination' => 'MAKASSAR', 'me_mfo' => 0]);
+
+        $this->get('/report-analysis/checks?'.$this->query())->assertOk()->assertSee('Tidak dipakai: BBM.')->assertDontSee('Semua dipakai.');
+        $this->get('/report-analysis/data?type=sea&vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-01')->assertOk()
+            ->assertSee('Tidak dipakai: BBM.')->assertDontSee('Semua dipakai di hitungan.');
+
+        $book = $this->export($this->query());
+        $note = collect($book->getSheetByName('Ringkasan')->toArray(null, true, false))->flatten()->filter()->implode(' ');
+        $this->assertStringNotContainsString('Yang tidak dipakai hanya speed, jam, atau jarak', $note);
+        $this->assertStringContainsString('BBM atau HSD laporan yang salah isi juga tidak dipakai', $note);
+        $list = $book->getSheetByName('Daftar laporan')->toArray(null, true, false);
+        $column = array_search('BBM dipakai?', $list[0], true);
+        $this->assertNotFalse($column);
+        $this->assertSame('tidak', $list[1][$column]);
+    }
+
     public function test_findings_are_listed_by_rule_then_vessel_then_date(): void
     {
         // Ditemukan dalam urutan durasi pendek (1 Jun), jam >25 (5 Jun), lalu tanggal kosong; urutan aturan: jam >25 dulu.
@@ -309,7 +328,7 @@ class MaritimeAnomalyResumeTest extends TestCase
             ->assertSee('Konteks di luar filter');
         $list = $this->export($query)->getSheetByName('Daftar laporan');
         $this->assertSame(3, $list->getHighestRow());
-        $this->assertSame(['tidak, hanya konteks', 'ya'], [$list->getCell('Q2')->getValue(), $list->getCell('Q3')->getValue()]);
+        $this->assertSame(['tidak, hanya konteks', 'ya'], [$list->getCell('R2')->getValue(), $list->getCell('R3')->getValue()]);
     }
 
     public function test_one_day_route_change_marks_only_the_report_whose_route_differs(): void
@@ -336,8 +355,8 @@ class MaritimeAnomalyResumeTest extends TestCase
             $evidence = IOFactory::load($path)->getSheetByName('Daftar laporan');
             $this->assertSame('=1+1', $evidence->getCell('D2')->getValue());
             $this->assertSame(DataType::TYPE_STRING, $evidence->getCell('D2')->getDataType());
-            $this->assertSame('=HYPERLINK("https://example.invalid")', $evidence->getCell('T2')->getValue());
-            $this->assertSame(DataType::TYPE_STRING, $evidence->getCell('T2')->getDataType());
+            $this->assertSame('=HYPERLINK("https://example.invalid")', $evidence->getCell('U2')->getValue());
+            $this->assertSame(DataType::TYPE_STRING, $evidence->getCell('U2')->getDataType());
         } finally {
             unlink($path);
         }

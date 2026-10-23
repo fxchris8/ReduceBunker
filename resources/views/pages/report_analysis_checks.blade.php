@@ -37,10 +37,10 @@
                 @if($resumeFilters[$key] !== null)<input type="hidden" name="{{ $key }}" value="{{ $resumeFilters[$key] }}">@endif
             @endforeach
             <label class="flex flex-col gap-1 text-xs font-semibold text-gray-700">Dari tanggal
-                <input type="date" name="start_date" value="{{ $analysis['start_date'] }}" required class="h-11 rounded border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900">
+                <input type="date" name="start_date" value="{{ $analysis['start_date'] }}" max="{{ today()->toDateString() }}" required class="h-11 rounded border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900">
             </label>
             <label class="flex flex-col gap-1 text-xs font-semibold text-gray-700">Sampai tanggal
-                <input type="date" name="end_date" value="{{ $analysis['end_date'] }}" required class="h-11 rounded border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900">
+                <input type="date" name="end_date" value="{{ $analysis['end_date'] }}" max="{{ today()->toDateString() }}" required class="h-11 rounded border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900">
             </label>
             <button type="submit" class="h-11 rounded bg-red-700 px-5 text-sm font-semibold text-white hover:bg-red-800">Tampilkan</button>
         </form>

@@ -31,7 +31,8 @@ class ReportAnalysisController extends Controller
             ['fleet.in' => 'Fleet tidak dikenal. Pilih dari tombol fleet.'])['fleet'] ?? null;
         // Input simulasi: kecepatan dan rute; sim_nm dari tautan lama diabaikan.
         $sim = $request->validate(['sim_speed' => ['nullable', 'numeric', 'between:1,25'], 'sim_route' => ['nullable', 'string', 'max:255']],
-            ['sim_speed.numeric' => 'Kecepatan simulasi harus berupa angka.', 'sim_speed.between' => 'Kecepatan simulasi harus 1–25 knot.']);
+            ['sim_speed.numeric' => 'Kecepatan simulasi harus berupa angka.', 'sim_speed.between' => 'Kecepatan simulasi harus 1–25 knot.',
+                'sim_route.string' => 'Rute simulasi tidak dikenal. Pilih rute dari tombol rute.', 'sim_route.max' => 'Rute simulasi tidak dikenal. Pilih rute dari tombol rute.']);
         $vessels = $passages->vessels();
         if ($vesselId !== null && ! isset($vessels[$vesselId])) {
             throw ValidationException::withMessages(['vessel_id' => 'Kapal yang dipilih tidak ditemukan. Pilih kapal dari daftar.']);
@@ -196,7 +197,8 @@ class ReportAnalysisController extends Controller
             'vessel_id' => ['nullable', 'string', 'max:20'],
             'start_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
-        ]);
+        ], ['date_format' => 'Tanggal harus berformat tahun-bulan-tanggal.', 'before_or_equal' => 'Tanggal tidak boleh setelah hari ini.',
+            'vessel_id.max' => 'Kode kapal terlalu panjang. Pilih kapal dari daftar.']);
         if (isset($filters['start_date'], $filters['end_date']) && $filters['start_date'] > $filters['end_date']) {
             throw ValidationException::withMessages(['start_date' => 'Tanggal mulai harus sebelum tanggal selesai.']);
         }

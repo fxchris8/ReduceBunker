@@ -66,6 +66,18 @@ class SpeedFuelSimulationTest extends TestCase
         $this->assertEqualsWithDelta([25.0, 1528.0, 195.0], [$trip['hours'], $trip['mfo'], $trip['hsd']], 1e-9);
     }
 
+    public function test_a_passage_takes_the_routes_real_duration_at_the_normal_speed_and_scales_it_with_speed(): void
+    {
+        $sim = new SpeedFuelSimulation;
+        $normal = $sim->normal($this->week());
+        $route = $this->route(['hours_median' => 36.0]);
+
+        // Pelayaran nyata 36 jam untuk 300 NM (bukan 300 ÷ 10 = 30): pada 12 knot 36 × 10 ÷ 12 = 30 jam.
+        // MFO 1.000 + (69,12 × 30 − 40 × 36) = 1.633,6 L; HSD 200 + (1 × 30 − 1 × 36) = 194 L.
+        $this->assertEqualsWithDelta([36.0, 1000.0, 200.0], array_values(array_intersect_key($sim->trip($normal, $route, 10.0), array_flip(['hours', 'mfo', 'hsd']))), 1e-9);
+        $this->assertEqualsWithDelta([30.0, 1633.6, 194.0], array_values(array_intersect_key($sim->trip($normal, $route, 12.0), array_flip(['hours', 'mfo', 'hsd']))), 1e-9);
+    }
+
     public function test_a_passage_never_uses_less_than_zero_fuel(): void
     {
         $sim = new SpeedFuelSimulation;
@@ -119,10 +131,10 @@ class SpeedFuelSimulationTest extends TestCase
         $this->assertNotContains(18.0, array_column($sim->curve($normal, 18.0), 'speed'));
     }
 
-    /** Rute 300 NM; pelayaran lengkapnya bernilai tengah MFO 1.000 L dan HSD 200 L. */
+    /** Rute 300 NM; pelayaran lengkapnya bernilai tengah MFO 1.000 L dan HSD 200 L, lama belum tercatat. */
     private function route(array $changes = []): array
     {
-        return array_replace(['distance_median' => 300.0, 'fuel_mfo_median' => 1000.0, 'fuel_hsd_median' => 200.0], $changes);
+        return array_replace(['distance_median' => 300.0, 'hours_median' => null, 'fuel_mfo_median' => 1000.0, 'fuel_hsd_median' => 200.0], $changes);
     }
 
     private function week(): array

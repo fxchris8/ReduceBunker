@@ -457,7 +457,8 @@ class AtSeaAssessment
                 fn ($id) => in_array($codeOf[$id] ?? null, ['bbm_me_nol_berlayar', 'bbm_me_tidak_biasa', 'bbm_me_sangat_rendah'], true));
             // HSD sah: hanya HSD laporan yang salah ketik yang tidak dipakai; MFO, jam, dan jaraknya tetap.
             $row['hsd_ok'] = $row['fuel_ok'] && ! array_filter($row['finding_ids'], fn ($id) => ($codeOf[$id] ?? null) === 'hsd_tidak_biasa');
-            $held = array_keys(array_filter(['speed' => $row['speed_used'] === null, 'jam' => ! $row['hours_ok'], 'jarak' => ! $row['distance_ok']]));
+            $held = array_keys(array_filter(['speed' => $row['speed_used'] === null, 'jam' => ! $row['hours_ok'], 'jarak' => ! $row['distance_ok'],
+                'BBM' => ! $row['fuel_ok'], 'HSD' => $row['fuel_ok'] && ! $row['hsd_ok']]));
             $row['usage'] = $held ? 'Tidak dipakai: '.implode(', ', $held).'.' : '';
         }
         unset($row);

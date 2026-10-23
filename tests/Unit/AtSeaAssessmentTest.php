@@ -380,6 +380,8 @@ class AtSeaAssessmentTest extends TestCase
         $zero = array_values(array_filter($result['findings'], fn ($finding) => $finding['code'] === 'bbm_me_nol_berlayar'));
         $this->assertSame([[1]], array_column($zero, 'related_row_ids'));
         $this->assertSame(0.0, $result['rows_by_id'][1]['me_fuel']);
+        // Keterangan "dipakai di hitungan" ikut menyebut BBM, bukan hanya speed, jam, dan jarak.
+        $this->assertSame(['Tidak dipakai: BBM.', ''], [$result['rows_by_id'][1]['usage'], $result['rows_by_id'][4]['usage']]);
         $this->assertNull($result['rows_by_id'][2]['me_fuel']);
     }
 
@@ -420,6 +422,7 @@ class AtSeaAssessmentTest extends TestCase
         $this->assertSame([[21]], array_column($odd, 'related_row_ids'));
         $this->assertSame([24011.0, 3000.0], [$odd[0]['evidence']['hsd'], $odd[0]['evidence']['p95']]);
         $this->assertSame([true, false], [$result['rows_by_id'][21]['fuel_ok'], $result['rows_by_id'][21]['hsd_ok']]);
+        $this->assertSame('Tidak dipakai: HSD.', $result['rows_by_id'][21]['usage']);
         $this->assertSame([true, true], [$result['rows_by_id'][20]['hsd_ok'], $result['rows_by_id'][33]['hsd_ok']]);
     }
 

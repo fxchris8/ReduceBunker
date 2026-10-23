@@ -72,10 +72,10 @@
             @if($vesselId)<input type="hidden" name="vessel_id" value="{{ $vesselId }}">@endif
             @if($fleetFilter)<input type="hidden" name="fleet" value="{{ $fleetFilter }}">@endif
             <label class="flex flex-col gap-1 text-xs font-semibold text-gray-700">Dari tanggal
-                <input type="date" name="start_date" value="{{ $start }}" required class="h-11 rounded border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900">
+                <input type="date" name="start_date" value="{{ $start }}" max="{{ today()->toDateString() }}" required class="h-11 rounded border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900">
             </label>
             <label class="flex flex-col gap-1 text-xs font-semibold text-gray-700">Sampai tanggal
-                <input type="date" name="end_date" value="{{ $end }}" required class="h-11 rounded border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900">
+                <input type="date" name="end_date" value="{{ $end }}" max="{{ today()->toDateString() }}" required class="h-11 rounded border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900">
             </label>
             <button type="submit" class="h-11 rounded bg-red-700 px-5 text-sm font-semibold text-white hover:bg-red-800">Tampilkan</button>
         </form>
@@ -117,7 +117,7 @@
                 $patternLong = static fn (array $pattern) => match ($pattern['code']) {
                     'per_jam' => 'BBM M/E per jam ditulis sama persis', 'per_hari' => 'BBM M/E per hari ditulis sama persis',
                     default => 'BBM M/E ditulis sebanding jarak (±2% dari nilai tengah L per NM)',
-                }.' pada '.round(100 * $pattern['share']).'% hari berlayar penuh: angka kru, bukan hasil ukur.';
+                }.' pada '.round(100 * $pattern['share']).'% hari berlayar penuh.';
                 // Perubahan bulan terakhir yang nyata pada kecepatan (atau jumlah reefer) yang sama; satu angka terpenting per kapal.
                 $change = static function (array $row) use ($monthName, $metricShort) {
                     $order = array_keys($metricShort);
@@ -326,7 +326,7 @@
                 'per_jam' => $fmt($pattern['value'], 0).' L per jam yang sama',
                 'per_hari' => $fmt($pattern['value'], 0).' L per hari yang sama',
                 default => 'sebanding jarak, sekitar '.$fmt($pattern['value']).' L per NM,',
-            }.' pada '.round(100 * $pattern['share']).'% dari '.$pattern['days'].' hari berlayar penuh. Angka seperti ini biasanya hitungan kru, bukan hasil ukur, jadi naik-turunnya per bulan atau per rute lebih mencerminkan jam dan jarak yang ditulis.';
+            }.' pada '.round(100 * $pattern['share']).'% dari '.$pattern['days'].' hari berlayar penuh. Naik-turunnya per bulan atau per rute mengikuti jam dan jarak yang ditulis kru.';
             $metrics = [
                 'me_nm' => ['label' => 'BBM M/E per NM', 'unit' => 'L/NM', 'decimals' => 1, 'fuel' => $meType, 'chart' => $ev['months']['me_nm'],
                     'value' => $meNm($h['rates'], $meType),
@@ -416,12 +416,12 @@
                                     <strong>Kecepatan {{ $fmt($h['speed'], 2) }} knot</strong> = nilai tengah kecepatan {{ count($h['speed_values']) }} pelayaran: {{ $middle($h['speed_values']) }}{{ $h['passages'] > count($h['speed_values']) ? '; '.($h['passages'] - count($h['speed_values'])).' pelayaran lain belum punya kecepatan sah' : '' }}.
                                 @endif
                                 Kecepatan tiap pelayaran = rata-rata speed yang ditulis kru pada laporan yang lolos pemeriksaan. Jam dan jarak tiap pelayaran ada di tabel rute di bawah: buka rutenya, lalu Cara hitung pada pelayaran itu.</li>
-                            <li data-pattern-check><strong>Diukur atau dihitung kru:</strong> @if($pattern)
+                            <li data-pattern-check><strong>Pola angka kru:</strong> @if($pattern)
                                     {{ $patternText }}
                                 @elseif($ev['full_days'] < \App\Services\VesselEvidence::MIN_FULL_DAYS)
-                                    Belum cukup hari berlayar penuh ({{ $ev['full_days'] }}, perlu {{ \App\Services\VesselEvidence::MIN_FULL_DAYS }}) untuk memeriksa apakah BBM M/E dihitung kru dengan angka tetap.
+                                    Belum cukup hari berlayar penuh ({{ $ev['full_days'] }}, perlu {{ \App\Services\VesselEvidence::MIN_FULL_DAYS }}) untuk memeriksa pola angka tetap pada BBM M/E.
                                 @else
-                                    BBM M/E tampak diukur, tidak ditulis dengan angka tetap ({{ $ev['full_days'] }} hari berlayar penuh diperiksa per jam, per hari, dan per NM).
+                                    Tidak ada pola angka tetap pada BBM M/E ({{ $ev['full_days'] }} hari berlayar penuh diperiksa per jam, per hari, dan per NM).
                                 @endif</li>
                         </ul>
                     </details>
@@ -752,7 +752,7 @@
                             <li>MFO mesin utama: {{ $fmt($normal['me_mfo'], 1) }} L/jam pada {{ $fmt($normal['speed']) }} knot × {{ $ratio }}@if($simOn) = {{ $fmt($normal['me_mfo'] * $current['factor'], 1) }} L/jam @endif; MFO mesin bantu dan boiler tetap {{ $fmt($normal['other_mfo'], 1) }} L/jam.</li>
                             <li>HSD mesin bantu, boiler, dan genset menyala terus: tetap {{ $fmt($normal['other_hsd'], 1) }} L/jam.@if($normal['me_hsd'] > 0) HSD mesin utama {{ $fmt($normal['me_hsd'], 1) }} L/jam ikut dikali {{ $ratio }}@if($simOn) = {{ $fmt($normal['me_hsd'] * $current['factor'], 1) }} L/jam @endif.@endif</li>
                             @if($simRoute)
-                                <li>Satu pelayaran {{ $routeName($simRoute) }}: lama = {{ $fmt($simRoute['distance_median'], 0) }} NM ÷ kecepatan. Pada kecepatan normal, MFO dan HSD = nilai tengah pelayaran lengkap rute ini ({{ $fmt($simRoute['fuel_mfo_median'], 0) }} L dan {{ $fmt($simRoute['fuel_hsd_median'], 0) }} L, seperti di tabel rute), karena pelayaran nyata juga memuat hari berangkat dan tiba. Kecepatan lain menambah selisih BBM per jam × lama dari kecepatan normal. Makin lambat, MFO turun, tetapi HSD naik karena perjalanan lebih lama.</li>
+                                <li>Satu pelayaran {{ $routeName($simRoute) }}: pada kecepatan normal, lama = {{ $simRoute['hours_median'] !== null ? 'nilai tengah pelayaran lengkap rute ini ('.$fmt($simRoute['hours_median']).' jam)' : $fmt($simRoute['distance_median'], 0).' NM ÷ '.$fmt($normal['speed']).' knot' }}, dan MFO serta HSD = nilai tengah pelayaran lengkap rute ini ({{ $fmt($simRoute['fuel_mfo_median'], 0) }} L dan {{ $fmt($simRoute['fuel_hsd_median'], 0) }} L, seperti di tabel rute), karena pelayaran nyata juga memuat hari berangkat dan tiba. Kecepatan lain: lama dikali {{ $fmt($normal['speed']) }} ÷ kecepatan, dan BBM ditambah selisih BBM per jam × lama dari kecepatan normal. Makin lambat, MFO turun, tetapi HSD naik karena perjalanan lebih lama.</li>
                                 <li>Titik abu-abu di grafik: pelayaran lengkap rute ini yang BBM-nya sah, jam dan BBM-nya disetarakan ke {{ $fmt($simRoute['distance_median'], 0) }} NM (dikali {{ $fmt($simRoute['distance_median'], 0) }} ÷ jaraknya). Pelayaran yang jaraknya kurang dari separuh itu tidak digambar.</li>
                             @endif
                             @if($ev['speed'])

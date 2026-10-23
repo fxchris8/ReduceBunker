@@ -62,7 +62,7 @@ class MaritimeAnomalyExport
         }
         $rows[] = [];
         $rows[] = ['Satu kejadian bisa melibatkan beberapa laporan (misalnya satu rangkaian kumulatif), dan satu laporan bisa punya lebih dari satu jenis anomali.'];
-        $rows[] = ['Semua laporan tetap dihitung satu hari di laut dan BBM-nya tetap tercatat. Yang tidak dipakai hanya speed, jam, atau jarak pada laporan yang bersangkutan.'];
+        $rows[] = ['Semua laporan tetap dihitung satu hari di laut dan angka aslinya tidak diubah. Speed, jam, atau jarak yang tidak sah tidak dipakai; BBM atau HSD laporan yang salah isi juga tidak dipakai (lihat kolom "BBM dipakai?" di Daftar laporan).'];
         $rows[] = ['Semua batas angka (jam, knot, NM, kelipatan BBM) adalah aturan pemeriksaan sementara, belum ketentuan resmi.'];
         $overview = $book->getActiveSheet()->setTitle('Ringkasan');
         $this->writeRows($overview, $rows);
@@ -80,7 +80,7 @@ class MaritimeAnomalyExport
 
         $list = [['Jenis anomali', 'Kapal', 'Tanggal laporan', 'Asal (tertulis)', 'Tujuan (tertulis)', 'Jam layar', 'Jarak (NM)',
             'Speed tertulis (knot)', 'Jarak ÷ jam (knot)', 'Kenaikan jam dari laporan sebelumnya', 'Kenaikan jarak dari laporan sebelumnya (NM)',
-            'Sisa jarak ke tujuan (NM)', 'BBM laporan (L)', 'Speed dipakai?', 'Jam dan jarak dijumlahkan?', 'Keterangan',
+            'Sisa jarak ke tujuan (NM)', 'BBM laporan (L)', 'Speed dipakai?', 'Jam dan jarak dijumlahkan?', 'BBM dipakai?', 'Keterangan',
             'Masuk pilihan periode/rute?', 'No. temuan', 'ID laporan (aplikasi)', 'ID laporan (sumber)', 'Tautan laporan']];
         // Temuan sudah diurutkan controller (jenis, kapal, tanggal), sama dengan halaman.
         foreach ($assessment['findings'] as $number => $finding) {
@@ -95,7 +95,8 @@ class MaritimeAnomalyExport
                     $row['derived_speed'] === null ? null : round($row['derived_speed'], 2),
                     isset($steps[$id]) ? round($steps[$id]['hours'], 2) : null, isset($steps[$id]) ? round($steps[$id]['nm'], 1) : null,
                     $row['distance_to_go'], $row['fuel'], $row['speed_used'] === null ? 'tidak' : 'ya',
-                    $row['hours_ok'] && $row['distance_ok'] ? 'ya' : 'tidak', $finding['message'],
+                    $row['hours_ok'] && $row['distance_ok'] ? 'ya' : 'tidak',
+                    ! $row['fuel_ok'] ? 'tidak' : ($row['hsd_ok'] ? 'ya' : 'MFO ya, HSD tidak'), $finding['message'],
                     $row['in_period'] ? 'ya' : 'tidak, hanya konteks', $number + 1, (string) $row['id'],
                     $row['source_id'] === null ? null : (string) $row['source_id'],
                     route('report.analysis.data', ['type' => 'sea', 'vessel_id' => $row['vessel_id'],
@@ -104,7 +105,7 @@ class MaritimeAnomalyExport
             }
         }
         $this->table($book->createSheet()->setTitle('Daftar laporan'), $list,
-            [40, 8, 14, 20, 20, 10, 10, 12, 12, 16, 18, 14, 12, 10, 14, 80, 16, 10, 12, 12, 40]);
+            [40, 8, 14, 20, 20, 10, 10, 12, 12, 16, 18, 14, 12, 10, 14, 14, 80, 16, 10, 12, 12, 40]);
         $book->setActiveSheetIndex(0);
 
         return $book;
