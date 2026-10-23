@@ -87,9 +87,10 @@ final class SpeedFuelSimulation
             'other_hsd' => ($sum('fuel_hsd') - $sum('fuel_me_hsd')) / $hours];
     }
 
-    private function steady(array $rows): array
+    /** Laporan berlayar penuh yang sah: dasar titik normal, juga titik hari nyata di grafik simulasi. */
+    public function steady(array $rows): array
     {
-        return array_values(array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && empty($row['me_switched']) && $row['hours_ok']
+        return array_values(array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && ($row['hsd_ok'] ?? true) && empty($row['me_switched']) && $row['hours_ok']
             && $row['distance_ok'] && $row['nm'] > 0 && $row['speed_used'] !== null
             && $row['hours'] >= self::FULL_DAY_HOURS[0] && $row['hours'] <= self::FULL_DAY_HOURS[1]));
     }

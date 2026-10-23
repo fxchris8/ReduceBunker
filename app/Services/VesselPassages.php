@@ -87,12 +87,12 @@ class VesselPassages
             $meFuel = FuelRates::meFuel($headline['rates']);
             $inPeriod = $rows->where('in_period', true)->values()->all();
             $patterns = VesselEvidence::patterns($inPeriod, $meFuel);
-            $charts = VesselEvidence::months($this->months($inPeriod), $meFuel);
+            $charts = VesselEvidence::months($this->months($inPeriod), $meFuel, $patterns);
             $fleet[] = ['id' => $vesselId, 'name' => $names[$vesselId] ?? $vesselId, 'in_master' => isset($names[$vesselId]),
                 'fleet' => $fleets[$vesselId] ?? null, ...$headline,
                 // Untuk daftar "perlu dicek": BBM M/E yang ditulis tetap, dan bulan terakhir yang di luar variasi biasa beserta artinya.
                 'patterns' => $patterns,
-                'recent_signals' => VesselEvidence::recentSignals($charts, VesselEvidence::meanings($inPeriod, $charts, $meFuel, $patterns)),
+                'recent_signals' => VesselEvidence::recentSignals($charts, VesselEvidence::meanings($inPeriod, $charts, $meFuel)),
                 // Laporan yang dibaca ulang otomatis, untuk catatan kecil di tabel armada.
                 'fixes' => array_count_values(array_column(array_filter($assessment['findings'], fn ($finding) => $finding['vessel_id'] === $vesselId
                     && in_array($finding['code'], ['bbm_satuan', 'dugaan_kumulatif', 'laporan_telat'], true)), 'code'))];
@@ -196,7 +196,7 @@ class VesselPassages
                 'speed' => $speeds->isEmpty() ? null : round((float) $speeds->avg(), 2),
                 'distance' => $distance['total'], 'distance_known' => $distance['known'],
                 'distance_used_rows' => $distance['used'], 'distance_source' => 'harian',
-                'fuel_noon' => $fuel, 'fuel' => $fuel, 'fuel_ok' => $rows->every('fuel_ok'),
+                'fuel_noon' => $fuel, 'fuel' => $fuel, 'fuel_ok' => $rows->every('fuel_ok'), 'hsd_ok' => $rows->every(fn ($row) => $row['hsd_ok'] ?? true),
                 'fuel_mfo' => round((float) $rows->sum('fuel_mfo'), 1), 'fuel_hsd' => round((float) $rows->sum('fuel_hsd'), 1),
                 ...$this->arrivalReference($arrival),
                 'excluded_rows' => $rows->count() - $speeds->count(),
@@ -305,7 +305,7 @@ class VesselPassages
                     'distance_median' => $this->median($eligible->pluck('distance')),
                     'fuel_median' => $this->median($fuelOk->pluck('fuel')),
                     'fuel_mfo_median' => $this->median($fuelOk->pluck('fuel_mfo')),
-                    'fuel_hsd_median' => $this->median($fuelOk->pluck('fuel_hsd')),
+                    'fuel_hsd_median' => $this->median($fuelOk->where('hsd_ok', true)->pluck('fuel_hsd')),
                     'rates' => FuelRates::of($group->flatMap(fn ($item) => $item['rows'])),
                     'excluded_rows' => (int) $group->sum('excluded_rows'), 'items' => $group->values()->all()];
             })->sortBy([['passages', 'desc'], ['sea_days', 'desc']])->values()->all();

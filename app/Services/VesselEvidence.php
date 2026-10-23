@@ -37,12 +37,12 @@ final class VesselEvidence
         $seed = crc32((string) ($rows[0]['vessel_id'] ?? ''));
 
         $patterns = self::patterns($rows, $fuel);
-        $months = self::months($vessel['months'], $fuel);
+        $months = self::months($vessel['months'], $fuel, $patterns);
 
         return ['me_fuel' => $fuel, 'patterns' => $patterns,
             // Hari yang diperiksa pola angkanya; di bawah MIN_FULL_DAYS halaman menyebut "belum cukup", bukan "tidak ada pola".
             'full_days' => count(array_filter($rows, fn ($row) => self::fullDay($row) && FuelRates::mainly($row, $fuel))),
-            'months' => $months, 'meanings' => self::meanings($rows, $months, $fuel, $patterns),
+            'months' => $months, 'meanings' => self::meanings($rows, $months, $fuel),
             'routes' => self::routes($vessel['routes'], $fuel, $seed), 'reefer' => self::reefer($rows, $seed), 'speed' => self::speed($rows, $fuel)];
     }
 
@@ -119,11 +119,14 @@ final class VesselEvidence
 
     /**
      * XmR tiga angka BBM per bulan; bulan dengan kurang dari MIN_MONTH_REPORTS laporan sah tidak dihitung (nilainya null).
+     * Kapal yang BBM M/E-nya ditulis dengan angka tetap (patterns) tidak diberi kisaran normal pada BBM M/E per NM dan MFO per 24 jam:
+     * naik-turunnya hanya angka kru, bukan mesin yang lebih boros atau hemat (unmeasured).
      *
      * @param  array  $months  VesselPassages::forVessel()['months']
+     * @param  array  $patterns  hasil patterns()
      * @return array{me_nm: ?array, mfo_24h: ?array, hsd_day: ?array}
      */
-    public static function months(array $months, string $fuel): array
+    public static function months(array $months, string $fuel, array $patterns = []): array
     {
         $enough = fn (array $block) => $block['reports'] >= self::MIN_MONTH_REPORTS;
         $pick = [
@@ -135,10 +138,19 @@ final class VesselEvidence
         foreach ($pick as $metric => $value) {
             $points = array_map(fn (array $month) => ['month' => $month['month'], 'value' => $value($month['rates'])], $months);
             $xmr = self::xmr(array_column(array_filter($points, fn ($point) => $point['value'] !== null), 'value', 'month'));
+            if ($xmr !== null && in_array($metric, self::unmeasured($patterns, $fuel), true)) {
+                $xmr = ['center' => $xmr['center'], 'lower' => null, 'upper' => null, 'signals' => [], 'outside' => [], 'unmeasured' => true];
+            }
             $result[$metric] = $xmr === null ? null : ['points' => $points] + $xmr;
         }
 
         return $result;
+    }
+
+    /** Angka yang memuat BBM M/E yang ditulis dengan angka tetap: BBM M/E per NM, dan MFO per 24 jam atau HSD per hari sesuai BBM mesin utama. */
+    public static function unmeasured(array $patterns, string $fuel): array
+    {
+        return $patterns === [] ? [] : ['me_nm', $fuel === 'hsd' ? 'hsd_day' : 'mfo_24h'];
     }
 
     /**
@@ -165,22 +177,21 @@ final class VesselEvidence
 
     /**
      * Arti tiap bulan sinyal. M/E per NM dan MFO per 24 jam: dibanding hari berlayar penuh kapal itu sendiri di bulan lain pada kecepatan
-     * sama (±0,5 knot); kapal dengan pola angka tetap = angka kru berubah, bila angka tetapnya memang bergeser. HSD per hari: bagian mesin
-     * bantu (tanpa HSD M/E), dibanding hari dengan jumlah reefer sama. Beda bulan itu = nilai tengah beda hariannya, supaya beberapa hari
-     * yang ganjil tidak membalik artinya. Deret 8 bulan = naik/turun sejak bulan tertentu. Pembanding kurang = kembali ke kata kisaran.
+     * sama (±0,5 knot). HSD per hari: bagian mesin bantu (tanpa HSD M/E), dibanding hari dengan jumlah reefer sama. Beda bulan itu = nilai
+     * tengah beda hariannya, supaya beberapa hari yang ganjil tidak membalik artinya. Deret 8 bulan = naik/turun sejak bulan tertentu.
+     * Pembanding kurang = kembali ke kata kisaran.
      *
      * @param  array  $charts  hasil months()
-     * @param  array  $patterns  hasil patterns()
      * @return array<string, array<string, array{kind: string, pct: ?float, text: string}>>
      */
-    public static function meanings(array $rows, array $charts, string $fuel, array $patterns): array
+    public static function meanings(array $rows, array $charts, string $fuel): array
     {
         $result = [];
         foreach (array_filter($charts) as $metric => $chart) {
             $result[$metric] = self::shifts($chart);
             foreach ($chart['outside'] ?? [] as $month => $side) {
                 $result[$metric][$month] = $metric === 'hsd_day' ? self::hsdMeaning($rows, $month, $side)
-                    : self::rateMeaning($rows, $metric, $month, $side, $fuel, $patterns);
+                    : self::rateMeaning($rows, $metric, $month, $side, $fuel);
             }
         }
 
@@ -215,32 +226,13 @@ final class VesselEvidence
         return $result;
     }
 
-    private static function rateMeaning(array $rows, string $metric, string $month, string $side, string $fuel, array $patterns): array
+    private static function rateMeaning(array $rows, string $metric, string $month, string $side, string $fuel): array
     {
         $key = 'fuel_me_'.$fuel;
         $days = array_filter($rows, fn ($row) => self::fullDay($row) && empty($row['me_switched']) && $row['distance_ok'] && $row['nm'] > 0
             && ($metric !== 'me_nm' || FuelRates::mainly($row, $fuel)));
         $inside = array_filter($days, fn ($row) => str_starts_with($row['date'], $month));
         $others = array_diff_key($days, $inside);
-        $formula = function () use ($patterns, $inside, $key, $side) {
-            [$unitValue, $unit] = ['per_nm' => [fn ($row) => $row[$key] / $row['nm'], 'L per NM'], 'per_jam' => [fn ($row) => $row[$key] / $row['hours'], 'L per jam'],
-                'per_hari' => [fn ($row) => $row[$key], 'L per hari']][$patterns[0]['code']];
-            if ($inside === []) {
-                return self::sparse($side);
-            }
-            [$usual, $now] = [$patterns[0]['value'], self::median(array_map($unitValue, $inside))];
-            // Angka tetap yang tidak bergeser (L/NM dalam ±2%, per jam atau per hari sama setelah dibulatkan) bukan hitungan baru.
-            if ($patterns[0]['code'] === 'per_nm' ? abs($now / $usual - 1) <= 0.02 : round($now) == $usual) {
-                return ['kind' => 'sedikit', 'pct' => null, 'text' => 'di '.$side.' biasanya; angka kru tetap '.self::num($usual, 1).' '.$unit];
-            }
-
-            return ['kind' => 'rumus', 'pct' => null, 'text' => 'kru mengganti hitungan: '.self::num($usual, 1).' → '.self::num($now, 1).' '.$unit];
-        };
-        // Angka yang memang rumus kru (L/NM pada pola per NM, per jam/hari pada MFO 24 jam) langsung berarti rumusnya berubah;
-        // angka turunannya diuji dulu pada kecepatan sama, karena bisa naik hanya karena kecepatan.
-        if ($patterns !== [] && ($patterns[0]['code'] === 'per_nm') === ($metric === 'me_nm')) {
-            return $formula();
-        }
         $value = fn ($row) => $metric === 'me_nm' ? $row[$key] / $row['nm'] : $row['fuel_mfo'] / $row['hours'] * 24;
         $speed = fn ($row) => $row['nm'] / $row['hours'];
         $ratios = [];
@@ -259,16 +251,13 @@ final class VesselEvidence
 
             return ['kind' => 'kecepatan', 'pct' => $pct, 'text' => 'wajar: kapal lebih '.($now < $usual ? 'lambat' : 'cepat').' ('.self::num($now, 1).' knot, biasanya '.self::num($usual, 1).')'];
         }
-        if ($patterns !== []) {
-            return $formula();
-        }
 
         return ['kind' => $pct > 0 ? 'boros' : 'hemat', 'pct' => $pct, 'text' => self::num(abs($pct), 0).'% lebih '.($pct > 0 ? 'boros' : 'hemat').' dari biasanya, pada kecepatan yang sama'];
     }
 
     private static function hsdMeaning(array $rows, string $month, string $side): array
     {
-        $days = array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && empty($row['me_switched']));
+        $days = array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && ($row['hsd_ok'] ?? true) && empty($row['me_switched']));
         $inside = array_filter($days, fn ($row) => str_starts_with($row['date'], $month));
         $others = array_diff_key($days, $inside);
         if ($inside === [] || $others === []) {
@@ -370,7 +359,7 @@ final class VesselEvidence
      */
     public static function reefer(array $rows, int $seed): ?array
     {
-        $all = array_values(array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && empty($row['me_switched'])));
+        $all = array_values(array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && ($row['hsd_ok'] ?? true) && empty($row['me_switched'])));
         if ($all === []) {
             return null;
         }

@@ -19,6 +19,8 @@ final class FuelRates
         // bukan karena hemat atau boros. BBM-nya tetap masuk total.
         $byDay = array_filter($valid, fn ($row) => empty($row['me_switched']));
         $byHours = array_filter($byDay, fn ($row) => $row['hours_ok'] && $row['hours'] > 0);
+        // Laporan yang hanya HSD-nya salah ketik (hsd_tidak_biasa) tidak ikut HSD per hari dan total HSD; MFO-nya tetap.
+        $byHsd = array_filter($byDay, fn ($row) => $row['hsd_ok'] ?? true);
         $nm = (float) array_sum(array_column($byNm, 'nm'));
         $hours = (float) array_sum(array_column($byHours, 'hours'));
         // BBM mesin utama per NM: bagian yang ikut jarak; mesin bantu dan genset menyala terus. Tiap jenis hanya dari hari mesin utama
@@ -33,8 +35,9 @@ final class FuelRates
         return [
             'per_nm' => self::rate($byNm, $nm, 1) + ['nm' => $nm] + $me('mfo') + $me('hsd'),
             'per_24h' => self::rate($byHours, $hours, 24) + ['hours' => $hours],
-            'per_day' => self::rate($byDay, count($byDay), 1),
-            'total' => ['mfo_l' => (float) array_sum(array_column($valid, 'fuel_mfo')), 'hsd_l' => (float) array_sum(array_column($valid, 'fuel_hsd')),
+            'per_day' => self::rate($byHsd, count($byHsd), 1),
+            'total' => ['mfo_l' => (float) array_sum(array_column($valid, 'fuel_mfo')),
+                'hsd_l' => (float) array_sum(array_column(array_filter($valid, fn ($row) => $row['hsd_ok'] ?? true), 'fuel_hsd')),
                 'reports' => count($valid), 'switched' => count($valid) - count($byDay)],
             'coverage' => ['valid' => count($byNm), 'reports' => count($rows)],
         ];

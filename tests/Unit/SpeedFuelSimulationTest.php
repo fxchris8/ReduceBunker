@@ -28,6 +28,13 @@ class SpeedFuelSimulationTest extends TestCase
         $this->assertSame([5, 40.0, 0.0], [$normal['reports'], $normal['me_mfo'], $normal['me_hsd']]);
     }
 
+    public function test_normal_point_leaves_out_reports_whose_hsd_is_not_valid(): void
+    {
+        $normal = (new SpeedFuelSimulation)->normal([...$this->week(), $this->row(10.0, ['fuel_hsd' => 24011, 'hsd_ok' => false])]);
+
+        $this->assertSame([5, 1.0], [$normal['reports'], $normal['other_hsd']]);
+    }
+
     public function test_main_engine_fuel_scales_with_the_cube_of_speed_and_the_rest_stays(): void
     {
         $result = (new SpeedFuelSimulation)->simulate($this->week(), 12.0, []);

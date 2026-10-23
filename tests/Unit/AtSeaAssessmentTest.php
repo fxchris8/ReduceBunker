@@ -401,6 +401,28 @@ class AtSeaAssessmentTest extends TestCase
             $odd[0]['evidence']['ratio'], $odd[0]['evidence']['sample']]);
     }
 
+    public function test_auxiliary_hsd_far_above_almost_every_other_report_leaves_out_only_its_hsd(): void
+    {
+        $rows = [];
+        foreach (range(1, 20) as $day) {
+            $rows[] = $this->row($day, sprintf('2026-06-%02d', $day), ['me_mfo' => 4800, 'me_hsd' => 0, 'ae_hsd' => 2000 + 50 * $day, 'distance_to_go' => 6000 - 240 * $day]);
+        }
+        // Pola HSJ 8 Sep 2026: HSD mesin bantu 24.011 L, padahal laporan lain 2.000–3.500 L (salah ketik digit).
+        $rows[] = $this->row(21, '2026-06-21', ['me_mfo' => 4800, 'me_hsd' => 0, 'ae_hsd' => 24011, 'distance_to_go' => 960]);
+        // Kapal dengan kurang dari 20 laporan tidak punya patokan.
+        foreach (range(1, 3) as $day) {
+            $rows[] = $this->row(30 + $day, sprintf('2026-06-%02d', $day), ['vessel_id' => 'FEW', 'me_mfo' => 4800, 'me_hsd' => 0,
+                'ae_hsd' => $day === 3 ? 24011 : 2000, 'distance_to_go' => 5000 - 240 * $day]);
+        }
+        $result = $this->assess($rows);
+
+        $odd = array_values(array_filter($result['findings'], fn ($finding) => $finding['code'] === 'hsd_tidak_biasa'));
+        $this->assertSame([[21]], array_column($odd, 'related_row_ids'));
+        $this->assertSame([24011.0, 3000.0], [$odd[0]['evidence']['hsd'], $odd[0]['evidence']['p95']]);
+        $this->assertSame([true, false], [$result['rows_by_id'][21]['fuel_ok'], $result['rows_by_id'][21]['hsd_ok']]);
+        $this->assertSame([true, true], [$result['rows_by_id'][20]['hsd_ok'], $result['rows_by_id'][33]['hsd_ok']]);
+    }
+
     public function test_main_engine_fuel_far_below_the_vessels_own_median_at_its_usual_speed_is_flagged_and_not_valid(): void
     {
         $rows = $this->usualFuelDays();
@@ -615,7 +637,7 @@ class AtSeaAssessmentTest extends TestCase
 
         $this->assertSame(['steam_time', 'dugaan_kumulatif', 'speed_nol_berjarak', 'kecepatan_tidak_konsisten', 'durasi_pendek',
             'jeda_laporan', 'laporan_telat', 'rute_berubah_sementara', 'nama_rute_berubah', 'sisa_jarak_naik', 'laporan_tersalin', 'nama_pelabuhan_tidak_wajar', 'rute_tiba_berbeda', 'bbm_satuan', 'bbm_me_nol_berlayar',
-            'bbm_me_tidak_biasa', 'bbm_me_sangat_rendah', 'kecepatan_di_luar_rentang', 'data_tidak_lengkap', 'nilai_negatif'], array_keys($rules));
+            'bbm_me_tidak_biasa', 'bbm_me_sangat_rendah', 'hsd_tidak_biasa', 'kecepatan_di_luar_rentang', 'data_tidak_lengkap', 'nilai_negatif'], array_keys($rules));
         foreach ($rules as $code => $rule) {
             foreach (['label', 'short', 'meaning', 'treatment', 'effect'] as $key) {
                 $this->assertNotSame('', trim((string) ($rule[$key] ?? '')), $code.'.'.$key);

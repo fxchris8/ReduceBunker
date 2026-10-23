@@ -41,6 +41,14 @@ class FuelRatesTest extends TestCase
             $rates['per_day']['total'], $rates['per_nm']['reports']]);
     }
 
+    public function test_a_report_whose_hsd_alone_is_not_valid_stays_in_mfo_but_not_in_hsd(): void
+    {
+        $rates = FuelRates::of([$this->row([]), $this->row(['fuel_hsd' => 24011, 'fuel' => 24611, 'hsd_ok' => false])]);
+
+        $this->assertSame([50.0, 1, 50.0], [$rates['per_day']['hsd'], $rates['per_day']['reports'], $rates['total']['hsd_l']]);
+        $this->assertSame([600.0, 2], [$rates['per_24h']['mfo'], $rates['per_24h']['reports']]);
+    }
+
     public function test_main_engine_mfo_per_nm_uses_only_me_mfo_over_valid_distance(): void
     {
         $rates = FuelRates::of([
