@@ -588,9 +588,9 @@ class VesselPassagesTest extends TestCase
         $row = collect(app(VesselPassages::class)->fleet(Carbon::parse('2026-01-01'), Carbon::parse('2026-07-31')))->firstWhere('id', 'FIX');
 
         $this->assertContains('per_jam', array_column($row['patterns'], 'code'));
-        // Angka tetap 21 L per jam lalu 37,5 L per jam: sinyal Juli berarti angka kru berubah.
+        // Dihitung kru 21 L per jam lalu 37,5 L per jam: sinyal Juli berarti kru mengganti hitungan.
         $this->assertContains(['metric' => 'me_nm', 'month' => '2026-07', 'direction' => 'atas',
-            'meaning' => ['kind' => 'rumus', 'pct' => null, 'text' => 'angka tetap kru berubah (21,0 → 37,5 L/jam)']], $row['recent_signals']);
+            'meaning' => ['kind' => 'rumus', 'pct' => null, 'text' => 'kru mengganti hitungan: 21,0 → 37,5 L per jam']], $row['recent_signals']);
         $this->assertNotContains('hsd_day', array_column($row['recent_signals'], 'metric'));
     }
 

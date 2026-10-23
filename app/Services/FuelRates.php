@@ -72,25 +72,18 @@ final class FuelRates
      * Gabungan beberapa kapal, jumlah ÷ jumlah. Kapal yang mesin utamanya ber-HSD tidak ikut BBM M/E MFO per NM.
      *
      * @param  array<int, array>  $ratesList  hasil of() per kapal
-     * @return array{me_nm: ?float, mfo_24h: ?float, hsd_day: ?float, valid: int, reports: int, all: array<string, ?float>}
+     * @return array{me_nm: ?float, mfo_24h: ?float, hsd_day: ?float, valid: int, reports: int}
      */
     public static function combine(array $ratesList): array
     {
         $sum = fn (string $block, string $key, array $list) => (float) array_sum(array_map(fn ($rates) => $rates[$block][$key], $list));
         $mfoEngines = array_filter($ratesList, fn ($rates) => self::meFuel($rates) === 'mfo');
         [$nm, $hours, $days] = [$sum('per_nm', 'me_mfo_nm', $mfoEngines), $sum('per_24h', 'hours', $ratesList), $sum('per_day', 'reports', $ratesList)];
-        // Semua BBM (MFO + HSD) semua kapal, jumlah ÷ jumlah seperti per kapal.
-        $all = [];
-        foreach (['per_nm' => [$sum('per_nm', 'nm', $ratesList), 1], 'per_24h' => [$hours, 24], 'per_day' => [$days, 1]] as $block => [$divisor, $scale]) {
-            foreach (['total' => 'fuel', 'mfo' => 'mfo_l', 'hsd' => 'hsd_l'] as $name => $key) {
-                $all[$block][$name] = $divisor > 0 ? $sum($block, $key, $ratesList) * $scale / $divisor : null;
-            }
-        }
 
         return ['me_nm' => $nm > 0 ? $sum('per_nm', 'me_mfo_l', $mfoEngines) / $nm : null,
             'mfo_24h' => $hours > 0 ? $sum('per_24h', 'mfo_l', $ratesList) / $hours * 24 : null,
             'hsd_day' => $days > 0 ? $sum('per_day', 'hsd_l', $ratesList) / $days : null,
-            'valid' => (int) $sum('coverage', 'valid', $ratesList), 'reports' => (int) $sum('coverage', 'reports', $ratesList), 'all' => $all];
+            'valid' => (int) $sum('coverage', 'valid', $ratesList), 'reports' => (int) $sum('coverage', 'reports', $ratesList)];
     }
 
     private static function rate(array $rows, float $divisor, int $scale): array

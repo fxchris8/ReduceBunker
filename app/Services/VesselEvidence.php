@@ -222,11 +222,11 @@ final class VesselEvidence
         $inside = array_filter($days, fn ($row) => str_starts_with($row['date'], $month));
         $others = array_diff_key($days, $inside);
         $formula = function () use ($patterns, $inside, $key) {
-            [$unitValue, $unit] = ['per_nm' => [fn ($row) => $row[$key] / $row['nm'], 'L/NM'], 'per_jam' => [fn ($row) => $row[$key] / $row['hours'], 'L/jam'],
-                'per_hari' => [fn ($row) => $row[$key], 'L/hari']][$patterns[0]['code']];
-            $values = $inside === [] ? '' : ' ('.self::num($patterns[0]['value'], 1).' → '.self::num(self::median(array_map($unitValue, $inside)), 1).' '.$unit.')';
+            [$unitValue, $unit] = ['per_nm' => [fn ($row) => $row[$key] / $row['nm'], 'L per NM'], 'per_jam' => [fn ($row) => $row[$key] / $row['hours'], 'L per jam'],
+                'per_hari' => [fn ($row) => $row[$key], 'L per hari']][$patterns[0]['code']];
+            $values = $inside === [] ? '' : ': '.self::num($patterns[0]['value'], 1).' → '.self::num(self::median(array_map($unitValue, $inside)), 1).' '.$unit;
 
-            return ['kind' => 'rumus', 'pct' => null, 'text' => 'angka tetap kru berubah'.$values];
+            return ['kind' => 'rumus', 'pct' => null, 'text' => 'kru mengganti hitungan'.$values];
         };
         // Angka yang memang rumus kru (L/NM pada pola per NM, per jam/hari pada MFO 24 jam) langsung berarti rumusnya berubah;
         // angka turunannya diuji dulu pada kecepatan sama, karena bisa naik hanya karena kecepatan.
@@ -249,13 +249,13 @@ final class VesselEvidence
         if (abs($pct) < 5) {
             [$now, $usual] = [array_sum(array_map($speed, $inside)) / count($inside), array_sum(array_map($speed, $others)) / count($others)];
 
-            return ['kind' => 'kecepatan', 'pct' => $pct, 'text' => 'wajar: lebih '.($now < $usual ? 'lambat' : 'cepat').' ('.self::num($now, 1).' vs '.self::num($usual, 1).' knot)'];
+            return ['kind' => 'kecepatan', 'pct' => $pct, 'text' => 'wajar: kapal lebih '.($now < $usual ? 'lambat' : 'cepat').' ('.self::num($now, 1).' knot, biasanya '.self::num($usual, 1).')'];
         }
         if ($patterns !== []) {
             return $formula();
         }
 
-        return ['kind' => $pct > 0 ? 'boros' : 'hemat', 'pct' => $pct, 'text' => ($pct > 0 ? 'lebih boros, +' : 'lebih hemat, −').self::num(abs($pct), 0).'% di kecepatan sama'];
+        return ['kind' => $pct > 0 ? 'boros' : 'hemat', 'pct' => $pct, 'text' => self::num(abs($pct), 0).'% lebih '.($pct > 0 ? 'boros' : 'hemat').' dari biasanya, pada kecepatan yang sama'];
     }
 
     private static function hsdMeaning(array $rows, string $month, string $side): array
@@ -269,11 +269,11 @@ final class VesselEvidence
         $aux = fn ($row) => $row['fuel_hsd'] - $row['fuel_me_hsd'];
         $usual = array_sum(array_map($aux, $others)) / count($others);
         if ($usual > 0 && abs(array_sum(array_map($aux, $inside)) / count($inside) / $usual - 1) < 0.1) {
-            return ['kind' => 'me_hsd', 'pct' => null, 'text' => 'HSD mesin utama '.($side === 'atas' ? 'naik' : 'turun').'; mesin bantu normal'];
+            return ['kind' => 'me_hsd', 'pct' => null, 'text' => ($side === 'atas' ? 'naik karena mesin utama ikut memakai HSD' : 'turun karena mesin utama lebih sedikit memakai HSD').'; mesin bantu normal'];
         }
         [$most, $usualMost] = [max(array_column($inside, 'reefers')), max(array_column($others, 'reefers'))];
         if ($side === 'atas' && $most > $usualMost) {
-            return ['kind' => 'reefer', 'pct' => null, 'text' => 'reefer lebih banyak (sampai '.$most.', biasanya paling banyak '.$usualMost.')'];
+            return ['kind' => 'reefer', 'pct' => null, 'text' => 'naik karena reefer lebih banyak (sampai '.$most.', biasanya paling banyak '.$usualMost.')'];
         }
         $ratios = [];
         foreach ($inside as $day) {
@@ -291,12 +291,12 @@ final class VesselEvidence
         }
 
         return ['kind' => $pct > 0 ? 'boros' : 'hemat', 'pct' => $pct,
-            'text' => ($pct > 0 ? 'lebih boros, HSD mesin bantu +' : 'lebih hemat, HSD mesin bantu −').self::num(abs($pct), 0).'% di jumlah reefer sama'];
+            'text' => 'HSD mesin bantu '.self::num(abs($pct), 0).'% lebih '.($pct > 0 ? 'boros' : 'hemat').' dari biasanya, pada jumlah reefer yang sama'];
     }
 
     private static function sparse(string $side): array
     {
-        return ['kind' => 'sedikit', 'pct' => null, 'text' => 'di '.$side.' kisaran'];
+        return ['kind' => 'sedikit', 'pct' => null, 'text' => 'di '.$side.' biasanya'];
     }
 
     private static function num(float $value, int $decimals): string

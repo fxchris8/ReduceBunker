@@ -131,9 +131,7 @@ class FuelRatesTest extends TestCase
 
     public function test_combine_without_any_valid_report_gives_empty_numbers(): void
     {
-        $empty = ['total' => null, 'mfo' => null, 'hsd' => null];
-        $this->assertSame(['me_nm' => null, 'mfo_24h' => null, 'hsd_day' => null, 'valid' => 0, 'reports' => 1,
-            'all' => ['per_nm' => $empty, 'per_24h' => $empty, 'per_day' => $empty]],
+        $this->assertSame(['me_nm' => null, 'mfo_24h' => null, 'hsd_day' => null, 'valid' => 0, 'reports' => 1],
             FuelRates::combine([FuelRates::of([$this->row(['fuel_ok' => false])])]));
     }
 

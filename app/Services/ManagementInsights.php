@@ -146,8 +146,7 @@ class ManagementInsights
             'rob_revisions' => $robRevisions,
             'bearing_temperatures' => $bearings,
             'oil_topups_l' => round($oilTopups, 1),
-            'note' => 'Singkatan ini belum dikenali, bukan berarti catatan kru salah. '
-                .'Tanyakan artinya kepada kru atau mentor; catatan lengkap tetap bisa dibaca pada laporan sumber.',
+            'note' => 'Singkatan ini belum dikenali, bukan berarti catatan kru salah; catatan lengkap tetap bisa dibaca pada laporan sumber.',
         ];
     }
 
