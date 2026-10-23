@@ -37,13 +37,13 @@ final class VesselEvidence
         $seed = crc32((string) ($rows[0]['vessel_id'] ?? ''));
 
         $patterns = self::patterns($rows, $fuel);
-        $months = self::months($vessel['months'], $fuel);
+        $months = self::months($vessel['months']);
 
         return ['me_fuel' => $fuel, 'patterns' => $patterns,
             // Hari yang diperiksa pola angkanya; di bawah MIN_FULL_DAYS halaman menyebut "belum cukup", bukan "tidak ada pola".
             'full_days' => count(array_filter($rows, fn ($row) => self::fullDay($row) && FuelRates::mainly($row, $fuel))),
-            'months' => $months, 'meanings' => self::meanings($rows, $months, $fuel),
-            'routes' => self::routes($vessel['routes'], $fuel, $seed), 'reefer' => self::reefer($rows, $seed), 'speed' => self::speed($rows, $fuel)];
+            'months' => $months, 'meanings' => self::meanings($rows, $months),
+            'routes' => self::routes($vessel['routes'], $seed), 'reefer' => self::reefer($rows, $seed), 'speed' => self::speed($rows)];
     }
 
     /**
@@ -123,11 +123,11 @@ final class VesselEvidence
      * @param  array  $months  VesselPassages::forVessel()['months']
      * @return array{me_nm: ?array, mfo_24h: ?array, hsd_day: ?array}
      */
-    public static function months(array $months, string $fuel): array
+    public static function months(array $months): array
     {
         $enough = fn (array $block) => $block['reports'] >= self::MIN_MONTH_REPORTS;
         $pick = [
-            'me_nm' => fn (array $rates) => $rates['per_nm']['me_'.$fuel.'_reports'] >= self::MIN_MONTH_REPORTS ? $rates['per_nm']['me_'.$fuel] : null,
+            'me_nm' => fn (array $rates) => $rates['per_nm']['me_reports'] >= self::MIN_MONTH_REPORTS ? $rates['per_nm']['me'] : null,
             'mfo_24h' => fn (array $rates) => $enough($rates['per_24h']) ? $rates['per_24h']['mfo'] : null,
             'hsd_day' => fn (array $rates) => $enough($rates['per_day']) ? $rates['per_day']['hsd'] : null,
         ];
@@ -178,14 +178,14 @@ final class VesselEvidence
      * @param  array  $charts  hasil months()
      * @return array<string, array<string, array{kind: string, pct: ?float, text: string}>>
      */
-    public static function meanings(array $rows, array $charts, string $fuel): array
+    public static function meanings(array $rows, array $charts): array
     {
         $result = [];
         foreach (array_filter($charts) as $metric => $chart) {
             $result[$metric] = self::shifts($chart);
             foreach ($chart['outside'] ?? [] as $month => $side) {
                 $result[$metric][$month] = $metric === 'hsd_day' ? self::hsdMeaning($rows, $month, $side)
-                    : self::rateMeaning($rows, $metric, $month, $side, $fuel);
+                    : self::rateMeaning($rows, $metric, $month, $side);
             }
         }
 
@@ -220,14 +220,14 @@ final class VesselEvidence
         return $result;
     }
 
-    private static function rateMeaning(array $rows, string $metric, string $month, string $side, string $fuel): array
+    private static function rateMeaning(array $rows, string $metric, string $month, string $side): array
     {
-        $key = 'fuel_me_'.$fuel;
-        $days = array_filter($rows, fn ($row) => self::fullDay($row) && empty($row['me_switched']) && $row['distance_ok'] && $row['nm'] > 0
-            && ($metric !== 'me_nm' || FuelRates::mainly($row, $fuel)));
+        // BBM M/E per NM: MFO dan HSD mesin utama dijumlah, jadi hari ganti BBM ikut; MFO per 24 jam tanpa hari ganti BBM.
+        $days = array_filter($rows, fn ($row) => self::fullDay($row) && $row['distance_ok'] && $row['nm'] > 0
+            && ($metric === 'me_nm' ? self::mainEngine($row) > 0 : empty($row['me_switched'])));
         $inside = array_filter($days, fn ($row) => str_starts_with($row['date'], $month));
         $others = array_diff_key($days, $inside);
-        $value = fn ($row) => $metric === 'me_nm' ? $row[$key] / $row['nm'] : $row['fuel_mfo'] / $row['hours'] * 24;
+        $value = fn ($row) => $metric === 'me_nm' ? self::mainEngine($row) / $row['nm'] : $row['fuel_mfo'] / $row['hours'] * 24;
         $speed = fn ($row) => $row['nm'] / $row['hours'];
         $ratios = [];
         foreach ($inside as $day) {
@@ -296,22 +296,21 @@ final class VesselEvidence
     }
 
     /**
-     * Beda BBM M/E per NM antar-rute, diuji di tingkat pelayaran: label rute diacak antar-pelayaran PERMUTATIONS kali.
+     * Beda BBM M/E per NM (MFO + HSD mesin utama) antar-rute, diuji di tingkat pelayaran: label rute diacak antar-pelayaran PERMUTATIONS kali.
      * Null bila kurang dari 2 rute yang masing-masing punya 2 pelayaran dengan BBM dan jarak sah. rates = L/NM tiap pelayaran
      * yang ikut diuji, untuk titik grafik rute.
      *
      * @return ?array{p: float, spread_pct: float, routes: list<array{route: string, per_nm: float, passages: int, rates: list<float>}>}
      */
-    public static function routes(array $routes, string $fuel, int $seed): ?array
+    public static function routes(array $routes, int $seed): ?array
     {
-        $key = 'fuel_me_'.$fuel;
         [$labels, $litres, $miles, $perPassage] = [[], [], [], []];
         foreach ($routes as $route) {
             $passages = [];
             foreach ($route['items'] as $passage) {
-                $valid = array_filter($passage['rows'], fn ($row) => $row['fuel_ok'] && $row['distance_ok'] && $row['nm'] > 0 && FuelRates::mainly($row, $fuel));
+                $valid = array_filter($passage['rows'], fn ($row) => $row['fuel_ok'] && $row['distance_ok'] && $row['nm'] > 0 && self::mainEngine($row) > 0);
                 if (($nm = array_sum(array_column($valid, 'nm'))) > 0 && array_sum(array_column($valid, 'hours')) >= self::MIN_PASSAGE_HOURS) {
-                    $passages[] = [array_sum(array_column($valid, $key)), $nm];
+                    $passages[] = [array_sum(array_map(fn ($row) => self::mainEngine($row), $valid)), $nm];
                 }
             }
             if (count($passages) >= 2 && array_sum(array_column($passages, 0)) > 0) {
@@ -405,22 +404,26 @@ final class VesselEvidence
     }
 
     /**
-     * Seberapa BBM M/E per jam ikut kecepatan laporan: kemiringan ln(L/jam) terhadap ln(knot) pada hari berlayar penuh yang mesin utamanya
-     * memakai jenis BBM itu.
+     * Seberapa BBM M/E per jam (MFO + HSD mesin utama) ikut kecepatan laporan: kemiringan ln(L/jam) terhadap ln(knot) pada hari berlayar penuh.
      * Rumus baling-baling memakai 3; angka mendekati 0 berarti BBM per jam tidak berubah walau kecepatan laporan berubah.
      *
      * @return ?array{exponent: float, days: int}
      */
-    public static function speed(array $rows, string $fuel): ?array
+    public static function speed(array $rows): ?array
     {
-        $key = 'fuel_me_'.$fuel;
-        $days = array_values(array_filter($rows, fn ($row) => self::fullDay($row) && FuelRates::mainly($row, $fuel) && ($row['speed_used'] ?? 0) > 0));
+        $days = array_values(array_filter($rows, fn ($row) => self::fullDay($row) && self::mainEngine($row) > 0 && ($row['speed_used'] ?? 0) > 0));
         $x = array_map(fn ($row) => log($row['speed_used']), $days);
         if (count($days) < self::MIN_FULL_DAYS || max($x) - min($x) < 1e-9) {
             return null;
         }
 
-        return ['exponent' => self::line($x, array_map(fn ($row) => log($row[$key] / $row['hours']), $days))[0], 'days' => count($days)];
+        return ['exponent' => self::line($x, array_map(fn ($row) => log(self::mainEngine($row) / $row['hours']), $days))[0], 'days' => count($days)];
+    }
+
+    /** BBM mesin utama satu laporan: MFO dan HSD dijumlah. */
+    private static function mainEngine(array $row): float
+    {
+        return $row['fuel_me_mfo'] + $row['fuel_me_hsd'];
     }
 
     private static function fullDay(array $row): bool

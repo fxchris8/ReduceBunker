@@ -77,14 +77,14 @@ class VesselEvidenceTest extends TestCase
     public function test_months_use_only_months_with_enough_valid_reports(): void
     {
         $month = fn (string $m, float $nm, int $reports, ?int $meReports = null) => ['month' => $m, 'rates' => [
-            'per_nm' => ['reports' => $reports, 'me_mfo_reports' => $meReports ?? $reports, 'me_mfo' => $nm, 'me_hsd' => 0.0],
+            'per_nm' => ['reports' => $reports, 'me_reports' => $meReports ?? $reports, 'me' => $nm],
             'per_24h' => ['reports' => $reports, 'mfo' => $nm * 300],
             'per_day' => ['reports' => $reports, 'hsd' => 200.0]]];
-        // Desember: 20 laporan sah, tetapi hanya 3 hari mesin utama memakai MFO, jadi BBM M/E per NM-nya tidak dihitung.
+        // Desember: 20 laporan sah, tetapi hanya 3 yang mencatat BBM mesin utama, jadi BBM M/E per NM-nya tidak dihitung.
         $months = [$month('2025-12', 80, 20, 3), $month('2026-01', 80, 20), $month('2026-02', 82, 4), $month('2026-03', 81, 20), $month('2026-04', 79, 20),
             $month('2026-05', 80, 20), $month('2026-06', 82, 20), $month('2026-07', 120, 20)];
 
-        $result = VesselEvidence::months($months, 'mfo');
+        $result = VesselEvidence::months($months);
 
         $this->assertSame([null, null], [$result['me_nm']['points'][0]['value'], $result['me_nm']['points'][2]['value']]);
         $this->assertSame(24000.0, $result['mfo_24h']['points'][0]['value']);
@@ -119,8 +119,8 @@ class VesselEvidenceTest extends TestCase
         $apart = [$route('B', [100, 101, 99, 100, 102]), $route('C', [80, 81, 79, 80, 78])];
         $mixed = [$route('B', [90, 95, 85, 92, 88]), $route('C', [91, 86, 94, 89, 93])];
 
-        $different = VesselEvidence::routes($apart, 'mfo', 7);
-        $same = VesselEvidence::routes($mixed, 'mfo', 7);
+        $different = VesselEvidence::routes($apart, 7);
+        $same = VesselEvidence::routes($mixed, 7);
 
         $this->assertLessThan(0.05, $different['p']);
         $this->assertSame(['A → B', 'A → C'], array_column($different['routes'], 'route'));
@@ -129,29 +129,45 @@ class VesselEvidenceTest extends TestCase
         $this->assertEqualsWithDelta([100, 101, 99, 100, 102], $different['routes'][0]['rates'], 1e-9);
         $this->assertEqualsWithDelta([80, 81, 79, 80, 78], $different['routes'][1]['rates'], 1e-9);
         $this->assertGreaterThan(0.2, $same['p']);
-        $this->assertNull(VesselEvidence::routes([$route('B', [100, 90, 95])], 'mfo', 7));
+        $this->assertNull(VesselEvidence::routes([$route('B', [100, 90, 95])], 7));
     }
 
-    public function test_route_rates_leave_out_days_the_engine_ran_mainly_on_the_other_fuel(): void
+    public function test_route_rates_add_main_engine_mfo_and_hsd(): void
     {
+        // Sehari mesin utama memakai HSD 18.000 L: ikut dijumlah. (240 × 100 + 18.000) ÷ 480 = 87,5 L/NM.
         $passage = fn (float $perNm) => ['rows' => [$this->row(['nm' => 240, 'fuel_me_mfo' => 240 * $perNm]),
             $this->row(['nm' => 240, 'fuel_me_mfo' => 0, 'fuel_me_hsd' => 18000])]];
         $routes = [['origin' => 'A', 'destination' => 'B', 'items' => array_map($passage, [100, 101])],
             ['origin' => 'A', 'destination' => 'C', 'items' => array_map($passage, [80, 81])]];
 
-        $this->assertEqualsWithDelta([100, 101], VesselEvidence::routes($routes, 'mfo', 7)['routes'][0]['rates'], 1e-9);
+        $this->assertEqualsWithDelta([87.5, 88.0], VesselEvidence::routes($routes, 7)['routes'][0]['rates'], 1e-9);
     }
 
-    public function test_full_days_on_the_other_fuel_are_not_checked_for_patterns_or_speed(): void
+    public function test_patterns_check_only_days_on_the_usual_fuel_while_speed_uses_all_main_engine_fuel(): void
     {
         $flat = array_map(fn (int $i) => $this->row(['speed_used' => 10 + $i / 4, 'fuel_me_mfo' => 24 * 500]), range(0, 23));
         $switched = [...$flat, $this->row(['speed_used' => 12.0, 'fuel_me_mfo' => 300, 'fuel_me_hsd' => 11000])];
         $vessel = ['sea_rows' => $switched, 'routes' => [], 'months' => [], 'headline' => ['rates' => \App\Services\FuelRates::of($switched)]];
 
-        $this->assertSame(24, VesselEvidence::speed($switched, 'mfo')['days']);
-        $this->assertEqualsWithDelta(0.0, VesselEvidence::speed($switched, 'mfo')['exponent'], 1e-9);
+        $this->assertSame(25, VesselEvidence::speed($switched)['days']);
         $this->assertSame(24, VesselEvidence::of($vessel)['full_days']);
         $this->assertSame(24, VesselEvidence::patterns($switched, 'mfo')[0]['days']);
+    }
+
+    public function test_a_month_on_the_other_fuel_at_the_same_main_engine_fuel_per_mile_is_normal(): void
+    {
+        // September mesin utama memakai HSD dengan jumlah per NM yang sama (25 L/NM): bukan hemat, karena MFO dan HSD dijumlah.
+        $rows = array_merge($this->months(25.0), $this->month('2026-09', 25.0));
+        foreach ($rows as &$row) {
+            if (str_starts_with($row['date'], '2026-09')) {
+                $row = ['fuel_me_hsd' => $row['fuel_me_mfo'], 'fuel_me_mfo' => 0.0, 'me_switched' => true] + $row;
+            }
+        }
+        unset($row);
+
+        $meaning = VesselEvidence::meanings($rows, $this->chart('me_nm', '2026-09', 'bawah'))['me_nm']['2026-09'];
+
+        $this->assertSame('kecepatan', $meaning['kind']);
     }
 
     public function test_reefer_slope_is_reported_with_a_permutation_p_value(): void
@@ -206,10 +222,10 @@ class VesselEvidenceTest extends TestCase
         $cube = array_map(fn (int $i) => $this->row(['speed_used' => 10 + $i / 4, 'fuel_me_mfo' => 24 * 500 * ((10 + $i / 4) / 12) ** 3]), range(0, 23));
         $flat = array_map(fn (int $i) => $this->row(['speed_used' => 10 + $i / 4, 'fuel_me_mfo' => 24 * 500]), range(0, 23));
 
-        $this->assertEqualsWithDelta(3.0, VesselEvidence::speed($cube, 'mfo')['exponent'], 1e-9);
-        $this->assertEqualsWithDelta(0.0, VesselEvidence::speed($flat, 'mfo')['exponent'], 1e-9);
-        $this->assertSame(24, VesselEvidence::speed($flat, 'mfo')['days']);
-        $this->assertNull(VesselEvidence::speed(array_slice($flat, 0, 19), 'mfo'));
+        $this->assertEqualsWithDelta(3.0, VesselEvidence::speed($cube)['exponent'], 1e-9);
+        $this->assertEqualsWithDelta(0.0, VesselEvidence::speed($flat)['exponent'], 1e-9);
+        $this->assertSame(24, VesselEvidence::speed($flat)['days']);
+        $this->assertNull(VesselEvidence::speed(array_slice($flat, 0, 19)));
     }
 
     public function test_a_month_above_its_range_at_the_same_speed_reads_as_more_fuel_per_mile(): void
@@ -217,7 +233,7 @@ class VesselEvidenceTest extends TestCase
         // Pola KLE Agt 2026: 25 L/NM sebelumnya, 34 L/NM pada kecepatan yang sama.
         $rows = array_merge($this->months(25.0), $this->month('2026-08', 34.0));
 
-        $meaning = VesselEvidence::meanings($rows, $this->chart('me_nm', '2026-08', 'atas'), 'mfo')['me_nm']['2026-08'];
+        $meaning = VesselEvidence::meanings($rows, $this->chart('me_nm', '2026-08', 'atas'))['me_nm']['2026-08'];
 
         $this->assertSame(['boros', 36.0, '36% lebih boros dari biasanya, pada kecepatan yang sama'], [$meaning['kind'], round($meaning['pct']), $meaning['text']]);
     }
@@ -236,7 +252,7 @@ class VesselEvidenceTest extends TestCase
             $rows[] = $day(sprintf('2026-09-%02d', $index), 8);
         }
 
-        $meaning = VesselEvidence::meanings($rows, $this->chart('me_nm', '2026-09', 'atas'), 'mfo')['me_nm']['2026-09'];
+        $meaning = VesselEvidence::meanings($rows, $this->chart('me_nm', '2026-09', 'atas'))['me_nm']['2026-09'];
 
         $this->assertSame(['kecepatan', 'wajar: kapal lebih lambat (8,0 knot, biasanya 9,2)'], [$meaning['kind'], $meaning['text']]);
     }
@@ -249,7 +265,7 @@ class VesselEvidenceTest extends TestCase
             $rows[] = $this->row(['date' => sprintf('2026-09-%02d', $index + 1), 'nm' => $knots * 24.0, 'fuel_me_mfo' => $perNm * $knots * 24, 'fuel_mfo' => $perNm * $knots * 24]);
         }
 
-        $meaning = VesselEvidence::meanings($rows, $this->chart('me_nm', '2026-09', 'atas'), 'mfo')['me_nm']['2026-09'];
+        $meaning = VesselEvidence::meanings($rows, $this->chart('me_nm', '2026-09', 'atas'))['me_nm']['2026-09'];
 
         $this->assertSame('kecepatan', $meaning['kind']);
     }
@@ -259,7 +275,7 @@ class VesselEvidenceTest extends TestCase
         // Pola MBU Agt 2026: HSD mesin bantu tetap 900 L, HSD mesin utama naik di hari pendek.
         $rows = array_merge($this->months(25.0, ['fuel_hsd' => 900.0]), $this->month('2026-08', 25.0, ['fuel_hsd' => 1500.0, 'fuel_me_hsd' => 600.0]));
 
-        $meaning = VesselEvidence::meanings($rows, $this->chart('hsd_day', '2026-08', 'atas'), 'mfo')['hsd_day']['2026-08'];
+        $meaning = VesselEvidence::meanings($rows, $this->chart('hsd_day', '2026-08', 'atas'))['hsd_day']['2026-08'];
 
         $this->assertSame(['me_hsd', 'naik karena mesin utama ikut memakai HSD; mesin bantu normal'], [$meaning['kind'], $meaning['text']]);
     }
@@ -275,7 +291,7 @@ class VesselEvidenceTest extends TestCase
         }
         $rows = array_merge($rows, $this->month('2026-09', 25.0, ['reefers' => 7, 'fuel_hsd' => 850.0]));
 
-        $meaning = VesselEvidence::meanings($rows, $this->chart('hsd_day', '2026-09', 'atas'), 'mfo')['hsd_day']['2026-09'];
+        $meaning = VesselEvidence::meanings($rows, $this->chart('hsd_day', '2026-09', 'atas'))['hsd_day']['2026-09'];
 
         $this->assertSame(['reefer', 'naik karena reefer lebih banyak (sampai 7, biasanya paling banyak 4)'], [$meaning['kind'], $meaning['text']]);
     }
@@ -293,7 +309,7 @@ class VesselEvidenceTest extends TestCase
             $rows[] = $this->row(['date' => sprintf('2026-09-%02d', $index + 1), 'reefers' => $reefers, 'fuel_hsd' => (500.0 + 50 * $reefers) * $times]);
         }
 
-        $meaning = VesselEvidence::meanings($rows, $this->chart('hsd_day', '2026-09', 'atas'), 'mfo')['hsd_day']['2026-09'];
+        $meaning = VesselEvidence::meanings($rows, $this->chart('hsd_day', '2026-09', 'atas'))['hsd_day']['2026-09'];
 
         $this->assertSame(['reefer', 'wajar untuk jumlah reefernya'], [$meaning['kind'], $meaning['text']]);
     }
@@ -306,7 +322,7 @@ class VesselEvidenceTest extends TestCase
         $chart = ['mfo_24h' => ['points' => array_map(fn ($month) => ['month' => $month, 'value' => 1.0], $months),
             'signals' => $run + ['2026-08' => 'atas'], 'outside' => ['2026-08' => 'atas']]];
 
-        $meanings = VesselEvidence::meanings([], $chart, 'mfo')['mfo_24h'];
+        $meanings = VesselEvidence::meanings([], $chart)['mfo_24h'];
 
         $this->assertSame(['geser', null, 'naik sejak Jun 2026'], array_values($meanings['2025-10']));
         $this->assertSame($meanings['2025-10'], $meanings['2026-05']);
@@ -324,7 +340,7 @@ class VesselEvidenceTest extends TestCase
             ['origin' => 'B', 'destination' => 'A', 'items' => [$passage(24, 240, 7000), $passage(24, 240, 7100)]],
         ];
 
-        $result = VesselEvidence::routes($routes, 'mfo', 7);
+        $result = VesselEvidence::routes($routes, 7);
 
         $this->assertSame([2, 2], array_column($result['routes'], 'passages'));
         $this->assertLessThan(30, max(array_merge(...array_column($result['routes'], 'rates'))));

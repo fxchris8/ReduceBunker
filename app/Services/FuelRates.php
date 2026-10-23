@@ -7,7 +7,7 @@ final class FuelRates
 {
     /**
      * @param  iterable<array<string, mixed>>  $rows  baris AtSeaAssessment
-     * @return array{per_nm: array, per_24h: array, per_day: array, total: array, coverage: array{valid: int, reports: int}} per_nm juga memuat me_mfo/me_hsd (L/NM) beserta liter, jarak, dan jumlah laporannya
+     * @return array{per_nm: array, per_24h: array, per_day: array, total: array, coverage: array{valid: int, reports: int}} per_nm juga memuat BBM M/E per NM (me) dan rinciannya (me_mfo, me_hsd) beserta liter, jarak, dan jumlah laporannya
      */
     public static function of(iterable $rows): array
     {
@@ -23,17 +23,15 @@ final class FuelRates
         $byHsd = array_filter($byDay, fn ($row) => $row['hsd_ok'] ?? true);
         $nm = (float) array_sum(array_column($byNm, 'nm'));
         $hours = (float) array_sum(array_column($byHours, 'hours'));
-        // BBM mesin utama per NM: bagian yang ikut jarak; mesin bantu dan genset menyala terus. Tiap jenis hanya dari hari mesin utama
-        // terutama memakai jenis itu, karena hari berganti jenis menyumbang jarak tanpa BBM (bulan itu tampak hemat palsu).
-        $me = function (string $fuel) use ($byNm): array {
-            $days = array_filter($byNm, fn ($row) => self::mainly($row, $fuel));
-            [$litres, $miles] = [(float) array_sum(array_column($days, 'fuel_me_'.$fuel)), (float) array_sum(array_column($days, 'nm'))];
-
-            return ['me_'.$fuel => $days === [] ? null : $litres / $miles, 'me_'.$fuel.'_l' => $litres, 'me_'.$fuel.'_nm' => $miles, 'me_'.$fuel.'_reports' => count($days)];
-        };
+        // BBM mesin utama per NM: bagian yang ikut jarak; mesin bantu dan genset menyala terus. MFO dan HSD mesin utama dijumlah, termasuk
+        // hari mesin utama berganti BBM, dan rinciannya disimpan per jenis. Laporan yang tidak mencatat BBM mesin utama tidak ikut.
+        $byMe = array_filter($byNm, fn ($row) => $row['fuel_me_mfo'] + $row['fuel_me_hsd'] > 0);
+        [$meMfo, $meHsd, $meMiles] = array_map(fn ($key) => (float) array_sum(array_column($byMe, $key)), ['fuel_me_mfo', 'fuel_me_hsd', 'nm']);
+        $perMile = fn (float $litres) => $byMe === [] ? null : $litres / $meMiles;
 
         return [
-            'per_nm' => self::rate($byNm, $nm, 1) + ['nm' => $nm] + $me('mfo') + $me('hsd'),
+            'per_nm' => self::rate($byNm, $nm, 1) + ['nm' => $nm, 'me' => $perMile($meMfo + $meHsd), 'me_mfo' => $perMile($meMfo), 'me_hsd' => $perMile($meHsd),
+                'me_mfo_l' => $meMfo, 'me_hsd_l' => $meHsd, 'me_miles' => $meMiles, 'me_reports' => count($byMe)],
             'per_24h' => self::rate($byHours, $hours, 24) + ['hours' => $hours],
             'per_day' => self::rate($byHsd, count($byHsd), 1),
             'total' => ['mfo_l' => (float) array_sum(array_column($valid, 'fuel_mfo')),
@@ -72,21 +70,22 @@ final class FuelRates
     }
 
     /**
-     * Gabungan beberapa kapal, jumlah ÷ jumlah. Kapal yang mesin utamanya ber-HSD tidak ikut BBM M/E MFO per NM.
+     * Gabungan beberapa kapal, jumlah ÷ jumlah. BBM M/E per NM memakai MFO dan HSD mesin utama semua kapal, dengan rinciannya.
      *
      * @param  array<int, array>  $ratesList  hasil of() per kapal
-     * @return array{me_nm: ?float, mfo_24h: ?float, hsd_day: ?float, valid: int, reports: int}
+     * @return array{me_nm: ?float, me_mfo: ?float, me_hsd: ?float, mfo_24h: ?float, hsd_day: ?float, valid: int, reports: int}
      */
     public static function combine(array $ratesList): array
     {
-        $sum = fn (string $block, string $key, array $list) => (float) array_sum(array_map(fn ($rates) => $rates[$block][$key], $list));
-        $mfoEngines = array_filter($ratesList, fn ($rates) => self::meFuel($rates) === 'mfo');
-        [$nm, $hours, $days] = [$sum('per_nm', 'me_mfo_nm', $mfoEngines), $sum('per_24h', 'hours', $ratesList), $sum('per_day', 'reports', $ratesList)];
+        $sum = fn (string $block, string $key) => (float) array_sum(array_map(fn ($rates) => $rates[$block][$key], $ratesList));
+        [$nm, $hours, $days] = [$sum('per_nm', 'me_miles'), $sum('per_24h', 'hours'), $sum('per_day', 'reports')];
+        $perMile = fn (float $litres) => $nm > 0 ? $litres / $nm : null;
 
-        return ['me_nm' => $nm > 0 ? $sum('per_nm', 'me_mfo_l', $mfoEngines) / $nm : null,
-            'mfo_24h' => $hours > 0 ? $sum('per_24h', 'mfo_l', $ratesList) / $hours * 24 : null,
-            'hsd_day' => $days > 0 ? $sum('per_day', 'hsd_l', $ratesList) / $days : null,
-            'valid' => (int) $sum('coverage', 'valid', $ratesList), 'reports' => (int) $sum('coverage', 'reports', $ratesList)];
+        return ['me_nm' => $perMile($sum('per_nm', 'me_mfo_l') + $sum('per_nm', 'me_hsd_l')),
+            'me_mfo' => $perMile($sum('per_nm', 'me_mfo_l')), 'me_hsd' => $perMile($sum('per_nm', 'me_hsd_l')),
+            'mfo_24h' => $hours > 0 ? $sum('per_24h', 'mfo_l') / $hours * 24 : null,
+            'hsd_day' => $days > 0 ? $sum('per_day', 'hsd_l') / $days : null,
+            'valid' => (int) $sum('coverage', 'valid'), 'reports' => (int) $sum('coverage', 'reports')];
     }
 
     private static function rate(array $rows, float $divisor, int $scale): array

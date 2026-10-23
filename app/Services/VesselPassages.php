@@ -87,12 +87,12 @@ class VesselPassages
             $meFuel = FuelRates::meFuel($headline['rates']);
             $inPeriod = $rows->where('in_period', true)->values()->all();
             $patterns = VesselEvidence::patterns($inPeriod, $meFuel);
-            $charts = VesselEvidence::months($this->months($inPeriod), $meFuel);
+            $charts = VesselEvidence::months($this->months($inPeriod));
             $fleet[] = ['id' => $vesselId, 'name' => $names[$vesselId] ?? $vesselId, 'in_master' => isset($names[$vesselId]),
                 'fleet' => $fleets[$vesselId] ?? null, ...$headline,
                 // Untuk daftar "perlu dicek": BBM M/E yang ditulis tetap, dan bulan terakhir yang di luar variasi biasa beserta artinya.
                 'patterns' => $patterns,
-                'recent_signals' => VesselEvidence::recentSignals($charts, VesselEvidence::meanings($inPeriod, $charts, $meFuel)),
+                'recent_signals' => VesselEvidence::recentSignals($charts, VesselEvidence::meanings($inPeriod, $charts)),
                 // Laporan yang dibaca ulang otomatis, untuk catatan kecil di tabel armada.
                 'fixes' => array_count_values(array_column(array_filter($assessment['findings'], fn ($finding) => $finding['vessel_id'] === $vesselId
                     && in_array($finding['code'], ['bbm_satuan', 'dugaan_kumulatif', 'laporan_telat'], true)), 'code'))];
