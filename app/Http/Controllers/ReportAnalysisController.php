@@ -29,8 +29,8 @@ class ReportAnalysisController extends Controller
         [$start, $end, $vesselId] = $this->period($request);
         $fleetFilter = $request->validate(['fleet' => ['nullable', Rule::in([...VesselPassages::FLEETS, 'tanpa'])]],
             ['fleet.in' => 'Fleet tidak dikenal. Pilih dari tombol fleet.'])['fleet'] ?? null;
-        // Input simulasi hanya kecepatan; sim_route dan sim_nm dari tautan lama diabaikan.
-        $sim = $request->validate(['sim_speed' => ['nullable', 'numeric', 'between:1,25']],
+        // Input simulasi: kecepatan dan rute; sim_nm dari tautan lama diabaikan.
+        $sim = $request->validate(['sim_speed' => ['nullable', 'numeric', 'between:1,25'], 'sim_route' => ['nullable', 'string', 'max:255']],
             ['sim_speed.numeric' => 'Kecepatan simulasi harus berupa angka.', 'sim_speed.between' => 'Kecepatan simulasi harus 1–25 knot.']);
         $vessels = $passages->vessels();
         if ($vesselId !== null && ! isset($vessels[$vesselId])) {
@@ -39,6 +39,11 @@ class ReportAnalysisController extends Controller
         $fleet = $vesselId ? [] : $passages->fleet($start, $end);
         $vessel = $vesselId ? $passages->forVessel($vesselId, $start, $end) : null;
         $simNormal = $vessel === null ? null : app(SpeedFuelSimulation::class)->normal($vessel['sea_rows']);
+        // Rute simulasi: punya jarak dan BBM dari pelayaran lengkap, urut seperti tabel rute (tersering dulu).
+        // Rute yang tidak ada pada kapal dan tanggal ini (tautan lama) jatuh ke rute tersering.
+        $simRoutes = $vessel === null ? [] : array_values(array_filter($vessel['routes'], fn ($route) => $route['distance_median'] > 0
+            && $route['fuel_mfo_median'] !== null && $route['fuel_hsd_median'] !== null && max($route['fuel_mfo_median'], $route['fuel_hsd_median']) >= 1));
+        $simRoute = collect($simRoutes)->first(fn ($route) => $route['origin'].'|'.$route['destination'] === ($sim['sim_route'] ?? null), $simRoutes[0] ?? null);
         // Tombol fleet: fleet yang punya kapal ber-At Sea pada periode, ditambah fleet yang sedang dipilih.
         $present = array_map(fn ($row) => $row['fleet'] ?? 'tanpa', $fleet);
 
@@ -46,25 +51,14 @@ class ReportAnalysisController extends Controller
             'start' => $start->toDateString(), 'end' => $end->toDateString(),
             'vessels' => $vessels, 'vesselId' => $vesselId,
             'vessel' => $vessel, 'sim' => $sim,
-            'simulation' => $vessel !== null && isset($sim['sim_speed']) ? $this->simulate($vessel, (float) $sim['sim_speed']) : null,
-            'simNormal' => $simNormal,
+            'simulation' => $vessel !== null && isset($sim['sim_speed']) ? app(SpeedFuelSimulation::class)->simulate($vessel['sea_rows'], (float) $sim['sim_speed']) : null,
+            'simNormal' => $simNormal, 'simRoutes' => $simRoutes, 'simRoute' => $simRoute,
             'evidence' => $vessel === null ? null : VesselEvidence::of($vessel),
             'fleet' => $fleetFilter === null ? $fleet : array_values(array_filter($fleet, fn ($row) => ($row['fleet'] ?? 'tanpa') === $fleetFilter)),
             'fleetCodes' => array_values(array_filter([...VesselPassages::FLEETS, 'tanpa'],
                 fn ($code) => in_array($code, $present, true) || $code === $fleetFilter)),
             'fleetFilter' => $fleetFilter,
         ]);
-    }
-
-    /** Simulasi kecepatan halaman kapal: satu kecepatan untuk semua rute, jarak dari jarak per pelayaran rute. */
-    private function simulate(array $vessel, float $speed): array
-    {
-        $distances = [];
-        foreach ($vessel['routes'] as $route) {
-            $distances[$route['origin'].'|'.$route['destination']] = $route['distance_median'];
-        }
-
-        return app(SpeedFuelSimulation::class)->simulate($vessel['sea_rows'], $speed, $distances);
     }
 
     public function checks(Request $request, MaritimeReportService $service)

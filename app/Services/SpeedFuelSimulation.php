@@ -17,33 +17,39 @@ final class SpeedFuelSimulation
     /** Laporan berlayar penuh: satu hari layar, supaya BBM per jam tidak tergeser laporan pendek. */
     private const FULL_DAY_HOURS = [20, 25];
 
-    /**
-     * @param  array<int, array<string, mixed>>  $rows  baris AtSeaAssessment satu kapal
-     * @param  array<string, ?float>  $distances  kunci rute "ASAL|TUJUAN" => jarak per pelayaran (NM)
-     */
-    public function simulate(array $rows, float $speed, array $distances): array
+    /** @param  array<int, array<string, mixed>>  $rows  baris AtSeaAssessment satu kapal */
+    public function simulate(array $rows, float $speed): array
     {
         $normal = $this->normal($rows);
         $result = ['status' => 'none', 'speed' => $speed, 'steady_reports' => count($this->steady($rows)), 'normal' => null, 'factor' => null,
-            'far' => false, 'per_hour' => null, 'per_24h' => null, 'per_nm' => null, 'me_per_nm' => null, 'routes' => []];
+            'far' => false, 'per_hour' => null, 'per_24h' => null, 'per_nm' => null, 'me_per_nm' => null];
         if ($normal === null) {
             return $result;
         }
         $at = $this->at($normal, $speed);
-        $base = $this->at($normal, $normal['speed'])['per_hour'];
-        $routes = [];
-        foreach ($distances as $key => $nm) {
-            // 'normal' = jarak yang sama pada kecepatan normal, pembanding selisih jam dan BBM per pelayaran.
-            $routes[$key] = $nm === null ? null : ['nm' => $nm, 'hours' => $nm / $speed, 'days' => $nm / $speed / 24]
-                + array_map(fn ($perHour) => $perHour * $nm / $speed, $at['per_hour'])
-                + ['normal' => ['hours' => $nm / $normal['speed']] + array_map(fn ($perHour) => $perHour * $nm / $normal['speed'], $base)];
-        }
 
-        return ['status' => 'ok', 'normal' => $normal, 'far' => abs($speed - $normal['speed']) > self::FAR_KNOTS, 'routes' => $routes]
+        return ['status' => 'ok', 'normal' => $normal, 'far' => abs($speed - $normal['speed']) > self::FAR_KNOTS]
             + array_intersect_key($at, array_flip(['factor', 'per_hour', 'per_24h', 'per_nm', 'me_per_nm'])) + $result;
     }
 
-    /** BBM pada satu kecepatan dari titik normal: per jam, per 24 jam, per NM, dan per 1.000 NM. */
+    /**
+     * Satu pelayaran rute pada satu kecepatan. Pada kecepatan normal BBM-nya = nilai tengah pelayaran lengkap rute itu (seperti di tabel
+     * rute), karena pelayaran nyata juga memuat hari berangkat dan tiba yang tidak ada di titik normal; kecepatan lain menambah selisih
+     * rumus (BBM per jam × lama) dari kecepatan normal, tidak sampai di bawah nol.
+     *
+     * @param  array  $route  rute VesselPassages: distance_median, fuel_mfo_median, fuel_hsd_median
+     */
+    public function trip(array $normal, array $route, float $speed): array
+    {
+        $formula = fn (float $at) => array_map(fn ($perHour) => $perHour * $route['distance_median'] / $at, $this->at($normal, $at)['per_hour']);
+        [$now, $base] = [$formula($speed), $formula($normal['speed'])];
+
+        return ['speed' => $speed, 'hours' => $route['distance_median'] / $speed,
+            'mfo' => max(0.0, $route['fuel_mfo_median'] + $now['mfo'] - $base['mfo']),
+            'hsd' => max(0.0, $route['fuel_hsd_median'] + $now['hsd'] - $base['hsd'])];
+    }
+
+    /** BBM pada satu kecepatan dari titik normal: per jam, per 24 jam, dan per NM. */
     public function at(array $normal, float $speed): array
     {
         $factor = ($speed / $normal['speed']) ** 3;
@@ -52,8 +58,7 @@ final class SpeedFuelSimulation
         $rate = fn (float $scale) => ['total' => ($mfo + $hsd) * $scale, 'mfo' => $mfo * $scale, 'hsd' => $hsd * $scale];
 
         return ['speed' => $speed, 'factor' => $factor, 'per_hour' => $rate(1), 'per_24h' => $rate(24), 'per_nm' => $rate(1 / $speed),
-            'me_per_nm' => ['mfo' => $normal['me_mfo'] * $factor / $speed, 'hsd' => $normal['me_hsd'] * $factor / $speed],
-            'per_1000nm' => ['mfo' => $mfo * 1000 / $speed, 'hsd' => $hsd * 1000 / $speed, 'hours' => 1000 / $speed]];
+            'me_per_nm' => ['mfo' => $normal['me_mfo'] * $factor / $speed, 'hsd' => $normal['me_hsd'] * $factor / $speed]];
     }
 
     /**
@@ -87,8 +92,8 @@ final class SpeedFuelSimulation
             'other_hsd' => ($sum('fuel_hsd') - $sum('fuel_me_hsd')) / $hours];
     }
 
-    /** Laporan berlayar penuh yang sah: dasar titik normal, juga titik hari nyata di grafik simulasi. */
-    public function steady(array $rows): array
+    /** Laporan berlayar penuh yang sah: dasar titik normal. */
+    private function steady(array $rows): array
     {
         return array_values(array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && ($row['hsd_ok'] ?? true) && empty($row['me_switched']) && $row['hours_ok']
             && $row['distance_ok'] && $row['nm'] > 0 && $row['speed_used'] !== null

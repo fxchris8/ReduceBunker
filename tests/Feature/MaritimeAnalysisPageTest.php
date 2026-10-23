@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\SeedsMaritimeFixture;
@@ -80,7 +81,7 @@ class MaritimeAnalysisPageTest extends TestCase
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
             ->assertDontSee('data-chart="speed-', false)
-            ->assertSee('MFO hampir nol pada hari berlayar penuh');
+            ->assertSee('MFO hampir nol pada pelayaran rute ini')->assertSee('HSD per pelayaran dan lama pelayaran');
     }
 
     public function test_fleet_summary_cards_add_up_the_listed_vessels(): void
@@ -167,49 +168,77 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSee('Mesin utama pakai HSD di 1 laporan')->assertSee('terutama memakai HSD pada 6 Jun 2026');
     }
 
-    public function test_speed_input_estimates_every_route_with_mfo_and_hsd_apart(): void
+    public function test_speed_input_estimates_one_passage_of_the_route_from_its_real_passages(): void
     {
-        $this->fiveDaysAtTenKnots();
+        $this->departureDayThenFiveFullDays();
 
-        // Normal 10 knot: M/E MFO 20,83 L/jam, A/E MFO 4,17 L/jam, boiler HSD 2,08 L/jam.
-        // Pada 12 knot: MFO 20,83 × 1,728 + 4,17 = 40,17 L/jam (964 L per 24 jam); HSD tetap 2,08 L/jam (50 L per hari);
-        // M/E MFO 36,0 ÷ 12 = 3,0 L/NM. Satu pelayaran lengkap 1.200 NM: 100,0 jam, MFO 4.017 L, HSD 208 L.
+        // Titik normal dari 5 hari penuh (10 knot): M/E MFO 20,83 L/jam, A/E MFO 4,17 L/jam, boiler HSD 2,08 L/jam.
+        // Pelayaran lengkap 1.300 NM dalam 130 jam: MFO 3.250 L, HSD 550 L (hari berangkat memakai HSD 300 L; rumus saja 271 L).
+        // Pada 12 knot: 108,3 jam; MFO 3.250 + (40,17 × 108,3 − 25 × 130) = 4.351 L; HSD 550 + 2,08 × (108,3 − 130) = 505 L.
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_speed=12&'.self::PERIOD)->assertOk()
-            ->assertSee('data-sim-result="mfo_24h">964<', false)->assertSee('data-sim-result="hsd_day">50<', false)
-            ->assertSee('data-sim-result="me_nm">3,0<', false)->assertSee('Titik normal (hari berlayar penuh): 10,0 knot')
-            // Selisih dari kecepatan normal pada jarak yang sama: 120 jam, MFO 25 L/jam × 120 = 3.000 L, HSD 2,08 × 120 = 250 L.
-            ->assertSee('Pada 12,0 knot')->assertSeeInOrder(['data-sim-route', '100,0', '4,2 hari', '−20,0 jam', '4.017', '+1.017', '208', '−42'], false)->assertDontSee('BBM ±')
+            ->assertSee('1.300 NM per pelayaran (dari 1 pelayaran lengkap) · kecepatan normal 10,0 knot dari 5 hari berlayar penuh')
+            ->assertSee('data-sim-result="hours">108,3<', false)->assertSee('21,7 jam lebih cepat')
+            ->assertSee('data-sim-result="mfo">4.351<', false)->assertSee('+1.101 L')
+            ->assertSee('data-sim-result="hsd">505<', false)->assertSee('−45 L')
+            // Simulasi hanya di kartunya; tabel rute tidak lagi punya kolom perkiraan.
+            ->assertDontSee('Pada 12,0 knot · perkiraan')
             // Batas ketepatan hasil uji data selalu menyertai perkiraan.
             ->assertSee('bila titik normal diambil dari bulan lain');
     }
 
-    public function test_speed_effect_table_renders_for_the_normal_point(): void
+    public function test_speed_table_gives_one_passage_at_the_normal_speed_and_one_or_two_knots_either_side(): void
     {
         $this->fiveDaysAtTenKnots();
 
-        // Pada 9 knot: MFO (20,83 × 0,729 + 4,17) ÷ 9 × 1.000 = 2.150 L per 1.000 NM (−14% dari 2.500), HSD 231 L (+11%), 111,1 jam.
+        // 1.200 NM; pada 9 knot 133,3 jam (+13,3), MFO (20,83 × 0,729 + 4,17) × 133,3 = 2.581 L (−419), HSD 2,08 × 133,3 = 278 L (+28).
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
-            ->assertSee('Simulasi kecepatan')->assertSee('data-sim-result="mfo_24h">600<', false)
-            ->assertSeeInOrder(['8,0 knot', '9,0 knot', '10,0 knot', '11,0 knot', '12,0 knot'])
-            ->assertSee('2.150')->assertSee('−14%')->assertSee('+11%')->assertSee('111,1');
+            ->assertSee('Simulasi kecepatan')->assertSee('data-sim-result="mfo">3.000<', false)->assertSee('kecepatan normal')
+            ->assertSee('Satu pelayaran JAKARTA → SURABAYA (1.200 NM); selisih terhadap kecepatan normal.')
+            ->assertSeeInOrder(['8,0 knot', '9,0 knot', '133,3', '+13,3', '2.581', '−419', '278', '+28', '10,0 knot · normal', '11,0 knot', '12,0 knot']);
     }
 
-    public function test_speed_trade_off_chart_puts_fuel_against_travel_time(): void
+    public function test_route_chart_puts_fuel_per_passage_against_its_duration(): void
     {
         $this->fiveDaysAtTenKnots();
 
-        // Pada 11 knot, 1.000 NM 9,1 jam lebih singkat; MFO (20,83 × 1,331 + 4,17) ÷ 11 × 1.000 = 2.900 L (+400), HSD 2,08 ÷ 11 × 1.000 = 189 L (−19).
+        // Pada 11 knot: 109,1 jam (10,9 jam lebih singkat); MFO (20,83 × 1,331 + 4,17) × 109,1 = 3.480 L (+480), HSD 2,08 × 109,1 = 227 L (−23).
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
-            ->assertSee('data-speed-tradeoff', false)->assertDontSee('data-speed-index', false)->assertDontSee('HSD · Waktu tempuh')
-            ->assertSee('Lebih cepat 1 knot (11,0 knot): 9,1 jam lebih singkat per 1.000 NM, MFO +400 L, HSD −19 L.')
-            ->assertSee('Waktu tempuh per 1.000 NM (jam)')->getContent();
+            ->assertSee('MFO per pelayaran dan lama pelayaran')
+            ->assertSee('Lebih cepat 1 knot (11,0 knot): 10,9 jam lebih singkat, MFO +480 L, HSD −23 L per pelayaran.')
+            ->assertSee('Pelayaran nyata di rute ini (1), disetarakan ke 1.200 NM')
+            ->assertSee('Lama pelayaran (jam): makin ke kiri makin cepat.')->assertDontSee('data-speed-tradeoff', false)->getContent();
 
-        // Satu panel per jenis BBM: lima kecepatan tabel di garis rumus dan lima hari berlayar penuh yang sebenarnya.
-        foreach (['mfo', 'hsd'] as $fuel) {
-            preg_match('#data-tradeoff-panel="'.$fuel.'".*?(?=data-tradeoff-panel=|</figure>)#s', $html, $panel);
-            $this->assertSame(5, substr_count($panel[0], 'data-tradeoff-speed="'), $fuel);
-            $this->assertSame(5, substr_count($panel[0], 'data-day="'), $fuel);
-        }
+        // Lima kecepatan tabel di garis perkiraan dan satu pelayaran nyata.
+        $this->assertSame(5, substr_count($html, 'data-trip-speed="'));
+        $this->assertSame(1, substr_count($html, 'data-passage-dot="'));
+    }
+
+    public function test_route_buttons_choose_the_route_and_keep_the_speed(): void
+    {
+        $this->fiveRoutes();
+
+        // Urutan seperti tabel rute: sama-sama 1 pelayaran, lalu hari di laut terbanyak.
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('1.440 NM per pelayaran')->getContent();
+        preg_match_all('#data-sim-route-chip="([^"]+)" aria-current="(true|false)"#', $html, $chips);
+        $this->assertSame(['JAKARTA|SURABAYA', 'SURABAYA|MAKASSAR', 'MAKASSAR|BALIKPAPAN', 'BALIKPAPAN|SAMARINDA'], $chips[1]);
+        $this->assertSame(['true', 'false', 'false', 'false'], $chips[2]);
+        // Rute kelima ada di daftar "Rute lain".
+        preg_match_all('#data-sim-route-option="([^"]+)"#', $html, $options);
+        $this->assertSame(['SAMARINDA|BANJARMASIN'], $options[1]);
+        // Rute terpilih ada di tombol, jadi daftarnya tidak menampilkan rute lain seolah terpilih.
+        $this->assertStringContainsString('<option value="" disabled selected>Rute lain…</option>', $html);
+
+        // 1.200 NM pada 12 knot: 100,0 jam. Tombol kecepatan membawa rutenya, tombol rute membawa kecepatannya.
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_route=SURABAYA%7CMAKASSAR&sim_speed=12&'.self::PERIOD)->assertOk()
+            ->assertSee('1.200 NM per pelayaran')->assertSee('data-sim-result="hours">100,0<', false)->getContent();
+        $this->assertMatchesRegularExpression('#data-sim-route-chip="SURABAYA\|MAKASSAR" aria-current="true"#', $html);
+        $this->assertMatchesRegularExpression('#href="[^"]*sim_route=SURABAYA%7CMAKASSAR[^"]*"[^>]*data-speed-preset="11"#', $html);
+        $this->assertMatchesRegularExpression('#href="[^"]*sim_speed=12[^"]*"[^>]*data-sim-route-chip="JAKARTA\|SURABAYA"#', $html);
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_route=SAMARINDA%7CBANJARMASIN&'.self::PERIOD)->assertOk()
+            ->assertSee('480 NM per pelayaran')->assertSee('data-sim-route-option="SAMARINDA|BANJARMASIN" selected', false)
+            ->assertDontSee('disabled selected>Rute lain', false);
     }
 
     public function test_speed_far_from_normal_is_warned(): void
@@ -220,7 +249,7 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSee('jauh dari kecepatan normal');
     }
 
-    public function test_route_without_distance_says_so_in_its_result_line(): void
+    public function test_no_complete_passage_means_no_passage_estimate(): void
     {
         DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
         $this->fixtureVessel('FIX', 'SPIL FIXTURE');
@@ -230,7 +259,7 @@ class MaritimeAnalysisPageTest extends TestCase
         }
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_speed=12&'.self::PERIOD)->assertOk()
-            ->assertSee('jarak belum ada');
+            ->assertSee('Belum ada pelayaran lengkap dengan jarak dan BBM sah')->assertDontSee('data-sim-result', false);
     }
 
     public function test_not_enough_history_gives_no_estimate(): void
@@ -250,12 +279,13 @@ class MaritimeAnalysisPageTest extends TestCase
         }
     }
 
-    public function test_old_route_and_distance_parameters_are_ignored(): void
+    public function test_unknown_route_falls_back_to_the_most_sailed_route_and_old_distance_is_ignored(): void
     {
         $this->fiveDaysAtTenKnots();
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_speed=12&sim_nm=300&sim_route=X%7CY&'.self::PERIOD)->assertOk()
-            ->assertSeeInOrder(['data-sim-route', '100,0'], false)->assertDontSee('300 NM');
+            ->assertSee('data-sim-route-chip="JAKARTA|SURABAYA" aria-current="true"', false)
+            ->assertSee('data-sim-result="hours">100,0<', false)->assertDontSee('300 NM');
     }
 
     public function test_vessel_page_has_only_a_date_filter_and_a_way_back(): void
@@ -563,6 +593,31 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->fixtureVessel('FIX', 'SPIL FIXTURE');
         foreach (['2026-06-01' => 1500, '2026-06-02' => 1260, '2026-06-03' => 1020, '2026-06-04' => 780, '2026-06-05' => 540] as $date => $toGo) {
             $this->day('FIX', $date, ['distance_to_go' => $toGo]);
+        }
+    }
+
+    /** 1 Juni hari berangkat (10 jam, 100 NM, HSD boiler 300 L), lalu 5 hari penuh 10 knot: satu pelayaran lengkap 1.300 NM. */
+    private function departureDayThenFiveFullDays(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        $this->day('FIX', '2026-06-01', ['distance_to_go' => 1600, 'steam_time' => 10, 'steam_dist' => 100, 'me_mfo' => 200, 'ae_mfo' => 50, 'boiler_hsd' => 300]);
+        foreach (['2026-06-02' => 1360, '2026-06-03' => 1120, '2026-06-04' => 880, '2026-06-05' => 640, '2026-06-06' => 400] as $date => $toGo) {
+            $this->day('FIX', $date, ['distance_to_go' => $toGo]);
+        }
+    }
+
+    /** Juni: lima rute berurutan, masing-masing satu pelayaran lengkap 6, 5, 4, 3, 2 hari (240 NM per hari). */
+    private function fiveRoutes(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        $date = Carbon::parse('2026-06-01');
+        foreach ([['JAKARTA', 'SURABAYA', 6], ['SURABAYA', 'MAKASSAR', 5], ['MAKASSAR', 'BALIKPAPAN', 4], ['BALIKPAPAN', 'SAMARINDA', 3], ['SAMARINDA', 'BANJARMASIN', 2]] as [$from, $to, $days]) {
+            foreach (range(1, $days) as $day) {
+                $this->day('FIX', $date->toDateString(), ['departure' => $from, 'destination' => $to, 'distance_to_go' => ($days - $day) * 240 + 60]);
+                $date->addDay();
+            }
         }
     }
 

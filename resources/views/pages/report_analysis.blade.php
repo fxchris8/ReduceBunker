@@ -730,6 +730,8 @@
             $typed = $simulation && $simulation['status'] === 'ok' ? $simulation['speed'] : null;
             $simOn = $typed !== null;
             $speedValue = static fn (float $speed) => rtrim(rtrim(sprintf('%.2F', $speed), '0'), '.');
+            $routeName = static fn (array $route) => ($route['origin'] ?: 'asal tidak tertulis').' → '.($route['destination'] ?: 'tujuan tidak tertulis');
+            $routeKey = static fn (array $route) => $route['origin'].'|'.$route['destination'];
         @endphp
         <section id="simulasi" aria-labelledby="sim-title" class="rounded border border-gray-200 bg-white px-6 py-5" data-simulation-card>
             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -740,17 +742,19 @@
                 @if($simNormal)
                     @php
                         $normal = $simNormal;
-                        $base = $simService->at($normal, $normal['speed']);
-                        $current = $simOn ? $simService->at($normal, $typed) : $base;
+                        $current = $simService->at($normal, $simOn ? $typed : $normal['speed']);
                         $ratio = $simOn ? '('.$fmt($typed).' ÷ '.$fmt($normal['speed']).')³' : '(kecepatan ÷ '.$fmt($normal['speed']).')³';
                     @endphp
                     <details class="relative" data-calc="simulation">
                         <summary class="{{ $popoverSummary }}">Cara hitung</summary>
                         <ul class="{{ $popoverPanel }} list-disc space-y-1.5 pl-8">
                             <li>Titik normal dari laporan berlayar penuh (20–25 jam) yang sah pada tanggal yang dipilih: {{ $normal['reports'] }} laporan, kecepatan nilai tengah {{ $fmt($normal['speed']) }} knot. Hari yang kebetulan cepat tidak dipakai sebagai patokan, karena di laporan mesin banyak kapal ditulis pada setelan tetap dan kecepatannya naik karena arus.</li>
-                            <li>MFO mesin utama: {{ $fmt($normal['me_mfo'], 1) }} L/jam pada {{ $fmt($normal['speed']) }} knot × {{ $ratio }}@if($simOn) = {{ $fmt($normal['me_mfo'] * $current['factor'], 1) }} L/jam @endif; MFO mesin bantu dan boiler tetap {{ $fmt($normal['other_mfo'], 1) }} L/jam.@if($simOn) Jumlah {{ $fmt($current['per_hour']['mfo'], 1) }} L/jam × 24 = {{ $fmt($current['per_24h']['mfo'], 0) }} L.@endif</li>
-                            <li>HSD mesin bantu, boiler, dan genset menyala terus: tetap {{ $fmt($normal['other_hsd'], 1) }} L/jam ({{ $fmt($normal['other_hsd'] * 24, 0) }} L per hari).@if($normal['me_hsd'] > 0) HSD mesin utama {{ $fmt($normal['me_hsd'], 1) }} L/jam ikut dikali {{ $ratio }}@if($simOn) = {{ $fmt($normal['me_hsd'] * $current['factor'], 1) }} L/jam @endif.@endif</li>
-                            <li>Tiap rute: lama = jarak per pelayaran ÷ kecepatan; MFO dan HSD = per jam × lama. Makin lambat, MFO turun, tetapi HSD naik karena perjalanan lebih lama.</li>
+                            <li>MFO mesin utama: {{ $fmt($normal['me_mfo'], 1) }} L/jam pada {{ $fmt($normal['speed']) }} knot × {{ $ratio }}@if($simOn) = {{ $fmt($normal['me_mfo'] * $current['factor'], 1) }} L/jam @endif; MFO mesin bantu dan boiler tetap {{ $fmt($normal['other_mfo'], 1) }} L/jam.</li>
+                            <li>HSD mesin bantu, boiler, dan genset menyala terus: tetap {{ $fmt($normal['other_hsd'], 1) }} L/jam.@if($normal['me_hsd'] > 0) HSD mesin utama {{ $fmt($normal['me_hsd'], 1) }} L/jam ikut dikali {{ $ratio }}@if($simOn) = {{ $fmt($normal['me_hsd'] * $current['factor'], 1) }} L/jam @endif.@endif</li>
+                            @if($simRoute)
+                                <li>Satu pelayaran {{ $routeName($simRoute) }}: lama = {{ $fmt($simRoute['distance_median'], 0) }} NM ÷ kecepatan. Pada kecepatan normal, MFO dan HSD = nilai tengah pelayaran lengkap rute ini ({{ $fmt($simRoute['fuel_mfo_median'], 0) }} L dan {{ $fmt($simRoute['fuel_hsd_median'], 0) }} L, seperti di tabel rute), karena pelayaran nyata juga memuat hari berangkat dan tiba. Kecepatan lain menambah selisih BBM per jam × lama dari kecepatan normal. Makin lambat, MFO turun, tetapi HSD naik karena perjalanan lebih lama.</li>
+                                <li>Titik abu-abu di grafik: pelayaran lengkap rute ini yang BBM-nya sah, jam dan BBM-nya disetarakan ke {{ $fmt($simRoute['distance_median'], 0) }} NM (dikali {{ $fmt($simRoute['distance_median'], 0) }} ÷ jaraknya). Pelayaran yang jaraknya kurang dari separuh itu tidak digambar.</li>
+                            @endif
                             @if($ev['speed'])
                                 @php $exponent = $ev['speed']['exponent']; @endphp
                                 <li data-speed-data>Di laporan kapal ini, BBM M/E per jam {{ $exponent >= 2 ? 'ikut kecepatan yang ditulis, mendekati rumus' : ($exponent >= 0.5 ? 'hanya sebagian ikut kecepatan yang ditulis' : 'hampir tidak ikut kecepatan yang ditulis') }} (eksponen {{ $fmt($exponent, 2) }} dari {{ $ev['speed']['days'] }} hari berlayar penuh; rumus memakai 3).@if($exponent < 2) Kecepatan laporan naik-turun karena arus dan cuaca sementara setelan mesin tetap, jadi data ini belum bisa membuktikan efek mengubah kecepatan mesin.@endif</li>
@@ -762,6 +766,8 @@
             </div>
             @if(! $simNormal)
                 <p class="mt-2 text-sm text-gray-700" data-simulation="none">Riwayat belum cukup untuk simulasi: {{ $simulation ? $simulation['steady_reports'].' laporan berlayar penuh yang sah, perlu '.\App\Services\SpeedFuelSimulation::MIN_REPORTS : 'perlu sedikitnya '.\App\Services\SpeedFuelSimulation::MIN_REPORTS.' laporan berlayar penuh yang sah' }}. Perlebar tanggal untuk menambah riwayat.</p>
+            @elseif(! $simRoute)
+                <p class="mt-2 text-sm text-gray-700" data-simulation="no-route">Belum ada pelayaran lengkap dengan jarak dan BBM sah, jadi lama dan BBM per pelayaran belum bisa dihitung. Perlebar tanggal untuk menambah riwayat.</p>
             @else
                 @php
                     // Kecepatan pilihan: normal apa adanya, lainnya dibulatkan ke 0,1 knot supaya kecepatan yang tertulis sama dengan yang dihitung.
@@ -769,131 +775,155 @@
                         fn ($speed) => $speed >= 1 && $speed <= 25));
                     $isNormal = fn (float $speed) => abs($speed - $normal['speed']) < 0.006;
                     $isCurrent = fn (float $speed) => $simOn ? abs($speed - $typed) < 0.006 : $isNormal($speed);
-                    $results = [
-                        'mfo_24h' => ['label' => 'MFO per 24 jam layar', 'unit' => 'L', 'decimals' => 0, 'now' => $current['per_24h']['mfo'], 'from' => $base['per_24h']['mfo']],
-                        'hsd_day' => ['label' => 'HSD per hari', 'unit' => 'L', 'decimals' => 0, 'now' => $current['per_24h']['hsd'], 'from' => $base['per_24h']['hsd']],
-                        'me_nm' => ['label' => 'BBM M/E per NM'.($meType === 'hsd' ? ' (HSD)' : ''), 'unit' => 'L', 'decimals' => 1, 'now' => $current['me_per_nm'][$meType], 'from' => $base['me_per_nm'][$meType]],
-                    ];
-                    // Persen terhadap kecepatan normal; dasar di bawah 1 L per 1.000 NM tidak diberi persen.
-                    $pct = static fn (float $value, float $from) => $from < 1 ? '—' : (($p = (int) round(($value / $from - 1) * 100)) > 0 ? '+'.$p.'%' : ($p < 0 ? '−'.abs($p).'%' : '0%'));
-                    $signed = static fn (float $value) => ($value > 0 ? '+' : ($value < 0 ? '−' : '')).$fmt(abs($value));
-                    // Jenis BBM yang tidak dipakai kapal ini saat berlayar (< 1 L per 1.000 NM) tidak digambar.
-                    $fuels = array_filter(['mfo' => 'MFO', 'hsd' => 'HSD'], fn ($fuel) => $base['per_1000nm'][$fuel] >= 1, ARRAY_FILTER_USE_KEY);
-                    // Grafik BBM terhadap waktu tempuh, per 1.000 NM: garis = rumus (tiap 0,5 knot dalam ±3 knot dari normal), titik berwarna = kecepatan
-                    // di tabel, titik abu-abu = hari berlayar penuh yang sebenarnya (dasar yang sama dengan titik normal). Satu panel per jenis BBM.
-                    $curve = $simService->curve($normal, $typed);
-                    $hoursAt = array_map(fn ($point) => $point['per_1000nm']['hours'], $curve);
-                    [$xLo, $xHi] = [min($hoursAt), max($hoursAt)];
-                    $steadyDays = $simService->steady($vessel['sea_rows']);
-                    $realDays = array_values(array_filter(array_map(fn ($row) => ['date' => $row['date'], 'knots' => $row['nm'] / $row['hours'],
-                        'hours' => $row['hours'] / $row['nm'] * 1000, 'mfo' => $row['fuel_mfo'] / $row['nm'] * 1000, 'hsd' => $row['fuel_hsd'] / $row['nm'] * 1000], $steadyDays),
-                        fn ($realDay) => $realDay['hours'] >= $xLo && $realDay['hours'] <= $xHi));
+                    $selectedKey = $routeKey($simRoute);
+                    $distance = $simRoute['distance_median'];
+                    $trip = fn (float $speed) => $simService->trip($normal, $simRoute, $speed);
+                    $base = $trip($normal['speed']);
+                    $now = $simOn ? $trip($typed) : $base;
+                    $atNormal = ! $simOn || $isNormal($typed);
+                    $simLink = fn (array $query) => route('report.analysis', ['vessel_id' => $vesselId] + $period + array_filter(['fleet' => $fleetFilter]) + $query).'#simulasi';
+                    $signed = static fn (float $value, int $decimals) => (($rounded = round($value, $decimals)) > 0 ? '+' : ($rounded < 0 ? '−' : '')).$fmt(abs($rounded), $decimals);
+                    // Jenis BBM yang hampir tidak dipakai pada pelayaran rute ini (kurang dari 1 L) tidak ditampilkan.
+                    $fuels = array_filter(['mfo' => 'MFO', 'hsd' => 'HSD'], fn ($fuel) => $base[$fuel] >= 1, ARRAY_FILTER_USE_KEY);
+                    $tiles = ['hours' => ['label' => 'Lama pelayaran', 'unit' => 'jam', 'decimals' => 1]]
+                        + array_map(fn ($name) => ['label' => $name.' per pelayaran', 'unit' => 'L', 'decimals' => 0], $fuels);
+                    // Grafik: BBM mesin utama per pelayaran terhadap lama pelayaran. Garis = perkiraan tiap 0,5 knot dalam ±3 knot dari normal;
+                    // titik abu-abu = pelayaran lengkap ber-BBM sah, disetarakan ke jarak rute; yang jaraknya di bawah separuh jarak rute tidak dipakai.
+                    $chartFuel = isset($fuels[$meType]) ? $meType : array_key_first($fuels);
+                    $curveTrips = array_map(fn ($point) => $trip($point['speed']), $simService->curve($normal, $typed));
+                    [$xLo, $xHi] = [min(array_column($curveTrips, 'hours')), max(array_column($curveTrips, 'hours'))];
+                    $passages = collect($simRoute['items'])->filter(fn ($passage) => $passage['median_eligible'] && $passage['fuel_ok'] && ($chartFuel === 'mfo' || $passage['hsd_ok'])
+                        && $passage['hours'] > 0 && $passage['distance'] >= $distance / 2)
+                        ->map(fn ($passage) => ['start' => $passage['start'], 'knots' => $passage['distance'] / $passage['hours'],
+                            'hours' => $passage['hours'] * $distance / $passage['distance'], 'fuel' => $passage['fuel_'.$chartFuel] * $distance / $passage['distance']]);
+                    $drawn = $passages->filter(fn ($passage) => $passage['hours'] >= $xLo && $passage['hours'] <= $xHi)->values();
                     $xScale = \App\Services\ChartScale::ticks($xLo, $xHi, 5);
                     $sx = fn (float $hours) => round(\App\Services\ChartScale::share($hours, $xScale['lo'], $xScale['hi']), 2);
-                    $panels = [];
-                    foreach ($fuels as $fuel => $fuelName) {
-                        $values = [...array_map(fn ($point) => $point['per_1000nm'][$fuel], $curve), ...array_column($realDays, $fuel)];
-                        $yScale = \App\Services\ChartScale::ticks(min($values), max($values), 4);
-                        $panels[$fuel] = ['name' => $fuelName, 'ticks' => $yScale['ticks'],
-                            'y' => fn (float $value) => round(100 - \App\Services\ChartScale::share($value, $yScale['lo'], $yScale['hi']), 2)];
-                    }
-                    // Satu knot lebih cepat dari normal (baris tabel yang sama): berapa jam lebih singkat dan berapa BBM bertambah atau berkurang per 1.000 NM.
+                    $chartValues = [...array_column($curveTrips, $chartFuel), ...$drawn->pluck('fuel')->all()];
+                    $yScale = \App\Services\ChartScale::ticks(min($chartValues), max($chartValues), 4);
+                    $sy = fn (float $value) => round(100 - \App\Services\ChartScale::share($value, $yScale['lo'], $yScale['hi']), 2);
+                    // Satu knot lebih cepat dari normal (baris tabel yang sama): berapa jam lebih singkat dan berapa BBM bertambah atau berkurang per pelayaran.
                     $fasterSpeed = round($normal['speed'] + 1, 1);
-                    $faster = $simService->at($normal, $fasterSpeed)['per_1000nm'];
+                    $faster = $trip($fasterSpeed);
                     $litres = static fn (float $value) => ($value >= 0.5 ? '+' : ($value <= -0.5 ? '−' : '')).$fmt(abs($value), 0).' L';
                 @endphp
-                <p class="mt-1.5 text-sm text-gray-600">Titik normal (hari berlayar penuh): {{ $fmt($normal['speed']) }} knot, dari {{ $normal['reports'] }} laporan.</p>
-                <div class="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-x-9 gap-y-6">
-                    <div class="min-w-0 space-y-4">
-                        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Pilih kecepatan dalam knot">
-                            @foreach($presets as $speed)
-                                <a href="{{ route('report.analysis', ['vessel_id' => $vesselId] + $period + array_filter(['fleet' => $fleetFilter]) + ['sim_speed' => $speedValue($speed)]) }}#simulasi" data-speed-preset="{{ $speedValue($speed) }}" aria-current="{{ $isCurrent($speed) ? 'true' : 'false' }}"
-                                   class="inline-flex min-h-[40px] min-w-[4.75rem] items-center justify-center rounded border px-3 text-sm font-semibold tabular-nums {{ $isCurrent($speed) ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-800 hover:border-gray-500' }}">{{ $fmt($speed) }}{{ $isNormal($speed) ? ' normal' : '' }}</a>
+                <div class="mt-4 space-y-2">
+                    <div class="flex items-start gap-2" role="group" aria-label="Pilih rute">
+                        <span class="w-32 shrink-0 text-xs font-semibold leading-10 text-gray-600">Rute</span>
+                        <div class="flex flex-wrap items-center gap-2">
+                            @foreach(array_slice($simRoutes, 0, 4) as $route)
+                                <a href="{{ $simLink(array_filter(['sim_route' => $routeKey($route), 'sim_speed' => $simOn ? $speedValue($typed) : null])) }}" data-sim-route-chip="{{ $routeKey($route) }}" aria-current="{{ $routeKey($route) === $selectedKey ? 'true' : 'false' }}"
+                                   class="inline-flex min-h-[40px] items-center rounded-full border px-3.5 text-sm font-semibold {{ $routeKey($route) === $selectedKey ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-700 hover:border-gray-500' }}">{{ $routeName($route) }}</a>
                             @endforeach
-                            <form method="GET" action="{{ route('report.analysis') }}#simulasi" class="flex items-center gap-1.5" aria-label="Kecepatan lain">
-                                <input type="hidden" name="vessel_id" value="{{ $vesselId }}">
-                                <input type="hidden" name="start_date" value="{{ $start }}">
-                                <input type="hidden" name="end_date" value="{{ $end }}">
-                                @if($fleetFilter)<input type="hidden" name="fleet" value="{{ $fleetFilter }}">@endif
-                                <label class="sr-only" for="sim-speed">Kecepatan lain (knot)</label>
-                                <input id="sim-speed" type="number" name="sim_speed" step="0.1" min="1" max="25" required value="{{ $sim['sim_speed'] ?? '' }}" placeholder="lain"
-                                       class="h-10 w-20 rounded border border-gray-300 px-2 text-sm">
-                                <button type="submit" class="h-10 rounded border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800 hover:bg-gray-50">Hitung</button>
-                            </form>
+                            @if(count($simRoutes) > 4)
+                                <form method="GET" action="{{ route('report.analysis') }}#simulasi" class="flex items-center gap-1.5">
+                                    <input type="hidden" name="vessel_id" value="{{ $vesselId }}">
+                                    <input type="hidden" name="start_date" value="{{ $start }}">
+                                    <input type="hidden" name="end_date" value="{{ $end }}">
+                                    @if($fleetFilter)<input type="hidden" name="fleet" value="{{ $fleetFilter }}">@endif
+                                    @if($simOn)<input type="hidden" name="sim_speed" value="{{ $speedValue($typed) }}">@endif
+                                    <label class="sr-only" for="sim-route">Rute lain</label>
+                                    <select id="sim-route" name="sim_route" required class="h-10 max-w-[26rem] rounded border border-gray-300 bg-white px-2 text-sm text-gray-800">
+                                        <option value="" disabled @selected(! in_array($selectedKey, array_map($routeKey, array_slice($simRoutes, 4)), true))>Rute lain…</option>
+                                        @foreach(array_slice($simRoutes, 4) as $route)
+                                            <option value="{{ $routeKey($route) }}" data-sim-route-option="{{ $routeKey($route) }}" @selected($routeKey($route) === $selectedKey)>{{ $routeName($route) }} · {{ $route['passages'] }} pelayaran</option>
+                                        @endforeach
+                                    </select>
+                                    <button type="submit" class="h-10 rounded border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800 hover:bg-gray-50">Pilih rute lain</button>
+                                </form>
+                            @endif
                         </div>
-                        @if($simOn && $simulation['far'])<p class="text-sm font-semibold text-amber-800" data-sim-far>Kecepatan ini jauh dari kecepatan normal ({{ $fmt($normal['speed']) }} knot); perkiraan kurang bisa dipercaya.</p>@endif
-                        <dl class="grid grid-cols-[repeat(auto-fit,minmax(min(150px,100%),1fr))] gap-2.5">
-                            @foreach($results as $key => $result)
-                                @php $change = $result['from'] > 0 ? $result['now'] / $result['from'] - 1 : 0; @endphp
+                    </div>
+                    <p class="pl-[8.5rem] text-sm text-gray-600" data-sim-route-info>{{ $fmt($distance, 0) }} NM per pelayaran ({{ $simRoute['complete_passages'] === 1 ? 'dari 1 pelayaran lengkap' : 'nilai tengah '.$simRoute['complete_passages'].' pelayaran lengkap' }}) · kecepatan normal {{ $fmt($normal['speed']) }} knot dari {{ $normal['reports'] }} hari berlayar penuh</p>
+                    <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Pilih kecepatan dalam knot">
+                        <span class="w-32 shrink-0 text-xs font-semibold text-gray-600">Kecepatan (knot)</span>
+                        @foreach($presets as $speed)
+                            <a href="{{ $simLink(['sim_route' => $selectedKey, 'sim_speed' => $speedValue($speed)]) }}" data-speed-preset="{{ $speedValue($speed) }}" aria-current="{{ $isCurrent($speed) ? 'true' : 'false' }}"
+                               class="inline-flex min-h-[40px] min-w-[4.75rem] items-center justify-center rounded border px-3 text-sm font-semibold tabular-nums {{ $isCurrent($speed) ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-800 hover:border-gray-500' }}">{{ $fmt($speed) }}{{ $isNormal($speed) ? ' normal' : '' }}</a>
+                        @endforeach
+                        <form method="GET" action="{{ route('report.analysis') }}#simulasi" class="flex items-center gap-1.5" aria-label="Kecepatan lain">
+                            <input type="hidden" name="vessel_id" value="{{ $vesselId }}">
+                            <input type="hidden" name="start_date" value="{{ $start }}">
+                            <input type="hidden" name="end_date" value="{{ $end }}">
+                            @if($fleetFilter)<input type="hidden" name="fleet" value="{{ $fleetFilter }}">@endif
+                            <input type="hidden" name="sim_route" value="{{ $selectedKey }}">
+                            <label class="sr-only" for="sim-speed">Kecepatan lain (knot)</label>
+                            <input id="sim-speed" type="number" name="sim_speed" step="0.1" min="1" max="25" required value="{{ $sim['sim_speed'] ?? '' }}" placeholder="lain"
+                                   class="h-10 w-20 rounded border border-gray-300 px-2 text-sm">
+                            <button type="submit" class="h-10 rounded border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800 hover:bg-gray-50">Hitung</button>
+                        </form>
+                    </div>
+                    @if($simOn && $simulation['far'])<p class="pl-[8.5rem] text-sm font-semibold text-amber-800" data-sim-far>Kecepatan ini jauh dari kecepatan normal ({{ $fmt($normal['speed']) }} knot); perkiraan kurang bisa dipercaya.</p>@endif
+                </div>
+                <div class="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-x-9 gap-y-6">
+                    <div class="min-w-0 space-y-4">
+                        <dl class="grid grid-cols-[repeat(auto-fit,minmax(min(130px,100%),1fr))] gap-2.5">
+                            @foreach($tiles as $key => $tile)
+                                @php $change = $now[$key] - $base[$key]; @endphp
                                 <div class="flex flex-col gap-0.5 rounded border border-gray-200 px-3.5 py-3">
-                                    <dt class="text-xs text-gray-600">{{ $result['label'] }}</dt>
-                                    <dd class="flex items-baseline gap-1"><span class="text-[22px] font-semibold leading-7 text-gray-900" data-sim-result="{{ $key }}">{{ $fmt($result['now'], $result['decimals']) }}</span><span class="text-xs text-gray-600">{{ $result['unit'] }}</span></dd>
-                                    <dd class="text-xs font-semibold {{ ! $simOn || abs($change) < 0.005 ? 'text-gray-600' : ($change > 0 ? 'text-red-700' : 'text-emerald-700') }}">
-                                        @if(! $simOn)titik normal @else{{ abs($change) < 0.005 ? '0%' : ($change > 0 ? '▲ +' : '▼ −').round(abs($change) * 100).'%' }} <span class="font-normal text-gray-600">dari {{ $fmt($result['from'], $result['decimals']) }} {{ $result['unit'] }}</span>@endif
+                                    <dt class="text-xs text-gray-600">{{ $tile['label'] }}</dt>
+                                    <dd class="flex items-baseline gap-1"><span class="text-[22px] font-semibold leading-7 text-gray-900" data-sim-result="{{ $key }}">{{ $fmt($now[$key], $tile['decimals']) }}</span><span class="text-xs text-gray-600">{{ $tile['unit'] }}</span></dd>
+                                    <dd class="text-xs font-semibold {{ $atNormal || abs($change) < 0.005 * $base[$key] ? 'text-gray-600' : ($change > 0 ? 'text-red-700' : 'text-emerald-700') }}">
+                                        @if($atNormal)kecepatan normal @elseif($key === 'hours'){{ $fmt(abs($change)) }} jam {{ $change < 0 ? 'lebih cepat' : 'lebih lama' }} @else{{ $signed($change, 0) }} L @endif
                                     </dd>
                                 </div>
                             @endforeach
                         </dl>
                         @if(count($fuels) < 2)
-                            <p class="text-xs text-gray-600">{{ implode(' dan ', array_diff(['MFO', 'HSD'], $fuels)) }} hampir nol pada hari berlayar penuh (kurang dari 1 L per 1.000 NM), jadi kolomnya tidak ditampilkan.</p>
+                            <p class="text-xs text-gray-600">{{ implode(' dan ', array_diff(['MFO', 'HSD'], $fuels)) }} hampir nol pada pelayaran rute ini (kurang dari 1 L), jadi kolomnya tidak ditampilkan.</p>
                         @endif
                         <table class="w-full text-left text-sm tabular-nums">
-                            <caption class="pb-1.5 text-left text-xs text-gray-600">Per 1.000 NM pada kecepatan normal ± 2 knot; persen terhadap kecepatan normal.</caption>
-                            <thead class="border-b border-gray-300 text-xs font-semibold text-gray-600"><tr><th class="px-2.5 py-2">Kecepatan</th>@foreach($fuels as $fuelName)<th class="px-2.5 py-2 text-right">{{ $fuelName }} (L)</th>@endforeach<th class="px-2.5 py-2 text-right">Waktu (jam)</th></tr></thead>
+                            <caption class="pb-1.5 text-left text-xs text-gray-600">Satu pelayaran {{ $routeName($simRoute) }} ({{ $fmt($distance, 0) }} NM); selisih terhadap kecepatan normal.</caption>
+                            <thead class="border-b border-gray-300 text-xs font-semibold text-gray-600"><tr><th class="px-2.5 py-2">Kecepatan</th><th class="px-2.5 py-2 text-right">Lama (jam)</th>@foreach($fuels as $fuelName)<th class="px-2.5 py-2 text-right">{{ $fuelName }} (L)</th>@endforeach</tr></thead>
                             <tbody>
                                 @foreach($presets as $speed)
-                                    @php $point = $simService->at($normal, $speed); @endphp
+                                    @php $point = $trip($speed); @endphp
                                     <tr class="border-b border-gray-100 {{ $isCurrent($speed) ? 'bg-blue-50 font-semibold' : '' }}">
-                                        <td class="px-2.5 py-2">{{ $fmt($point['speed']) }} knot{{ $isNormal($speed) ? ' · normal' : '' }}</td>
+                                        <td class="px-2.5 py-2">{{ $fmt($speed) }} knot{{ $isNormal($speed) ? ' · normal' : '' }}</td>
+                                        <td class="px-2.5 py-2 text-right">{{ $fmt($point['hours']) }}@unless($isNormal($speed)) <span class="text-xs font-normal text-gray-600">{{ $signed($point['hours'] - $base['hours'], 1) }}</span>@endunless</td>
                                         @foreach($fuels as $fuel => $fuelName)
-                                            <td class="px-2.5 py-2 text-right">{{ $fmt($point['per_1000nm'][$fuel], 0) }}@unless($isNormal($speed)) <span class="text-xs font-normal text-gray-600">{{ $pct($point['per_1000nm'][$fuel], $base['per_1000nm'][$fuel]) }}</span>@endunless</td>
+                                            <td class="px-2.5 py-2 text-right">{{ $fmt($point[$fuel], 0) }}@unless($isNormal($speed)) <span class="text-xs font-normal text-gray-600">{{ $signed($point[$fuel] - $base[$fuel], 0) }}</span>@endunless</td>
                                         @endforeach
-                                        <td class="px-2.5 py-2 text-right">{{ $fmt($point['per_1000nm']['hours']) }}@unless($isNormal($speed)) <span class="text-xs font-normal text-gray-600">{{ $signed($point['per_1000nm']['hours'] - $base['per_1000nm']['hours']) }}</span>@endunless</td>
                                     </tr>
                                 @endforeach
                             </tbody>
                         </table>
                     </div>
-                    <figure class="min-w-0 space-y-2.5" data-speed-tradeoff>
+                    <figure class="min-w-0 space-y-2.5" data-trip-chart>
                         <figcaption class="space-y-1">
-                            <span class="block text-sm font-semibold text-gray-900">BBM dan waktu tempuh, per 1.000 NM</span>
-                            <span class="block text-sm text-gray-700" data-tradeoff-summary>Lebih cepat 1 knot ({{ $fmt($fasterSpeed) }} knot): {{ $fmt($base['per_1000nm']['hours'] - $faster['hours']) }} jam lebih singkat per 1.000 NM, {{ implode(', ', array_map(fn ($fuel) => $fuels[$fuel].' '.$litres($faster[$fuel] - $base['per_1000nm'][$fuel]), array_keys($fuels))) }}.</span>
+                            <span class="block text-sm font-semibold text-gray-900">{{ $fuels[$chartFuel] }} per pelayaran dan lama pelayaran</span>
+                            <span class="block text-sm text-gray-700" data-trip-summary>Lebih cepat 1 knot ({{ $fmt($fasterSpeed) }} knot): {{ $fmt($base['hours'] - $faster['hours']) }} jam lebih singkat, {{ implode(', ', array_map(fn ($fuel) => $fuels[$fuel].' '.$litres($faster[$fuel] - $base[$fuel]), array_keys($fuels))) }} per pelayaran.</span>
                         </figcaption>
                         <ul aria-label="Keterangan grafik" class="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-700">
-                            <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-0.5 w-4 rounded bg-gray-700"></span>Perkiraan rumus; titik = kecepatan di tabel (knot)</li>
-                            <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2 w-2 rounded-full bg-gray-400"></span>Hari berlayar penuh yang sebenarnya ({{ count($realDays) }})</li>
+                            <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-0.5 w-4 rounded" style="background: {{ $colors[$chartFuel] }}"></span>Perkiraan; titik = kecepatan di tabel (knot)</li>
+                            <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2 w-2 rounded-full bg-gray-400"></span>Pelayaran nyata di rute ini ({{ $drawn->count() }}), disetarakan ke {{ $fmt($distance, 0) }} NM</li>
                         </ul>
-                        @foreach($panels as $fuel => $panel)
-                            <div data-tradeoff-panel="{{ $fuel }}">
-                                <p class="text-xs font-semibold text-gray-700">{{ $panel['name'] }} (L per 1.000 NM)</p>
-                                <div class="relative h-[210px]">
-                                    <div class="absolute bottom-9 left-16 right-5 top-5">
-                                        @foreach($panel['ticks'] as $tick)
-                                            <span aria-hidden="true" class="absolute inset-x-0 h-px bg-gray-100" style="top: {{ ($panel['y'])($tick) }}%"></span>
-                                            <span aria-hidden="true" class="absolute right-[calc(100%+8px)] -translate-y-1/2 whitespace-nowrap text-xs tabular-nums text-gray-600" style="top: {{ ($panel['y'])($tick) }}%">{{ $fmt($tick, 0) }}</span>
-                                        @endforeach
-                                        @foreach($realDays as $realDay)
-                                            <span data-day="{{ $realDay['date'] }}" title="{{ $day($realDay['date']) }} · {{ $fmt($realDay['knots']) }} knot: {{ $fmt($realDay['hours']) }} jam, {{ $fmt($realDay[$fuel], 0) }} L per 1.000 NM"
-                                                  class="absolute h-[7px] w-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gray-400/70" style="left: {{ $sx($realDay['hours']) }}%; top: {{ ($panel['y'])($realDay[$fuel]) }}%"></span>
-                                        @endforeach
-                                        <svg aria-hidden="true" viewBox="0 0 1000 1000" preserveAspectRatio="none" class="absolute inset-0 h-full w-full overflow-visible">
-                                            <path d="{{ \App\Services\ChartScale::path(array_map(fn ($point) => [$sx($point['per_1000nm']['hours']), ($panel['y'])($point['per_1000nm'][$fuel])], $curve)) }}" fill="none" stroke="{{ $colors[$fuel] }}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-                                        </svg>
-                                        @foreach($presets as $speed)
-                                            @php $point = $simService->at($normal, $speed)['per_1000nm']; @endphp
-                                            @continue($point['hours'] < $xLo || $point['hours'] > $xHi)
-                                            <span data-tradeoff-speed="{{ $speedValue($speed) }}" title="{{ $fmt($speed) }} knot: {{ $fmt($point['hours']) }} jam, {{ $fmt($point[$fuel], 0) }} L {{ $panel['name'] }} per 1.000 NM"
-                                                  class="absolute h-[10px] w-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 {{ $isCurrent($speed) ? 'ring-gray-900' : 'ring-white' }}" style="left: {{ $sx($point['hours']) }}%; top: {{ ($panel['y'])($point[$fuel]) }}%; background: {{ $colors[$fuel] }}"></span>
-                                            <span aria-hidden="true" class="absolute -translate-x-1/2 -translate-y-[calc(100%+9px)] whitespace-nowrap rounded bg-white/90 px-1 text-[11px] font-semibold tabular-nums text-gray-900" style="left: {{ $sx($point['hours']) }}%; top: {{ ($panel['y'])($point[$fuel]) }}%">{{ $fmt($speed) }}{{ $isNormal($speed) ? ' normal' : '' }}</span>
-                                        @endforeach
-                                        @foreach($xScale['ticks'] as $tick)
-                                            <span aria-hidden="true" class="absolute top-[calc(100%+6px)] -translate-x-1/2 text-xs tabular-nums text-gray-600" style="left: {{ $sx($tick) }}%">{{ $fmt($tick, 0) }}</span>
-                                        @endforeach
-                                    </div>
-                                </div>
+                        <div class="relative h-[280px]">
+                            <div class="absolute bottom-9 left-16 right-5 top-5">
+                                @foreach($yScale['ticks'] as $tick)
+                                    <span aria-hidden="true" class="absolute inset-x-0 h-px bg-gray-100" style="top: {{ $sy($tick) }}%"></span>
+                                    <span aria-hidden="true" class="absolute right-[calc(100%+8px)] -translate-y-1/2 whitespace-nowrap text-xs tabular-nums text-gray-600" style="top: {{ $sy($tick) }}%">{{ $fmt($tick, 0) }}</span>
+                                @endforeach
+                                @foreach($drawn as $passage)
+                                    <span data-passage-dot="{{ $passage['start'] }}" title="Berangkat {{ $day($passage['start']) }} · {{ $fmt($passage['knots']) }} knot: {{ $fmt($passage['hours']) }} jam, {{ $fmt($passage['fuel'], 0) }} L {{ $fuels[$chartFuel] }}"
+                                          class="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gray-400/75" style="left: {{ $sx($passage['hours']) }}%; top: {{ $sy($passage['fuel']) }}%"></span>
+                                @endforeach
+                                <svg aria-hidden="true" viewBox="0 0 1000 1000" preserveAspectRatio="none" class="absolute inset-0 h-full w-full overflow-visible">
+                                    <path d="{{ \App\Services\ChartScale::path(array_map(fn ($point) => [$sx($point['hours']), $sy($point[$chartFuel])], $curveTrips)) }}" fill="none" stroke="{{ $colors[$chartFuel] }}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+                                </svg>
+                                @foreach($presets as $speed)
+                                    @php $point = $trip($speed); @endphp
+                                    @continue($point['hours'] < $xLo || $point['hours'] > $xHi)
+                                    <span data-trip-speed="{{ $speedValue($speed) }}" title="{{ $fmt($speed) }} knot: {{ $fmt($point['hours']) }} jam, {{ $fmt($point[$chartFuel], 0) }} L {{ $fuels[$chartFuel] }}"
+                                          class="absolute h-[11px] w-[11px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 {{ $isCurrent($speed) ? 'ring-gray-900' : 'ring-white' }}" style="left: {{ $sx($point['hours']) }}%; top: {{ $sy($point[$chartFuel]) }}%; background: {{ $colors[$chartFuel] }}"></span>
+                                    <span aria-hidden="true" class="absolute -translate-x-1/2 -translate-y-[calc(100%+9px)] whitespace-nowrap rounded bg-white/90 px-1 text-[11px] font-semibold tabular-nums text-gray-900" style="left: {{ $sx($point['hours']) }}%; top: {{ $sy($point[$chartFuel]) }}%">{{ $fmt($speed) }}{{ $isNormal($speed) ? ' normal' : '' }}</span>
+                                @endforeach
+                                @foreach($xScale['ticks'] as $tick)
+                                    <span aria-hidden="true" class="absolute top-[calc(100%+6px)] -translate-x-1/2 text-xs tabular-nums text-gray-600" style="left: {{ $sx($tick) }}%">{{ $fmt($tick, 0) }}</span>
+                                @endforeach
                             </div>
-                        @endforeach
-                        <p class="text-xs text-gray-600">Waktu tempuh per 1.000 NM (jam): makin ke kiri makin cepat.@if(count($steadyDays) > count($realDays)) {{ count($steadyDays) - count($realDays) }} hari berlayar penuh di luar kecepatan normal ± 3 knot tidak digambar.@endif</p>
+                        </div>
+                        <p class="text-xs text-gray-600">Lama pelayaran (jam): makin ke kiri makin cepat.@if($passages->count() > $drawn->count()) {{ $passages->count() - $drawn->count() }} pelayaran di luar kecepatan normal ± 3 knot tidak digambar.@endif</p>
                     </figure>
                 </div>
             @endif
@@ -902,7 +932,6 @@
         <section id="rute" class="rounded border border-gray-200 bg-white" aria-labelledby="routes-title">
             @php
                 $routeTest = $ev['routes'] === null ? 'kurang' : ($ev['routes']['p'] < 0.05 ? 'nyata' : 'belum-terbukti');
-                $routeName = static fn (array $route) => ($route['origin'] ?: 'asal tidak tertulis').' → '.($route['destination'] ?: 'tujuan tidak tertulis');
                 $tableRates = collect($vessel['routes'])->mapWithKeys(fn ($route) => [$routeName($route) => $route['rates']['per_nm']['me_'.$meType]]);
             @endphp
             <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 px-6 pt-4">
@@ -974,19 +1003,16 @@
                 <p class="px-6 pb-5 pt-4 text-sm text-gray-600">Belum ada pelayaran dari laporan di laut pada tanggal tersebut.{{ $h['short_trips'] ? ' Ada '.$h['short_trips'].' perjalanan pendek tanpa laporan siang di bagian "Data pendukung" di bawah.' : '' }}</p>
             @else
                 @php
-                    // Kolom rute sedikitnya 13rem supaya nama seperti "MAKASSAR → MANOKWARI" tidak terlipat saat kolom simulasi tampil.
-                    $columns = 'grid items-center gap-x-2.5 '.($simOn ? 'grid-cols-[minmax(13rem,2.3fr)_repeat(3,minmax(4.75rem,1fr))_repeat(5,minmax(3.75rem,0.85fr))_repeat(3,minmax(4.4rem,0.95fr))]' : 'grid-cols-[minmax(13rem,2.3fr)_repeat(3,minmax(4.75rem,1fr))_repeat(5,minmax(3.75rem,0.85fr))]');
+                    // Kolom rute sedikitnya 13rem supaya nama seperti "MAKASSAR → MANOKWARI" tidak terlipat.
+                    $columns = 'grid items-center gap-x-2.5 grid-cols-[minmax(13rem,2.3fr)_repeat(3,minmax(4.75rem,1fr))_repeat(5,minmax(3.75rem,0.85fr))]';
                     $dot = fn (string $fuel) => '<span aria-hidden="true" class="mr-1 inline-block h-2 w-2 rounded-full align-middle" style="background: '.$colors[$fuel].'"></span>';
-                    // Selisih dari kecepatan normal pada jarak yang sama, bertanda + / −.
-                    $delta = static fn (float $value, int $decimals) => (($rounded = round($value, $decimals)) > 0 ? '+' : ($rounded < 0 ? '−' : '')).$fmt(abs($rounded), $decimals);
                     $shownRoutes = 10;
                 @endphp
-                <div class="mt-4 overflow-x-auto px-6 pb-3"><div class="{{ $simOn ? 'min-w-[1060px]' : 'min-w-[840px]' }}">
+                <div class="mt-4 overflow-x-auto px-6 pb-3"><div class="min-w-[840px]">
                     <div class="{{ $columns }} pt-1 text-xs font-semibold text-gray-600">
                         <span></span>
                         <span class="col-span-3 border-b border-gray-300 pb-1.5 text-center">Laju BBM (L)</span>
                         <span class="col-span-5 border-b border-gray-300 pb-1.5 text-center">Satu pelayaran · nilai tengah</span>
-                        @if($simOn)<span class="col-span-3 rounded-t border-b border-blue-300 bg-blue-50 pb-1.5 pt-1 text-center text-blue-900" title="Angka kecil = selisih dari kecepatan normal {{ $fmt($simNormal['speed']) }} knot untuk jarak yang sama.">Pada {{ $fmt($typed) }} knot · perkiraan</span>@endif
                     </div>
                     <div class="{{ $columns }} border-b border-gray-300 px-2 py-2 text-xs font-semibold leading-4 text-gray-600">
                         <span>Rute</span>
@@ -998,7 +1024,6 @@
                         <span class="text-right">Kecepatan (knot)</span>
                         <span class="text-right">{!! $dot('mfo') !!}MFO (L)</span>
                         <span class="text-right">{!! $dot('hsd') !!}HSD (L)</span>
-                        @if($simOn)<span class="text-right">Lama (jam)</span><span class="text-right">{!! $dot('mfo') !!}MFO (L)</span><span class="text-right">{!! $dot('hsd') !!}HSD (L)</span>@endif
                     </div>
                     @foreach($vessel['routes'] as $routeIndex => $route)
                         @php $eligible = collect($route['items'])->where('median_eligible', true); @endphp
@@ -1017,16 +1042,6 @@
                                 <span class="text-right">{{ $route['speed_median'] === null ? '—' : $fmt($route['speed_median']) }}@if($route['speed_min'] !== null && $route['speed_min'] !== $route['speed_max'])<span class="block text-xs text-gray-600">{{ $fmt($route['speed_min']) }}–{{ $fmt($route['speed_max']) }}</span>@endif</span>
                                 <span class="text-right" data-passage-fuel="mfo">{{ $fmt($route['fuel_mfo_median'], 0) }}</span>
                                 <span class="text-right" data-passage-fuel="hsd">{{ $fmt($route['fuel_hsd_median'], 0) }}</span>
-                                @if($simOn)
-                                    @php $trip = $simulation['routes'][$route['origin'].'|'.$route['destination']] ?? null; @endphp
-                                    @if($trip)
-                                        <span class="rounded bg-blue-50/70 px-1 text-right" data-sim-route>{{ $fmt($trip['hours']) }}<span class="block text-xs text-gray-600">{{ $fmt($trip['days']) }} hari · {{ $delta($trip['hours'] - $trip['normal']['hours'], 1) }} jam</span></span>
-                                        <span class="rounded bg-blue-50/70 px-1 text-right">{{ $fmt($trip['mfo'], 0) }}<span class="block text-xs text-gray-600">{{ $delta($trip['mfo'] - $trip['normal']['mfo'], 0) }}</span></span>
-                                        <span class="rounded bg-blue-50/70 px-1 text-right">{{ $fmt($trip['hsd'], 0) }}<span class="block text-xs text-gray-600">{{ $delta($trip['hsd'] - $trip['normal']['hsd'], 0) }}</span></span>
-                                    @else
-                                        <span class="col-span-3 rounded bg-blue-50/70 px-1 text-right text-xs text-gray-600" data-sim-route>jarak belum ada (belum ada pelayaran lengkap)</span>
-                                    @endif
-                                @endif
                             </summary>
                             <div class="bg-gray-50 p-3">
                                 <details class="mb-3 rounded border border-gray-200 bg-white p-3 text-xs" data-calc="route">

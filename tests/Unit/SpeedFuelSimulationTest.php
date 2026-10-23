@@ -13,7 +13,7 @@ class SpeedFuelSimulationTest extends TestCase
         $rows[] = $this->row(15.0, ['hours' => 12, 'nm' => 180]);
         $rows[] = $this->row(15.0, ['fuel_ok' => false]);
 
-        $normal = (new SpeedFuelSimulation)->simulate($rows, 10.0, [])['normal'];
+        $normal = (new SpeedFuelSimulation)->simulate($rows, 10.0)['normal'];
 
         $this->assertSame([10.0, 5, 40.0, 0.0, 0.0, 1.0],
             [$normal['speed'], $normal['reports'], $normal['me_mfo'], $normal['me_hsd'], $normal['other_mfo'], $normal['other_hsd']]);
@@ -37,7 +37,7 @@ class SpeedFuelSimulationTest extends TestCase
 
     public function test_main_engine_fuel_scales_with_the_cube_of_speed_and_the_rest_stays(): void
     {
-        $result = (new SpeedFuelSimulation)->simulate($this->week(), 12.0, []);
+        $result = (new SpeedFuelSimulation)->simulate($this->week(), 12.0);
 
         $this->assertEqualsWithDelta(1.728, $result['factor'], 1e-9);
         $this->assertEqualsWithDelta(69.12, $result['per_hour']['mfo'], 1e-9);
@@ -46,49 +46,59 @@ class SpeedFuelSimulationTest extends TestCase
         $this->assertEqualsWithDelta(70.12 / 12, $result['per_nm']['total'], 1e-9);
     }
 
-    public function test_each_route_gets_hours_and_fuel_at_that_speed(): void
+    public function test_a_passage_at_the_normal_speed_is_the_median_passage_of_the_route(): void
     {
-        $routes = (new SpeedFuelSimulation)->simulate($this->week(), 12.0, ['A|B' => 300.0, 'C|D' => null])['routes'];
+        $sim = new SpeedFuelSimulation;
 
-        $this->assertEqualsWithDelta(25.0, $routes['A|B']['hours'], 1e-9);
-        $this->assertEqualsWithDelta(25 * 70.12, $routes['A|B']['total'], 1e-9);
-        $this->assertNull($routes['C|D']);
+        $trip = $sim->trip($sim->normal($this->week()), $this->route(), 10.0);
+
+        // Rumus saja: MFO 40 × 30 = 1.200 L, HSD 1 × 30 = 30 L. Pelayaran nyata memuat hari berangkat dan tiba, jadi angkanya dipakai.
+        $this->assertEqualsWithDelta([10.0, 30.0, 1000.0, 200.0], [$trip['speed'], $trip['hours'], $trip['mfo'], $trip['hsd']], 1e-9);
     }
 
-    public function test_each_route_also_gets_its_hours_and_fuel_at_the_normal_speed(): void
+    public function test_a_passage_at_another_speed_adds_the_formula_difference_to_the_median_passage(): void
     {
-        $routes = (new SpeedFuelSimulation)->simulate($this->week(), 12.0, ['A|B' => 300.0])['routes'];
+        $sim = new SpeedFuelSimulation;
 
-        // Normal 10 knot: 300 NM dalam 30 jam; M/E MFO 40 L/jam, HSD lain 1 L/jam. Pembanding selisih per pelayaran.
-        $this->assertEqualsWithDelta([30.0, 1200.0, 30.0], [$routes['A|B']['normal']['hours'], $routes['A|B']['normal']['mfo'], $routes['A|B']['normal']['hsd']], 1e-9);
+        $trip = $sim->trip($sim->normal($this->week()), $this->route(), 12.0);
+
+        // 300 NM pada 12 knot: 25 jam. MFO 1.000 + (69,12 × 25 − 40 × 30) = 1.528 L; HSD 200 + (1 × 25 − 1 × 30) = 195 L.
+        $this->assertEqualsWithDelta([25.0, 1528.0, 195.0], [$trip['hours'], $trip['mfo'], $trip['hsd']], 1e-9);
+    }
+
+    public function test_a_passage_never_uses_less_than_zero_fuel(): void
+    {
+        $sim = new SpeedFuelSimulation;
+
+        // Pada 8 knot rumus MFO turun 1.200 − 20,48 × 37,5 = 432 L, lebih dari nilai tengah 100 L.
+        $trip = $sim->trip($sim->normal($this->week()), $this->route(['fuel_mfo_median' => 100.0]), 8.0);
+
+        $this->assertSame(0.0, $trip['mfo']);
     }
 
     public function test_speed_far_from_normal_is_flagged(): void
     {
         $sim = new SpeedFuelSimulation;
 
-        $this->assertSame([true, false], [$sim->simulate($this->week(), 13.5, [])['far'], $sim->simulate($this->week(), 12.9, [])['far']]);
+        $this->assertSame([true, false], [$sim->simulate($this->week(), 13.5)['far'], $sim->simulate($this->week(), 12.9)['far']]);
     }
 
     public function test_fewer_than_five_full_day_reports_gives_no_numbers(): void
     {
-        $result = (new SpeedFuelSimulation)->simulate(array_slice($this->week(), 0, 3), 12.0, ['A|B' => 300.0]);
+        $result = (new SpeedFuelSimulation)->simulate(array_slice($this->week(), 0, 3), 12.0);
 
-        $this->assertSame(['none', 3, null, null, []],
-            [$result['status'], $result['steady_reports'], $result['normal'], $result['per_hour'], $result['routes']]);
+        $this->assertSame(['none', 3, null, null],
+            [$result['status'], $result['steady_reports'], $result['normal'], $result['per_hour']]);
     }
 
     /** Lima laporan berlayar penuh sah: M/E MFO 960 L dan A/E HSD 24 L per 24 jam. */
-    public function test_at_matches_simulate_and_gives_per_1000_nm(): void
+    public function test_at_matches_simulate(): void
     {
         $sim = new SpeedFuelSimulation;
         $at = $sim->at($sim->normal($this->week()), 12.0);
 
-        $this->assertEquals($sim->simulate($this->week(), 12.0, [])['per_hour'], $at['per_hour']);
-        // Normal: M/E MFO 40 L/jam, HSD lain 1 L/jam. Pada 12 knot M/E 69,12 L/jam.
-        $this->assertEqualsWithDelta(69.12 * 1000 / 12, $at['per_1000nm']['mfo'], 1e-9);
-        $this->assertEqualsWithDelta(1000 / 12, $at['per_1000nm']['hsd'], 1e-9);
-        $this->assertEqualsWithDelta(1000 / 12, $at['per_1000nm']['hours'], 1e-9);
+        $this->assertEquals($sim->simulate($this->week(), 12.0)['per_hour'], $at['per_hour']);
+        // Normal: M/E MFO 40 L/jam. Pada 12 knot M/E 69,12 L/jam.
         $this->assertEqualsWithDelta(69.12 / 12, $at['me_per_nm']['mfo'], 1e-9);
     }
 
@@ -107,6 +117,12 @@ class SpeedFuelSimulationTest extends TestCase
         $normal = ['speed' => 10.0, 'reports' => 5, 'me_mfo' => 40.0, 'me_hsd' => 0.0, 'other_mfo' => 0.0, 'other_hsd' => 1.0];
         $this->assertContains(12.3, array_column($sim->curve($normal, 12.3), 'speed'));
         $this->assertNotContains(18.0, array_column($sim->curve($normal, 18.0), 'speed'));
+    }
+
+    /** Rute 300 NM; pelayaran lengkapnya bernilai tengah MFO 1.000 L dan HSD 200 L. */
+    private function route(array $changes = []): array
+    {
+        return array_replace(['distance_median' => 300.0, 'fuel_mfo_median' => 1000.0, 'fuel_hsd_median' => 200.0], $changes);
     }
 
     private function week(): array
