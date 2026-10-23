@@ -37,7 +37,7 @@ final class VesselEvidence
         $seed = crc32((string) ($rows[0]['vessel_id'] ?? ''));
 
         $patterns = self::patterns($rows, $fuel);
-        $months = self::months($vessel['months'], $fuel, $patterns);
+        $months = self::months($vessel['months'], $fuel);
 
         return ['me_fuel' => $fuel, 'patterns' => $patterns,
             // Hari yang diperiksa pola angkanya; di bawah MIN_FULL_DAYS halaman menyebut "belum cukup", bukan "tidak ada pola".
@@ -119,14 +119,11 @@ final class VesselEvidence
 
     /**
      * XmR tiga angka BBM per bulan; bulan dengan kurang dari MIN_MONTH_REPORTS laporan sah tidak dihitung (nilainya null).
-     * Kapal yang BBM M/E-nya ditulis dengan angka tetap (patterns) tidak diberi kisaran normal pada BBM M/E per NM dan MFO per 24 jam:
-     * naik-turunnya hanya angka kru, bukan mesin yang lebih boros atau hemat (unmeasured).
      *
      * @param  array  $months  VesselPassages::forVessel()['months']
-     * @param  array  $patterns  hasil patterns()
      * @return array{me_nm: ?array, mfo_24h: ?array, hsd_day: ?array}
      */
-    public static function months(array $months, string $fuel, array $patterns = []): array
+    public static function months(array $months, string $fuel): array
     {
         $enough = fn (array $block) => $block['reports'] >= self::MIN_MONTH_REPORTS;
         $pick = [
@@ -138,9 +135,6 @@ final class VesselEvidence
         foreach ($pick as $metric => $value) {
             $points = array_map(fn (array $month) => ['month' => $month['month'], 'value' => $value($month['rates'])], $months);
             $xmr = self::xmr(array_column(array_filter($points, fn ($point) => $point['value'] !== null), 'value', 'month'));
-            if ($xmr !== null && in_array($metric, self::unmeasured($patterns, $fuel), true)) {
-                $xmr = ['center' => $xmr['center'], 'lower' => null, 'upper' => null, 'signals' => [], 'outside' => [], 'unmeasured' => true];
-            }
             $result[$metric] = $xmr === null ? null : ['points' => $points] + $xmr;
         }
 
@@ -148,7 +142,7 @@ final class VesselEvidence
     }
 
     /** Angka yang memuat BBM M/E yang ditulis dengan angka tetap: BBM M/E per NM, dan MFO per 24 jam atau HSD per hari sesuai BBM mesin utama. */
-    public static function unmeasured(array $patterns, string $fuel): array
+    public static function fixedNumberMetrics(array $patterns, string $fuel): array
     {
         return $patterns === [] ? [] : ['me_nm', $fuel === 'hsd' ? 'hsd_day' : 'mfo_24h'];
     }

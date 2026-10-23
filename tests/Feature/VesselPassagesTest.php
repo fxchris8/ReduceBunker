@@ -577,7 +577,7 @@ class VesselPassagesTest extends TestCase
         $this->assertSame([700.0, 50.0], [$route['fuel_mfo_median'], $route['fuel_hsd_median']]);
     }
 
-    public function test_fleet_rows_of_fixed_fuel_vessels_carry_the_pattern_but_no_main_engine_signals(): void
+    public function test_fleet_rows_of_fixed_fuel_vessels_carry_the_pattern_and_their_signals(): void
     {
         foreach (['01' => 500, '02' => 510, '03' => 490, '04' => 505, '05' => 495, '06' => 500, '07' => 900] as $month => $meMfo) {
             foreach (range(1, 5) as $day) {
@@ -588,8 +588,10 @@ class VesselPassagesTest extends TestCase
         $row = collect(app(VesselPassages::class)->fleet(Carbon::parse('2026-01-01'), Carbon::parse('2026-07-31')))->firstWhere('id', 'FIX');
 
         $this->assertContains('per_jam', array_column($row['patterns'], 'code'));
-        // Ditulis 21 L per jam lalu 37,5 L per jam: angka kru, bukan hasil ukur, jadi tidak ada sinyal boros atau hemat.
-        $this->assertSame([], $row['recent_signals']);
+        // Ditulis 21 L per jam lalu 37,5 L per jam: dihitung seperti kapal lain, jadi Juli tampak lebih boros pada kecepatan yang sama.
+        $me = collect($row['recent_signals'])->firstWhere('metric', 'me_nm');
+        $this->assertSame(['2026-07', 'atas', 'boros'], [$me['month'], $me['direction'], $me['meaning']['kind']]);
+        $this->assertEqualsWithDelta(80.0, $me['meaning']['pct'], 1e-9);
     }
 
     public function test_passage_with_invalid_fuel_leaves_only_the_fuel_median(): void

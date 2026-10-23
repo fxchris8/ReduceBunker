@@ -87,7 +87,7 @@ class VesselPassages
             $meFuel = FuelRates::meFuel($headline['rates']);
             $inPeriod = $rows->where('in_period', true)->values()->all();
             $patterns = VesselEvidence::patterns($inPeriod, $meFuel);
-            $charts = VesselEvidence::months($this->months($inPeriod), $meFuel, $patterns);
+            $charts = VesselEvidence::months($this->months($inPeriod), $meFuel);
             $fleet[] = ['id' => $vesselId, 'name' => $names[$vesselId] ?? $vesselId, 'in_master' => isset($names[$vesselId]),
                 'fleet' => $fleets[$vesselId] ?? null, ...$headline,
                 // Untuk daftar "perlu dicek": BBM M/E yang ditulis tetap, dan bulan terakhir yang di luar variasi biasa beserta artinya.

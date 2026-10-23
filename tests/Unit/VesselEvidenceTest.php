@@ -93,31 +93,14 @@ class VesselEvidenceTest extends TestCase
         $this->assertSame([], $result['hsd_day']['signals']);
     }
 
-    public function test_fuel_written_from_a_fixed_number_gets_monthly_values_but_no_normal_range(): void
+    public function test_fixed_numbers_feed_the_main_engine_metrics_of_that_fuel(): void
     {
-        $month = fn (string $m, float $nm) => ['month' => $m, 'rates' => [
-            'per_nm' => ['reports' => 20, 'me_mfo_reports' => 20, 'me_mfo' => $nm, 'me_hsd_reports' => 20, 'me_hsd' => $nm],
-            'per_24h' => ['reports' => 20, 'mfo' => $nm * 300],
-            'per_day' => ['reports' => 20, 'hsd' => $nm === 68.0 ? 900.0 : 200.0]]];
-        // Pola HSJ: BBM M/E ditulis 72 L × NM, lalu 68 L × NM pada bulan terakhir.
-        $months = [...array_map(fn (int $i) => $month(sprintf('2026-%02d', $i), 72.0), range(1, 7)), $month('2026-08', 68.0)];
         $pattern = [['code' => 'per_nm', 'share' => .9, 'value' => 72.0, 'days' => 60]];
 
-        $result = VesselEvidence::months($months, 'mfo', $pattern);
-
-        foreach (['me_nm', 'mfo_24h'] as $metric) {
-            $this->assertTrue($result[$metric]['unmeasured'], $metric);
-            $this->assertSame([[], [], null, null], [$result[$metric]['signals'], $result[$metric]['outside'], $result[$metric]['lower'], $result[$metric]['upper']]);
-            $this->assertSame(68.0, end($result[$metric]['points'])['value'] / ($metric === 'me_nm' ? 1 : 300));
-        }
-        $this->assertEqualsWithDelta((7 * 72 + 68) / 8, $result['me_nm']['center'], 1e-9);
-        // HSD tidak ikut angka tetap kru, jadi tetap dibandingkan dengan kisaran normal.
-        $this->assertSame(['2026-08' => 'atas'], $result['hsd_day']['signals']);
-        $this->assertArrayNotHasKey('unmeasured', $result['hsd_day']);
+        $this->assertSame(['me_nm', 'mfo_24h'], VesselEvidence::fixedNumberMetrics($pattern, 'mfo'));
         // Mesin utama ber-HSD: angka tetapnya ada di HSD per hari, bukan di MFO per 24 jam.
-        $hsdEngine = VesselEvidence::months($months, 'hsd', $pattern);
-        $this->assertSame([true, true, false], [$hsdEngine['me_nm']['unmeasured'] ?? false, $hsdEngine['hsd_day']['unmeasured'] ?? false,
-            $hsdEngine['mfo_24h']['unmeasured'] ?? false]);
+        $this->assertSame(['me_nm', 'hsd_day'], VesselEvidence::fixedNumberMetrics($pattern, 'hsd'));
+        $this->assertSame([], VesselEvidence::fixedNumberMetrics([], 'mfo'));
     }
 
     public function test_recent_signals_are_signals_in_the_last_two_counted_months(): void
