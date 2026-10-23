@@ -397,10 +397,10 @@ class MaritimeAnalysisPageTest extends TestCase
     {
         $this->sixMonthsBusierAtTheSameSpeed();
 
-        // Juni: BBM M/E 1,8 kali pada kecepatan yang sama; MFO per 24 jam ikut A/E 100 L, jadi +67%.
+        // Juni: BBM M/E 1,8 kali pada kecepatan yang sama; MFO per 24 jam ikut A/E 100 L, jadi nilai tengah beda hariannya +66%.
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
             ->assertSeeInOrder(['data-tile="me_nm"', 'Jun 2026: 80% lebih boros dari biasanya, pada kecepatan yang sama', 'data-tile="mfo_24h"',
-                'Jun 2026: 67% lebih boros dari biasanya, pada kecepatan yang sama', 'data-tile="hsd_day"', 'Normal sepanjang periode'], false)
+                'Jun 2026: 66% lebih boros dari biasanya, pada kecepatan yang sama', 'data-tile="hsd_day"', 'Normal sepanjang periode'], false)
             ->assertSee('Juni 2026: 80% lebih boros dari biasanya, pada kecepatan yang sama.')->getContent();
         $this->assertStringContainsString('data-callout>Jun 2026 · 80% lebih boros dari biasanya, pada kecepatan yang sama<', $html);
     }

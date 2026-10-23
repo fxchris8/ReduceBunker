@@ -254,6 +254,36 @@ class VesselEvidenceTest extends TestCase
         $this->assertSame('kecepatan', $meaning['kind']);
     }
 
+    public function test_a_formula_vessel_whose_fixed_number_stayed_the_same_is_not_called_a_crew_change(): void
+    {
+        // Pola BSA Apr 2026: hari berlayar penuh tetap 195 L per jam; MFO per 24 jam naik karena laporan pendek ber-BBM besar.
+        $rows = [];
+        foreach (range(1, 9) as $month) {
+            foreach ([9, 10, 11, 10, 9] as $index => $knots) {
+                $rows[] = $this->row(['date' => sprintf('2026-%02d-%02d', $month, $index + 1), 'nm' => $knots * 24.0, 'fuel_me_mfo' => 4680.0, 'fuel_mfo' => 4680.0]);
+            }
+        }
+        $rows[] = $this->row(['date' => '2026-09-25', 'hours' => 0.7, 'nm' => 5.0, 'fuel_me_mfo' => 2769.0, 'fuel_mfo' => 2769.0]);
+        $pattern = [['code' => 'per_jam', 'share' => .9, 'value' => 195.0, 'days' => 45]];
+
+        $meaning = VesselEvidence::meanings($rows, $this->chart('mfo_24h', '2026-09', 'atas'), 'mfo', $pattern)['mfo_24h']['2026-09'];
+
+        $this->assertSame(['sedikit', 'di atas biasanya; angka kru tetap 195,0 L per jam'], [$meaning['kind'], $meaning['text']]);
+    }
+
+    public function test_a_few_odd_days_do_not_make_a_month_read_as_more_fuel_at_the_same_speed(): void
+    {
+        // Pola SLA Sep 2026: kebanyakan hari sama dengan hari lain pada kecepatannya, 3 dari 7 hari jauh di atas.
+        $rows = $this->months(25.0);
+        foreach ([[9, 25], [10, 25], [11, 25], [9, 25], [10, 40], [11, 40], [9, 40]] as $index => [$knots, $perNm]) {
+            $rows[] = $this->row(['date' => sprintf('2026-09-%02d', $index + 1), 'nm' => $knots * 24.0, 'fuel_me_mfo' => $perNm * $knots * 24, 'fuel_mfo' => $perNm * $knots * 24]);
+        }
+
+        $meaning = VesselEvidence::meanings($rows, $this->chart('me_nm', '2026-09', 'atas'), 'mfo', [])['me_nm']['2026-09'];
+
+        $this->assertSame('kecepatan', $meaning['kind']);
+    }
+
     public function test_hsd_per_day_rising_only_from_main_engine_hsd_says_so(): void
     {
         // Pola MBU Agt 2026: HSD mesin bantu tetap 900 L, HSD mesin utama naik di hari pendek.
@@ -278,6 +308,24 @@ class VesselEvidenceTest extends TestCase
         $meaning = VesselEvidence::meanings($rows, $this->chart('hsd_day', '2026-09', 'atas'), 'mfo', [])['hsd_day']['2026-09'];
 
         $this->assertSame(['reefer', 'naik karena reefer lebih banyak (sampai 7, biasanya paling banyak 4)'], [$meaning['kind'], $meaning['text']]);
+    }
+
+    public function test_a_few_odd_days_do_not_make_auxiliary_hsd_read_as_more_fuel_at_the_same_reefer_count(): void
+    {
+        // HSD mesin bantu sama dengan hari ber-reefer sama pada 4 dari 7 hari; 3 hari jauh di atas.
+        $rows = [];
+        foreach (range(1, 7) as $month) {
+            foreach (range(0, 4) as $reefers) {
+                $rows[] = $this->row(['date' => sprintf('2026-%02d-%02d', $month, $reefers + 1), 'reefers' => $reefers, 'fuel_hsd' => 500.0 + 50 * $reefers]);
+            }
+        }
+        foreach ([[1, 1.0], [2, 1.0], [3, 1.0], [1, 1.0], [2, 1.6], [3, 1.6], [2, 1.6]] as $index => [$reefers, $times]) {
+            $rows[] = $this->row(['date' => sprintf('2026-09-%02d', $index + 1), 'reefers' => $reefers, 'fuel_hsd' => (500.0 + 50 * $reefers) * $times]);
+        }
+
+        $meaning = VesselEvidence::meanings($rows, $this->chart('hsd_day', '2026-09', 'atas'), 'mfo', [])['hsd_day']['2026-09'];
+
+        $this->assertSame(['reefer', 'wajar untuk jumlah reefernya'], [$meaning['kind'], $meaning['text']]);
     }
 
     public function test_eight_months_on_one_side_reads_as_a_shift_and_thin_months_keep_the_range_words(): void

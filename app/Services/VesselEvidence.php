@@ -165,8 +165,9 @@ final class VesselEvidence
 
     /**
      * Arti tiap bulan sinyal. M/E per NM dan MFO per 24 jam: dibanding hari berlayar penuh kapal itu sendiri di bulan lain pada kecepatan
-     * sama (±0,5 knot); kapal dengan pola angka tetap = angka kru berubah. HSD per hari: bagian mesin bantu (tanpa HSD M/E), dibanding hari
-     * dengan jumlah reefer sama. Deret 8 bulan = naik/turun sejak bulan tertentu. Pembanding kurang = kembali ke kata kisaran.
+     * sama (±0,5 knot); kapal dengan pola angka tetap = angka kru berubah, bila angka tetapnya memang bergeser. HSD per hari: bagian mesin
+     * bantu (tanpa HSD M/E), dibanding hari dengan jumlah reefer sama. Beda bulan itu = nilai tengah beda hariannya, supaya beberapa hari
+     * yang ganjil tidak membalik artinya. Deret 8 bulan = naik/turun sejak bulan tertentu. Pembanding kurang = kembali ke kata kisaran.
      *
      * @param  array  $charts  hasil months()
      * @param  array  $patterns  hasil patterns()
@@ -221,12 +222,19 @@ final class VesselEvidence
             && ($metric !== 'me_nm' || FuelRates::mainly($row, $fuel)));
         $inside = array_filter($days, fn ($row) => str_starts_with($row['date'], $month));
         $others = array_diff_key($days, $inside);
-        $formula = function () use ($patterns, $inside, $key) {
+        $formula = function () use ($patterns, $inside, $key, $side) {
             [$unitValue, $unit] = ['per_nm' => [fn ($row) => $row[$key] / $row['nm'], 'L per NM'], 'per_jam' => [fn ($row) => $row[$key] / $row['hours'], 'L per jam'],
                 'per_hari' => [fn ($row) => $row[$key], 'L per hari']][$patterns[0]['code']];
-            $values = $inside === [] ? '' : ': '.self::num($patterns[0]['value'], 1).' → '.self::num(self::median(array_map($unitValue, $inside)), 1).' '.$unit;
+            if ($inside === []) {
+                return self::sparse($side);
+            }
+            [$usual, $now] = [$patterns[0]['value'], self::median(array_map($unitValue, $inside))];
+            // Angka tetap yang tidak bergeser (L/NM dalam ±2%, per jam atau per hari sama setelah dibulatkan) bukan hitungan baru.
+            if ($patterns[0]['code'] === 'per_nm' ? abs($now / $usual - 1) <= 0.02 : round($now) == $usual) {
+                return ['kind' => 'sedikit', 'pct' => null, 'text' => 'di '.$side.' biasanya; angka kru tetap '.self::num($usual, 1).' '.$unit];
+            }
 
-            return ['kind' => 'rumus', 'pct' => null, 'text' => 'kru mengganti hitungan'.$values];
+            return ['kind' => 'rumus', 'pct' => null, 'text' => 'kru mengganti hitungan: '.self::num($usual, 1).' → '.self::num($now, 1).' '.$unit];
         };
         // Angka yang memang rumus kru (L/NM pada pola per NM, per jam/hari pada MFO 24 jam) langsung berarti rumusnya berubah;
         // angka turunannya diuji dulu pada kecepatan sama, karena bisa naik hanya karena kecepatan.
@@ -245,7 +253,7 @@ final class VesselEvidence
         if (count($ratios) < 3) {
             return self::sparse($side);
         }
-        $pct = 100 * array_sum($ratios) / count($ratios);
+        $pct = 100 * self::median($ratios);
         if (abs($pct) < 5) {
             [$now, $usual] = [array_sum(array_map($speed, $inside)) / count($inside), array_sum(array_map($speed, $others)) / count($others)];
 
@@ -285,7 +293,7 @@ final class VesselEvidence
         if (count($ratios) < 3) {
             return self::sparse($side);
         }
-        $pct = 100 * array_sum($ratios) / count($ratios);
+        $pct = 100 * self::median($ratios);
         if (abs($pct) < 10) {
             return ['kind' => 'reefer', 'pct' => $pct, 'text' => 'wajar untuk jumlah reefernya'];
         }
