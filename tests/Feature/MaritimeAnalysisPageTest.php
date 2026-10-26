@@ -394,22 +394,78 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertSame(0, substr_count($html, 'data-tile-note='));
     }
 
-    public function test_route_difference_is_tested_between_passages(): void
+    public function test_route_chart_puts_each_route_against_the_vessel_average(): void
     {
         $this->fourMonthsTwoRoutes();
 
         // Tiap pelayaran Surabaya → Makassar 2,50 L/NM dan Jakarta → Surabaya 2,08 L/NM: terpisah sempurna, jadi nyata.
+        // Rata-rata kapal 23.000 L ÷ 10.080 NM = 2,28 L/NM, jadi Surabaya → Makassar +9,6% dan Jakarta → Surabaya −8,7%.
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::SPRING)->assertOk()
             ->assertSee('data-route-test="nyata"', false)
             ->assertSeeInOrder(['Beda antar-rute nyata', 'SURABAYA → MAKASSAR', '2,5', 'JAKARTA → SURABAYA', '2,1'], false)
-            ->assertSee('uji permutasi antar-pelayaran, p')->getContent();
+            ->assertSee('uji permutasi antar-pelayaran, p')->assertSee('dibanding rata-rata kapal · 2 rute')->assertSee('Rata-rata kapal 2,3 L/NM')
+            ->assertSeeInOrder(['data-route-row="SURABAYA → MAKASSAR"', '4 pelayaran', '+9,6%', '2,5', 'MFO 2,50 + HSD 0',
+                'data-route-row="JAKARTA → SURABAYA"', '5 pelayaran', '−8,7%', '2,1', 'MFO 2,08 + HSD 0'], false)->getContent();
 
-        // Titik grafik = satu pelayaran yang ikut diuji: 4 pelayaran Surabaya → Makassar, 5 Jakarta → Surabaya (termasuk Juli).
-        $this->assertSame(4, substr_count($html, 'data-passage-rate="2,50"'));
-        $this->assertSame(5, substr_count($html, 'data-passage-rate="2,08"'));
+        // Skala simetris: selisih terbesar 9,6% × 1,4 dibulatkan ke ±20%, jadi titiknya di 73,91% dan 28,26% lebar grafik.
+        $this->assertStringContainsString('left: 73.91%', $html);
+        $this->assertStringContainsString('left: 28.26%', $html);
+        // Naik-turun antar-pelayaran cukup di keterangan saat kursor diarahkan; titik per pelayaran tidak digambar lagi.
+        $this->assertStringContainsString('satu pelayaran terendah 2,5, tertinggi 2,5 L/NM', $html);
+        $this->assertStringNotContainsString('data-passage-rate', $html);
         // Grafik yang bisa digeser di layar sempit bisa difokus keyboard; begitu pula tabel per bulan.
         $this->assertMatchesRegularExpression('#<div class="mt-2 overflow-x-auto" tabindex="0" role="region" aria-label="[^"]+">#', $html);
         $this->assertMatchesRegularExpression('#data-view="tabel" hidden tabindex="0" role="region" aria-label="[^"]+"#', $html);
+    }
+
+    public function test_route_chart_says_a_difference_is_not_certain_when_passages_vary_as_much(): void
+    {
+        // Jakarta → Surabaya 2,0 dan 3,0 L/NM, Surabaya → Makassar 2,4 dan 3,4: rute berbeda 16%, tetapi pelayaran di rute yang sama juga berbeda sejauh itu.
+        $this->twoRoutesTwoPassages([[480, 720], [576, 816]]);
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::SPRING)->assertOk()
+            ->assertSee('data-route-test="belum-terbukti"', false)
+            ->assertSee('Paling boros <strong>SURABAYA → MAKASSAR</strong> (2,9 L/NM), paling hemat <strong>JAKARTA → SURABAYA</strong> (2,5 L/NM). Bedanya belum pasti: pelayaran di rute yang sama juga naik-turun sebanyak itu.', false)
+            ->assertSeeInOrder(['data-route-row="SURABAYA → MAKASSAR"', '+7,4%', 'data-route-row="JAKARTA → SURABAYA"', '−7,4%'], false);
+    }
+
+    public function test_route_chart_calls_routes_within_5_percent_alike(): void
+    {
+        // Jakarta → Surabaya 2,5 L/NM dan Surabaya → Makassar 2,6 L/NM: berbeda 4%, di bawah 5%.
+        $this->twoRoutesTwoPassages([[480, 720], [504, 744]]);
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::SPRING)->assertOk()
+            ->assertSee('data-route-test="belum-terbukti"', false)
+            ->assertSee('Kedua rute hampir sama, 2,5–2,6 L/NM: belum ada rute yang jelas lebih boros.')
+            ->assertSeeInOrder(['data-route-row="SURABAYA → MAKASSAR"', '+2,0%', 'data-route-row="JAKARTA → SURABAYA"', '−2,0%'], false);
+    }
+
+    public function test_route_chart_shows_the_six_most_sailed_routes_it_can_compare(): void
+    {
+        // Tujuh rute dengan dua pelayaran; Pontianak → Batam paling sedikit hari di laut, jadi tidak masuk grafik. BBM per NM semua sama.
+        $this->sevenRoutes();
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('dibanding rata-rata kapal · 6 rute tersering')
+            ->assertSee('Keenam rute hampir sama, sekitar 2,1 L/NM: belum ada rute yang jelas lebih boros.')
+            ->assertDontSee('data-route-row="PONTIANAK → BATAM"', false)->getContent();
+        $this->assertSame(6, substr_count($html, 'data-route-row="'));
+        $this->assertSame(6, substr_count($html, '>sama<'));
+        $this->assertStringNotContainsString('data-route-skipped', $html);
+    }
+
+    public function test_route_chart_names_a_more_frequent_route_it_cannot_compare(): void
+    {
+        // Bitung → Ternate tiga pelayaran 4 jam: paling sering, tetapi terlalu pendek untuk dibandingkan per NM.
+        $this->twoRoutesTwoPassages([[480, 720], [576, 816]]);
+        foreach (['2026-03-05', '2026-03-25', '2026-04-05'] as $date) {
+            $this->day('FIX', $date, ['departure' => 'BITUNG', 'destination' => 'TERNATE', 'steam_time' => 4, 'steam_dist' => 40,
+                'me_mfo' => 100, 'distance_to_go' => 40]);
+        }
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::SPRING)->assertOk()
+            ->assertSee('BITUNG → TERNATE tidak digambar: belum ada 2 pelayaran ≥ 6 jam dengan BBM dan jarak sah.')
+            ->assertDontSee('data-route-row="BITUNG → TERNATE"', false)->assertSee('data-route-row="JAKARTA → SURABAYA"', false);
     }
 
     public function test_monthly_charts_flag_only_months_outside_the_usual_variation(): void
@@ -514,7 +570,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
             ->assertSee('Belum cukup hari berlayar penuh (2, perlu 20)')
             ->assertSee('data-tile-status="few"', false)->assertSee('Belum cukup bulan untuk dibandingkan')
-            ->assertSee('data-route-test="kurang"', false)->assertSee('Rute belum bisa dibandingkan')
+            ->assertSee('data-route-test="kurang"', false)->assertSee('Rute belum bisa dibandingkan: perlu sedikitnya 2 rute yang masing-masing punya 2 pelayaran ≥ 6 jam dengan BBM dan jarak sah.')
             ->assertDontSee('data-point=', false)->assertDontSee('data-reefer', false)->assertDontSee('Yang menonjol');
     }
 
@@ -632,6 +688,38 @@ class MaritimeAnalysisPageTest extends TestCase
         }
         $this->day('FIX', '2026-07-01', ['distance_to_go' => 480]);
         $this->day('FIX', '2026-07-02', ['distance_to_go' => 240]);
+    }
+
+    /** Dua rute, masing-masing dua pelayaran dua hari (Maret, April); $meMfo[rute][pelayaran] = BBM M/E MFO per hari pada 240 NM per hari. */
+    private function twoRoutesTwoPassages(array $meMfo): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        foreach ([['JAKARTA', 'SURABAYA', 1], ['SURABAYA', 'MAKASSAR', 10]] as $route => [$from, $to, $firstDay]) {
+            foreach (['03', '04'] as $passage => $month) {
+                foreach ([0, 1] as $i) {
+                    $this->day('FIX', sprintf('2026-%s-%02d', $month, $firstDay + $i), ['departure' => $from, 'destination' => $to,
+                        'me_mfo' => $meMfo[$route][$passage], 'distance_to_go' => 480 - 240 * $i]);
+                }
+            }
+        }
+    }
+
+    /** Juni 2026: enam rute dua pelayaran dua hari, lalu Pontianak → Batam dua pelayaran satu hari; BBM M/E 500 L per 240 NM. */
+    private function sevenRoutes(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        $date = Carbon::parse('2026-06-01');
+        foreach ([1, 2] as $round) {
+            foreach ([['JAKARTA', 'SURABAYA', 2], ['SURABAYA', 'MAKASSAR', 2], ['MAKASSAR', 'BALIKPAPAN', 2], ['BALIKPAPAN', 'SAMARINDA', 2],
+                ['SAMARINDA', 'BANJARMASIN', 2], ['BANJARMASIN', 'PONTIANAK', 2], ['PONTIANAK', 'BATAM', 1]] as [$from, $to, $days]) {
+                foreach (range(1, $days) as $day) {
+                    $this->day('FIX', $date->toDateString(), ['departure' => $from, 'destination' => $to, 'distance_to_go' => ($days - $day + 1) * 240]);
+                    $date->addDay();
+                }
+            }
+        }
     }
 
     /**

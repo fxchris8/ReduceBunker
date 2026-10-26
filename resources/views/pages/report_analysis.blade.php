@@ -924,7 +924,6 @@
         <section id="rute" class="rounded border border-gray-200 bg-white" aria-labelledby="routes-title">
             @php
                 $routeTest = $ev['routes'] === null ? 'kurang' : ($ev['routes']['p'] < 0.05 ? 'nyata' : 'belum-terbukti');
-                $tableRates = collect($vessel['routes'])->mapWithKeys(fn ($route) => [$routeName($route) => $route['rates']['per_nm']['me']]);
             @endphp
             <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 px-6 pt-4">
                 <div class="flex flex-wrap items-baseline gap-2.5">
@@ -936,59 +935,79 @@
                     <ul class="{{ $popoverPanel }} list-disc space-y-1.5 pl-8">
                         <li><strong>Satu pelayaran, nilai tengah:</strong> nilai tengah dari pelayaran lengkap (tidak terpotong tanggal kosong atau batas tanggal pilihan); BBM hanya dari pelayaran yang semua BBM-nya sah. Kecepatan dari semua pelayaran, termasuk yang terpotong; angka kecil = pelayaran paling lambat–paling cepat. BBM dihitung dari laporan siang pertama sampai terakhir, jadi sisa jalan setelah laporan siang terakhir sampai tiba belum masuk.</li>
                         <li data-route-test="{{ $routeTest }}">@if($routeTest === 'kurang')
-                                Rute belum bisa dibandingkan: perlu sedikitnya 2 rute yang masing-masing punya 2 pelayaran dengan BBM dan jarak sah.
+                                Rute belum bisa dibandingkan: perlu sedikitnya 2 rute yang masing-masing punya 2 pelayaran ≥ 6 jam dengan BBM dan jarak sah.
                             @else
-                                <strong>Beda antar-rute:</strong> tiap titik grafik = BBM M/E ÷ jarak satu pelayaran (laporan yang BBM dan jaraknya sah). Label rute diacak antar-pelayaran {{ \App\Services\VesselEvidence::PERMUTATIONS }} kali: selisih tertinggi–terendah {{ $fmt($ev['routes']['spread_pct'], 0) }}% {{ $routeTest === 'nyata' ? 'lebih besar dari' : 'masih sebesar' }} selisih antar-pelayaran pada rute yang sama (uji permutasi antar-pelayaran, p {{ $pValue($ev['routes']['p']) }}; di bawah 0,05 dianggap nyata).
+                                <strong>Beda antar-rute:</strong> grafik menaruh BBM M/E per NM tiap rute (angka tabel) terhadap rata-rata kapal: ke kanan lebih boros, ke kiri lebih hemat; rute disebut hampir sama bila tertinggi dan terendah di grafik berselisih kurang dari 5%. Ujinya per pelayaran, BBM M/E ÷ jarak dari laporan yang BBM dan jaraknya sah: label rute diacak antar-pelayaran {{ \App\Services\VesselEvidence::PERMUTATIONS }} kali; selisih tertinggi–terendah {{ $fmt($ev['routes']['spread_pct'], 0) }}% {{ $routeTest === 'nyata' ? 'lebih besar dari' : 'masih sebesar' }} selisih antar-pelayaran pada rute yang sama (uji permutasi antar-pelayaran, p {{ $pValue($ev['routes']['p']) }}; di bawah 0,05 dianggap nyata).
                             @endif</li>
                     </ul>
                 </details>
             </div>
-            @if($ev['routes'])
+            @if($ev['routes'] && $h['rates']['per_nm']['me'])
                 @php
-                    $tested = $ev['routes']['routes'];
-                    $strip = collect($tested)->sortByDesc('passages')->take(6)->values();
                     $vesselRate = $h['rates']['per_nm']['me'];
-                    $stripValues = array_merge(...$strip->pluck('rates')->all(), ...[$strip->map(fn ($route) => $tableRates[$route['route']] ?? $route['per_nm'])->all()], ...[$vesselRate !== null ? [$vesselRate] : []]);
-                    $stripScale = \App\Services\ChartScale::ticks(min($stripValues), max($stripValues));
-                    $stripX = fn (float $value) => round(\App\Services\ChartScale::share($value, $stripScale['lo'], $stripScale['hi']), 2);
-                    $jitter = [0, -7, 7, -3, 3, -10, 10, -5, 5, -1];
+                    $tested = collect($ev['routes']['routes'])->keyBy('route');
+                    // 6 rute teratas tabel (tersering) yang ikut diuji; angkanya sama dengan tabel, dibanding rata-rata kapal.
+                    $picked = collect($vessel['routes'])->filter(fn ($route) => $tested->has($routeName($route)))->take(6);
+                    // Rute yang lebih sering tetapi tidak ikut diuji (biasanya pelayaran pendek) disebut namanya di bawah grafik.
+                    $skipped = collect($vessel['routes'])->take($picked->keys()->last() + 1)->map($routeName)->reject(fn ($name) => $tested->has($name));
+                    $chartRoutes = $picked->map(fn ($route) => ['name' => $routeName($route), 'passages' => $route['passages'], 'rate' => $route['rates']['per_nm']['me'],
+                            'split' => $meSplit($route['rates']['per_nm']), 'each' => $tested[$routeName($route)]['rates'],
+                            'diff' => 100 * ($route['rates']['per_nm']['me'] / $vesselRate - 1)])
+                        ->sortByDesc('rate')->values();
+                    [$top, $bottom] = [$chartRoutes->first(), $chartRoutes->last()];
+                    // Skala simetris sedikitnya ±10% supaya selisih kecil tetap tampak kecil; × 1,4 menyisakan tempat label persen di ujung.
+                    $diffSpan = max(10, 1.4 * $chartRoutes->max(fn ($route) => abs($route['diff'])));
+                    $diffScale = \App\Services\ChartScale::ticks(-$diffSpan, $diffSpan);
+                    $diffX = fn (float $diff) => round(\App\Services\ChartScale::share($diff, $diffScale['lo'], $diffScale['hi']), 2);
+                    $chartCols = 'grid grid-cols-[12rem_minmax(0,1fr)_9rem] gap-x-5';
                 @endphp
-                <figure class="mx-6 mt-3.5 rounded border border-gray-100 bg-gray-50/50 px-4 pb-3 pt-4">
+                <figure class="mx-6 mt-3.5">
                     <figcaption class="space-y-1">
-                        <span class="block text-sm font-semibold text-gray-900">BBM M/E per NM tiap pelayaran · {{ $strip->count() }} rute tersering</span>
+                        <span class="block text-sm font-semibold text-gray-900">BBM M/E per NM per rute, dibanding rata-rata kapal · {{ $chartRoutes->count() }} rute{{ $tested->count() > $chartRoutes->count() ? ' tersering' : '' }}</span>
                         <span class="block text-sm text-gray-700" data-route-caption>@if($routeTest === 'nyata')
-                                Beda antar-rute nyata: <strong>{{ $tested[0]['route'] }}</strong> paling boros ({{ $fmt($tested[0]['per_nm']) }} L/NM), <strong>{{ end($tested)['route'] }}</strong> paling hemat ({{ $fmt(end($tested)['per_nm']) }} L/NM).
+                                Beda antar-rute nyata: <strong>{{ $top['name'] }}</strong> paling boros ({{ $fmt($top['rate']) }} L/NM), <strong>{{ $bottom['name'] }}</strong> paling hemat ({{ $fmt($bottom['rate']) }} L/NM).
+                            @elseif($top['rate'] / $bottom['rate'] - 1 < 0.05)
+                                {{ [2 => 'Kedua', 3 => 'Ketiga', 4 => 'Keempat', 5 => 'Kelima', 6 => 'Keenam'][$chartRoutes->count()] }} rute hampir sama, {{ $fmt($bottom['rate']) === $fmt($top['rate']) ? 'sekitar '.$fmt($top['rate']) : $fmt($bottom['rate']).'–'.$fmt($top['rate']) }} L/NM: belum ada rute yang jelas lebih boros.
                             @else
-                                Titik antar-rute saling tumpang-tindih: belum ada rute yang jelas lebih boros.
+                                Paling boros <strong>{{ $top['name'] }}</strong> ({{ $fmt($top['rate']) }} L/NM), paling hemat <strong>{{ $bottom['name'] }}</strong> ({{ $fmt($bottom['rate']) }} L/NM). Bedanya belum pasti: pelayaran di rute yang sama juga naik-turun sebanyak itu.
                             @endif</span>
                     </figcaption>
-                    <ul aria-label="Keterangan grafik rute" class="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-700">
-                        <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-[9px] w-[9px] rounded-full" style="background: {{ $colors[$meType] }}; opacity: .75"></span>Satu pelayaran</li>
-                        <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-3.5 w-[3px] rounded bg-gray-900"></span>Angka rute (seperti di tabel)</li>
-                        @if($vesselRate !== null)<li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-3.5 border-l border-gray-500"></span>Rata-rata kapal {{ $fmt($vesselRate) }}</li>@endif
-                    </ul>
-                    <div class="mt-2 overflow-x-auto" tabindex="0" role="region" aria-label="Grafik BBM M/E per NM tiap pelayaran; geser ke samping bila terpotong"><div class="min-w-[560px]">
-                        @foreach($strip as $route)
-                            @php $routeRate = $tableRates[$route['route']] ?? $route['per_nm']; @endphp
-                            <div class="grid h-[34px] grid-cols-[11.25rem_minmax(0,1fr)_8rem] items-center gap-x-3.5" data-strip-route="{{ $route['route'] }}">
-                                <span class="truncate text-right text-sm text-gray-800" title="{{ $route['route'] }}">{{ $route['route'] }}</span>
-                                <span class="relative block h-full">
-                                    @foreach($stripScale['ticks'] as $tick)<span aria-hidden="true" class="absolute inset-y-0 w-px bg-gray-100" style="left: {{ $stripX($tick) }}%"></span>@endforeach
-                                    @if($vesselRate !== null)<span aria-hidden="true" class="absolute inset-y-0 border-l border-gray-500" style="left: {{ $stripX($vesselRate) }}%"></span>@endif
-                                    @foreach($route['rates'] as $j => $rate)
-                                        <span data-passage-rate="{{ $fmt($rate, 2) }}" title="{{ $fmt($rate, 1) }} L/NM" class="absolute h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-[1.5px] ring-white" style="left: {{ $stripX($rate) }}%; top: calc(50% + {{ $jitter[$j % count($jitter)] }}px); background: {{ $colors[$meType] }}; opacity: .75"></span>
-                                    @endforeach
-                                    <span title="Angka rute {{ $fmt($routeRate) }} L/NM" class="absolute inset-y-[7px] w-[3px] -translate-x-1/2 rounded bg-gray-900" style="left: {{ $stripX($routeRate) }}%"></span>
+                    <div class="mt-2 overflow-x-auto" tabindex="0" role="region" aria-label="Grafik BBM M/E per NM tiap rute dibanding rata-rata kapal {{ $fmt($vesselRate) }} L/NM; geser ke samping bila terpotong"><div class="min-w-[640px]">
+                        <div class="{{ $chartCols }} h-7 text-xs text-gray-600" aria-hidden="true">
+                            <span></span>
+                            <span class="relative block">
+                                <span class="absolute bottom-1.5 left-0">← lebih hemat</span>
+                                <span class="absolute bottom-1.5 right-0">lebih boros →</span>
+                                <span class="absolute bottom-0 left-1/2 h-1.5 w-0.5 -translate-x-1/2 bg-gray-700"></span>
+                                <span class="absolute bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap bg-white px-2 font-semibold text-gray-900">Rata-rata kapal {{ $fmt($vesselRate) }} L/NM</span>
+                            </span>
+                            <span></span>
+                        </div>
+                        @foreach($chartRoutes as $route)
+                            @php
+                                $x = $diffX($route['diff']);
+                                $left = $route['diff'] <= -0.05;
+                                $said = abs($route['diff']) < 0.05 ? 'sama dengan rata-rata kapal' : $fmt(abs($route['diff'])).'% lebih '.($route['diff'] > 0 ? 'boros' : 'hemat').' dari rata-rata kapal';
+                            @endphp
+                            <div class="{{ $chartCols }} h-[46px] items-center" data-route-row="{{ $route['name'] }}"
+                                 title="{{ $route['name'] }}: {{ $fmt($route['rate']) }} L/NM = {{ $route['split'] }}, {{ $said }} · {{ $route['passages'] }} pelayaran, satu pelayaran terendah {{ $fmt(min($route['each'])) }}, tertinggi {{ $fmt(max($route['each'])) }} L/NM">
+                                <span class="min-w-0 text-right leading-tight"><span class="block truncate text-sm text-gray-800">{{ $route['name'] }}</span><span class="block text-xs text-gray-500">{{ $route['passages'] }} pelayaran</span></span>
+                                <span class="relative block h-full" aria-hidden="true">
+                                    @foreach($diffScale['ticks'] as $tick)<span class="absolute inset-y-0 {{ $tick == 0 ? 'w-0.5 -translate-x-1/2 bg-gray-700' : 'w-px bg-gray-100' }}" style="left: {{ $diffX($tick) }}%"></span>@endforeach
+                                    <span class="absolute top-1/2 h-0.5 -translate-y-1/2 bg-gray-500" style="left: {{ min($x, 50) }}%; width: {{ abs($x - 50) }}%"></span>
+                                    <span class="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gray-900 ring-[3px] ring-white" style="left: {{ $x }}%"></span>
+                                    <span class="absolute top-1/2 -translate-y-1/2 {{ $left ? '-translate-x-full' : '' }} whitespace-nowrap text-[13px] font-semibold tabular-nums text-gray-900" style="left: calc({{ $x }}% {{ $left ? '-' : '+' }} 14px)">{{ abs($route['diff']) < 0.05 ? 'sama' : ($route['diff'] > 0 ? '+' : '−').$fmt(abs($route['diff'])).'%' }}</span>
                                 </span>
-                                <span class="whitespace-nowrap text-xs tabular-nums text-gray-600"><strong class="font-semibold text-gray-900">{{ $fmt($routeRate) }}</strong> · {{ count($route['rates']) }} pelayaran</span>
+                                <span class="whitespace-nowrap leading-tight"><span class="block text-sm text-gray-900"><strong class="font-semibold tabular-nums">{{ $fmt($route['rate']) }}</strong> L/NM</span><span class="block text-xs text-gray-600" data-route-split>{{ $route['split'] }}</span><span class="sr-only">{{ $said }}</span></span>
                             </div>
                         @endforeach
-                        <div class="grid h-[26px] grid-cols-[11.25rem_minmax(0,1fr)_8rem] gap-x-3.5" aria-hidden="true">
+                        <div class="{{ $chartCols }} h-[26px]" aria-hidden="true">
                             <span></span>
-                            <span class="relative block">@foreach($stripScale['ticks'] as $tick)<span class="absolute top-1.5 -translate-x-1/2 text-xs text-gray-600" style="left: {{ $stripX($tick) }}%">{{ $fmt($tick, $tick == floor($tick) ? 0 : 1) }}</span>@endforeach</span>
-                            <span class="pt-1.5 text-xs text-gray-600">L/NM</span>
+                            <span class="relative block">@foreach($diffScale['ticks'] as $tick)<span class="absolute top-1.5 -translate-x-1/2 whitespace-nowrap text-xs tabular-nums text-gray-600" style="left: {{ $diffX($tick) }}%">{{ $tick == 0 ? '0' : ($tick > 0 ? '+' : '−').$fmt(abs($tick), 0).'%' }}</span>@endforeach</span>
+                            <span class="pt-1.5 text-xs text-gray-600">dari rata-rata kapal</span>
                         </div>
                     </div></div>
+                    @if($skipped->isNotEmpty())<p class="mt-1 text-xs text-gray-600" data-route-skipped>{{ $skipped->implode(', ') }} tidak digambar: belum ada 2 pelayaran ≥ 6 jam dengan BBM dan jarak sah.</p>@endif
                 </figure>
             @endif
             @if($vessel['routes'] === [])
