@@ -12,6 +12,8 @@
     $meNm = static fn (array $rates) => $rateNum($rates['per_nm']['me'], 'me-nm', 1);
     $meSplit = static fn (array $block) => $block['me_mfo'] === null ? '' : 'MFO '.($block['me_mfo'] > 0 ? $fmt($block['me_mfo'], 2) : '0')
         .' + HSD '.($block['me_hsd'] > 0 ? $fmt($block['me_hsd'], 2) : '0');
+    // HSD per hari dirinci: mesin bantu (mesin bantu, boiler, genset) dan mesin utama; dibulatkan sendiri-sendiri.
+    $hsdSplit = static fn (array $block) => $block['hsd_aux'] === null ? '' : 'Mesin bantu '.$fmt($block['hsd_aux'], 0).' + M/E '.$fmt($block['hsd_me'], 0);
     $day = static fn ($date) => \Carbon\Carbon::parse($date)->locale('id')->translatedFormat('j M Y');
     $period = ['start_date' => $start, 'end_date' => $end];
     // Rumus "Cara hitung": angka ditulis satu per satu bila sedikit; bila banyak cukup jumlah laporannya.
@@ -59,7 +61,7 @@
                     <li>Laporan berurutan dengan rute yang sama = satu pelayaran. Bila nama asal atau tujuan ditulis berbeda di tengah jalan, tetap satu pelayaran selama sisa jarak ke tujuan menyambung.</li>
                     <li>Angka yang tidak sah tetap ditandai di Pemeriksaan data, tetapi tidak dipakai untuk kecepatan dan BBM. Kapal yang kurang dari 80% laporannya punya BBM dan jarak sah diberi tanda "Hanya X% laporan terpakai".</li>
                     <li>Angka per rute dan per kapal memakai nilai tengah, supaya satu isian yang keliru tidak menggeser hasil: kecepatan dari semua pelayaran, sedangkan hari, jarak, dan BBM per pelayaran dari pelayaran yang lengkap (BBM hanya dari pelayaran yang semua BBM-nya sah).</li>
-                    <li>BBM M/E per NM = MFO dan HSD mesin utama ÷ jarak, dengan rincian berapa MFO dan berapa HSD; MFO per 24 jam layar = MFO ÷ jam layar × 24; HSD per hari = HSD ÷ jumlah laporan, karena HSD (mesin bantu, boiler, genset) menyala terus. Semua dari laporan yang angkanya sah; hari ketika mesin utama memakai BBM lain tidak ikut MFO per 24 jam dan HSD per hari, tetapi tetap dijumlahkan dalam total di laut.</li>
+                    <li>BBM M/E per NM = MFO dan HSD mesin utama ÷ jarak, dengan rincian berapa MFO dan berapa HSD; MFO per 24 jam layar = MFO ÷ jam layar × 24; HSD per hari = HSD ÷ jumlah laporan, karena HSD (mesin bantu, boiler, genset) menyala terus, dengan rincian berapa dari mesin bantu dan berapa dari mesin utama. Semua dari laporan yang angkanya sah; hari ketika mesin utama memakai BBM lain tidak ikut MFO per 24 jam dan HSD per hari, tetapi tetap dijumlahkan dalam total di laut.</li>
                     <li>Angka yang jelas salah baca dibetulkan otomatis: BBM dalam m³ atau titik ribuan (×1.000), jam dan jarak kumulatif (dibaca per hari), dan laporan yang dikirim telat (kembali ke tanggalnya). Angka asli tetap terlihat di laporan harian.</li>
                     <li>Label hanya muncul bila ada temuan dan langsung menyebut artinya: lebih boros atau hemat dibanding hari lain kapal itu pada kecepatan yang sama, atau wajar karena kecepatannya. Tekan tanda (i) atau Cara hitung untuk rumus dan angka asalnya.</li>
                 </ul>
@@ -147,7 +149,7 @@
                     ['label' => 'HSD di laut', 'key' => 'hsd-total', 'value' => $total('hsd_l'), 'unit' => 'L', 'sub' => 'jumlah dari laporan ber-BBM sah'],
                     ['label' => 'BBM M/E per NM', 'key' => 'me-nm', 'value' => $fmt($summary['me_nm']), 'unit' => 'L', 'sub' => $meSplit($summary)],
                     ['label' => 'MFO per 24 jam layar', 'key' => 'mfo-24h', 'value' => $fmt($summary['mfo_24h'], 0), 'unit' => 'L', 'sub' => ''],
-                    ['label' => 'HSD per hari', 'key' => 'hsd-day', 'value' => $fmt($summary['hsd_day'], 0), 'unit' => 'L', 'sub' => ''],
+                    ['label' => 'HSD per hari', 'key' => 'hsd-day', 'value' => $fmt($summary['hsd_day'], 0), 'unit' => 'L', 'sub' => $hsdSplit($summary)],
                     ['label' => 'Laporan terpakai', 'key' => 'valid', 'value' => ($summary['reports'] > 0 ? round(100 * $summary['valid'] / $summary['reports']) : 0).'%', 'unit' => '',
                         'sub' => isset($issues['valid']) ? count($issues['valid']['rows']).' kapal di bawah 80%' : ''],
                 ];
@@ -213,7 +215,7 @@
                                 <th class="py-2 pr-3 text-right">Kecepatan (knot) @include('pages.partials.maritime_info', ['label' => 'kecepatan', 'text' => 'Nilai tengah kecepatan semua pelayaran kapal itu. Kecepatan satu pelayaran = rata-rata speed tertulis yang lolos pemeriksaan.'])</th>
                                 <th class="py-2 pr-3 text-right">BBM M/E per NM (L) @include('pages.partials.maritime_info', ['label' => 'BBM M/E per NM', 'text' => 'MFO dan HSD mesin utama ÷ jarak, dari laporan yang BBM dan jaraknya sah. Angka kecil di bawahnya = rinciannya: berapa L/NM MFO dan berapa L/NM HSD.'])</th>
                                 <th class="py-2 pr-3 text-right">MFO per 24 jam layar (L) @include('pages.partials.maritime_info', ['label' => 'MFO per 24 jam layar', 'text' => 'Semua MFO (mesin utama, mesin bantu, boiler) ÷ jam layar × 24, dari laporan yang BBM dan jamnya sah, di luar hari mesin utama memakai BBM lain.'])</th>
-                                <th class="py-2 text-right">HSD per hari (L) @include('pages.partials.maritime_info', ['label' => 'HSD per hari', 'text' => 'Semua HSD ÷ jumlah laporan (1 laporan = 1 hari), di luar hari mesin utama memakai BBM lain. HSD dipakai mesin bantu, boiler, dan genset yang menyala terus, jadi dihitung per hari, bukan per jam layar.'])</th>
+                                <th class="py-2 text-right">HSD per hari (L) @include('pages.partials.maritime_info', ['label' => 'HSD per hari', 'text' => 'Semua HSD ÷ jumlah laporan (1 laporan = 1 hari), di luar hari mesin utama memakai BBM lain. HSD dipakai mesin bantu, boiler, dan genset yang menyala terus, jadi dihitung per hari, bukan per jam layar. Angka kecil di bawahnya = rinciannya: mesin bantu (termasuk boiler dan genset) dan mesin utama.'])</th>
                             </tr>
                         </thead>
                         @foreach([...\App\Services\VesselPassages::FLEETS, 'tanpa'] as $code)
@@ -241,7 +243,7 @@
                                         <td class="py-2 pr-3 text-right tabular-nums">{{ $row['speed'] === null ? '—' : $fmt($row['speed']) }}</td>
                                         <td class="py-2 pr-3 text-right tabular-nums">{{ $meNm($row['rates']) }}@if($meSplit($row['rates']['per_nm']) !== '')<span class="block whitespace-nowrap text-xs text-gray-600" data-me-split>{{ $meSplit($row['rates']['per_nm']) }}</span>@endif</td>
                                         <td class="py-2 pr-3 text-right tabular-nums">{{ $rateNum($row['rates']['per_24h']['mfo'], 'mfo-24h') }}</td>
-                                        <td class="py-2 text-right tabular-nums">{{ $rateNum($row['rates']['per_day']['hsd'], 'hsd-day') }}</td>
+                                        <td class="py-2 text-right tabular-nums">{{ $rateNum($row['rates']['per_day']['hsd'], 'hsd-day') }}@if($hsdSplit($row['rates']['per_day']) !== '')<span class="block whitespace-nowrap text-xs text-gray-600" data-hsd-split>{{ $hsdSplit($row['rates']['per_day']) }}</span>@endif</td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -327,7 +329,7 @@
                     'value' => $rateNum($h['rates']['per_24h']['mfo'], 'mfo-24h'),
                     'help' => 'Semua MFO (mesin utama, mesin bantu, boiler) ÷ jam layar × 24, dari laporan yang BBM dan jamnya sah, di luar hari mesin utama memakai BBM lain. Angka nyata dari laporan yang disetarakan ke 24 jam berlayar, bukan perkiraan.'],
                 'hsd_day' => ['label' => 'HSD per hari', 'unit' => 'L', 'decimals' => 0, 'fuel' => 'hsd', 'chart' => $ev['months']['hsd_day'],
-                    'value' => $rateNum($h['rates']['per_day']['hsd'], 'hsd-day'),
+                    'value' => $rateNum($h['rates']['per_day']['hsd'], 'hsd-day'), 'split' => $hsdSplit($h['rates']['per_day']),
                     'help' => 'Semua HSD ÷ jumlah laporan (1 laporan = 1 hari), di luar hari mesin utama memakai BBM lain. HSD dipakai mesin bantu, boiler, dan genset yang menyala terus, jadi dihitung per hari, bukan per jam layar.'],
             ];
             // Skala grafik bulanan dipakai sama oleh grafik kecil di kartu dan grafik besar; batas bawah tidak di bawah nol.
@@ -532,7 +534,7 @@
                             class="flex flex-col gap-2 rounded border border-gray-200 px-4 pb-3 pt-3.5 text-left text-gray-900">
                         <span class="flex items-center gap-2 text-sm font-medium text-gray-700"><span aria-hidden="true" class="h-[3px] w-3 rounded" style="background: {{ $colors[$metric['fuel']] }}"></span>{{ $metric['label'] }}</span>
                         <span class="flex items-baseline gap-1.5"><span class="text-[28px] leading-8 tracking-tight">{{ $metric['value'] }}</span><span class="text-sm text-gray-600">{{ $metric['unit'] }}</span></span>
-                        @if(! empty($metric['split']))<span class="-mt-1 text-xs text-gray-600" data-me-split>{{ $metric['split'] }}</span>@endif
+                        @if(! empty($metric['split']))<span class="-mt-1 text-xs text-gray-600" {{ $key === 'me_nm' ? 'data-me-split' : 'data-hsd-split' }}>{{ $metric['split'] }}</span>@endif
                         @if($geo)
                             <span class="relative block h-9 w-full" data-sparkline>
                                 <svg aria-hidden="true" viewBox="0 0 1000 1000" preserveAspectRatio="none" class="absolute inset-0 h-full w-full overflow-visible"><path d="{{ $geo['line'] }}" fill="none" stroke="#9ca3af" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
@@ -611,7 +613,7 @@
                                             @continue($point['value'] === null)
                                             @php $signal = $chart['signals'][$point['month']] ?? null; @endphp
                                             <span data-point="{{ $point['month'] }}" data-value="{{ $fmt($point['value'], $metric['decimals'] + 1) }}" @if($signal) data-signal="{{ $signal }}" @endif
-                                                  title="{{ $monthName($point['month']) }}: {{ $fmt($point['value'], $metric['decimals']) }} {{ $metric['unit'] }}{{ $key === 'me_nm' && isset($monthRates[$point['month']]) ? ' ('.$meSplit($monthRates[$point['month']]['rates']['per_nm']).')' : '' }}{{ $signal ? ' · '.$meaningOf($key, $point['month'], $signal)['text'] : '' }}{{ $key === 'hsd_day' && isset($reefersByMonth[$point['month']]) ? ($reefersByMonth[$point['month']]['max'] > 0 ? ' · reefer rata-rata '.$fmt($reefersByMonth[$point['month']]['avg'], 0).', paling banyak '.$reefersByMonth[$point['month']]['max'] : ' · tanpa reefer') : '' }}"
+                                                  title="{{ $monthName($point['month']) }}: {{ $fmt($point['value'], $metric['decimals']) }} {{ $metric['unit'] }}{{ $key === 'me_nm' && isset($monthRates[$point['month']]) ? ' ('.$meSplit($monthRates[$point['month']]['rates']['per_nm']).')' : '' }}{{ $key === 'hsd_day' && isset($monthRates[$point['month']]) ? ' ('.$hsdSplit($monthRates[$point['month']]['rates']['per_day']).')' : '' }}{{ $signal ? ' · '.$meaningOf($key, $point['month'], $signal)['text'] : '' }}{{ $key === 'hsd_day' && isset($reefersByMonth[$point['month']]) ? ($reefersByMonth[$point['month']]['max'] > 0 ? ' · reefer rata-rata '.$fmt($reefersByMonth[$point['month']]['avg'], 0).', paling banyak '.$reefersByMonth[$point['month']]['max'] : ' · tanpa reefer') : '' }}"
                                                   style="left: {{ ($geo['left'])($i) }}%; top: {{ ($geo['top'])($point['value']) }}%; background: {{ $signal ? '#b45309' : $color }}"
                                                   class="absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white {{ $signal ? 'h-3 w-3' : 'h-[9px] w-[9px]' }}"></span>
                                         @endforeach
@@ -1026,7 +1028,7 @@
                                 </span>
                                 <span class="text-right">{{ $meNm($route['rates']) }}@if($meSplit($route['rates']['per_nm']) !== '')<span class="block whitespace-nowrap text-xs text-gray-600" data-me-split>{{ $meSplit($route['rates']['per_nm']) }}</span>@endif</span>
                                 <span class="text-right">{{ $rateNum($route['rates']['per_24h']['mfo'], 'mfo-24h') }}</span>
-                                <span class="text-right">{{ $rateNum($route['rates']['per_day']['hsd'], 'hsd-day') }}</span>
+                                <span class="text-right">{{ $rateNum($route['rates']['per_day']['hsd'], 'hsd-day') }}@if($hsdSplit($route['rates']['per_day']) !== '')<span class="block whitespace-nowrap text-xs text-gray-600" data-hsd-split>{{ $hsdSplit($route['rates']['per_day']) }}</span>@endif</span>
                                 <span class="text-right">{{ $whole($route['days_median']) }}</span>
                                 <span class="text-right">{{ $fmt($route['distance_median'], 0) }}</span>
                                 <span class="text-right">{{ $route['speed_median'] === null ? '—' : $fmt($route['speed_median']) }}@if($route['speed_min'] !== null && $route['speed_min'] !== $route['speed_max'])<span class="block text-xs text-gray-600">{{ $fmt($route['speed_min']) }}–{{ $fmt($route['speed_max']) }}</span>@endif</span>

@@ -28,12 +28,15 @@ final class FuelRates
         $byMe = array_filter($byNm, fn ($row) => $row['fuel_me_mfo'] + $row['fuel_me_hsd'] > 0);
         [$meMfo, $meHsd, $meMiles] = array_map(fn ($key) => (float) array_sum(array_column($byMe, $key)), ['fuel_me_mfo', 'fuel_me_hsd', 'nm']);
         $perMile = fn (float $litres) => $byMe === [] ? null : $litres / $meMiles;
+        // HSD per hari dirinci: mesin bantu (mesin bantu, boiler, genset) dan mesin utama (biasanya saat manuver).
+        [$hsdLitres, $hsdMe] = [(float) array_sum(array_column($byHsd, 'fuel_hsd')), (float) array_sum(array_column($byHsd, 'fuel_me_hsd'))];
+        $perDay = fn (float $litres) => $byHsd === [] ? null : $litres / count($byHsd);
 
         return [
             'per_nm' => self::rate($byNm, $nm, 1) + ['nm' => $nm, 'me' => $perMile($meMfo + $meHsd), 'me_mfo' => $perMile($meMfo), 'me_hsd' => $perMile($meHsd),
                 'me_mfo_l' => $meMfo, 'me_hsd_l' => $meHsd, 'me_miles' => $meMiles, 'me_reports' => count($byMe)],
             'per_24h' => self::rate($byHours, $hours, 24) + ['hours' => $hours],
-            'per_day' => self::rate($byHsd, count($byHsd), 1),
+            'per_day' => self::rate($byHsd, count($byHsd), 1) + ['hsd_aux' => $perDay($hsdLitres - $hsdMe), 'hsd_me' => $perDay($hsdMe), 'hsd_me_l' => $hsdMe],
             'total' => ['mfo_l' => (float) array_sum(array_column($valid, 'fuel_mfo')),
                 'hsd_l' => (float) array_sum(array_column(array_filter($valid, fn ($row) => $row['hsd_ok'] ?? true), 'fuel_hsd')),
                 'reports' => count($valid), 'switched' => count($valid) - count($byDay)],
@@ -73,7 +76,7 @@ final class FuelRates
      * Gabungan beberapa kapal, jumlah ÷ jumlah. BBM M/E per NM memakai MFO dan HSD mesin utama semua kapal, dengan rinciannya.
      *
      * @param  array<int, array>  $ratesList  hasil of() per kapal
-     * @return array{me_nm: ?float, me_mfo: ?float, me_hsd: ?float, mfo_24h: ?float, hsd_day: ?float, valid: int, reports: int}
+     * @return array{me_nm: ?float, me_mfo: ?float, me_hsd: ?float, mfo_24h: ?float, hsd_day: ?float, hsd_aux: ?float, hsd_me: ?float, valid: int, reports: int}
      */
     public static function combine(array $ratesList): array
     {
@@ -85,6 +88,8 @@ final class FuelRates
             'me_mfo' => $perMile($sum('per_nm', 'me_mfo_l')), 'me_hsd' => $perMile($sum('per_nm', 'me_hsd_l')),
             'mfo_24h' => $hours > 0 ? $sum('per_24h', 'mfo_l') / $hours * 24 : null,
             'hsd_day' => $days > 0 ? $sum('per_day', 'hsd_l') / $days : null,
+            'hsd_aux' => $days > 0 ? ($sum('per_day', 'hsd_l') - $sum('per_day', 'hsd_me_l')) / $days : null,
+            'hsd_me' => $days > 0 ? $sum('per_day', 'hsd_me_l') / $days : null,
             'valid' => (int) $sum('coverage', 'valid'), 'reports' => (int) $sum('coverage', 'reports')];
     }
 

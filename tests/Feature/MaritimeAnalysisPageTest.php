@@ -148,6 +148,25 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertSame(2, substr_count($fleet, 'MFO 1,39 + HSD 0,56'));
     }
 
+    public function test_hsd_per_day_shows_how_much_is_auxiliary_and_how_much_main_engine(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        // Hari kedua mesin utama ikut memakai HSD 100 L (masih terutama MFO); boiler HSD 50 L tiap hari.
+        $this->day('FIX', '2026-06-01', ['distance_to_go' => 480]);
+        $this->day('FIX', '2026-06-02', ['distance_to_go' => 240, 'me_hsd' => 100]);
+
+        // (50 + 150) ÷ 2 = 100 L per hari: mesin bantu 50 + M/E 50.
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSeeInOrder(['data-tile="hsd_day"', 'data-rate="hsd-day">100<', 'data-hsd-split>Mesin bantu 50 + M/E 50<'], false)
+            ->assertSeeInOrder(['Rute yang dilayari', 'JAKARTA → SURABAYA', 'data-rate="hsd-day">100<', 'Mesin bantu 50 + M/E 50'], false)
+            ->assertSee('100 L = 200 L HSD ÷ 2 laporan (1 laporan = 1 hari), yaitu mesin bantu 50 + M/E 50 L per hari.');
+        $fleet = $this->actingAs($this->user())->get('/report-analysis?'.self::PERIOD)->assertOk()
+            ->assertSee('data-summary="hsd-day">100<', false)->getContent();
+        // Ringkasan armada dan baris kapal sama-sama menulis rinciannya.
+        $this->assertSame(2, substr_count($fleet, 'Mesin bantu 50 + M/E 50'));
+    }
+
     public function test_vessel_with_little_valid_data_is_marked(): void
     {
         DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
@@ -407,8 +426,10 @@ class MaritimeAnalysisPageTest extends TestCase
         preg_match_all('#data-point="([0-9-]+)"#', $chart[0], $months);
         $this->assertSame(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06'], $months[1]);
         $this->assertSame(1, substr_count($chart[0], 'data-signal="atas"'));
-        // Keterangan titik BBM M/E per NM menyebut rincian MFO dan HSD bulan itu.
+        // Keterangan titik BBM M/E per NM menyebut rincian MFO dan HSD bulan itu; titik HSD per hari menyebut mesin bantu dan M/E.
         $this->assertMatchesRegularExpression('#title="Jun 2026: [0-9,]+ L/NM \(MFO [0-9,]+ \+ HSD 0\)#', $chart[0]);
+        preg_match('#data-month-chart="hsd_day".*?(?=data-view="tabel")#s', $html, $hsdChart);
+        $this->assertStringContainsString('title="Jun 2026: 50 L (Mesin bantu 50 + M/E 0)', $hsdChart[0]);
         // Grafik dan angka: nilai tiap bulan tertulis di bawah nama bulannya.
         preg_match_all('#data-month-value="([0-9-]+)">([0-9.,—]+)<#', $chart[0], $values);
         $this->assertSame($months[1], $values[1]);
