@@ -108,7 +108,8 @@ class AtSeaAssessment
     /** Jam layar ditulis per 0,1 jam; selisih pembulatannya paling banyak setengahnya. */
     private const HOURS_ROUNDING = 0.05;
 
-    private const PAYLOAD_KEYS = ['id', 'steam_time', 'steam_dist', 'ship_speed', 'distance_to_go', 'departure', 'destination', 'me_mfo', 'me_hsd'];
+    private const PAYLOAD_KEYS = ['id', 'steam_time', 'steam_dist', 'ship_speed', 'distance_to_go', 'departure', 'destination', 'me_mfo', 'me_hsd',
+        'ae', 'ae_pararel_duration'];
 
     /** BBM M/E per jam dibandingkan hanya pada laporan sepanjang ini, dan hanya bila kapal punya cukup laporan. */
     private const FUEL_RATE_HOURS = [12, 25];
@@ -864,8 +865,15 @@ class AtSeaAssessment
             'derived_speed' => $derived, 'fuel' => $fuel, 'fuel_mfo' => $fuelParts['mfo'], 'fuel_hsd' => $fuelParts['hsd'],
             // Bagian mesin utama per jenis, dari kolom yang sama dengan rincian di atas, untuk simulasi kecepatan.
             'fuel_me_mfo' => (float) ($source['me_mfo'] ?? 0), 'fuel_me_hsd' => (float) ($source['me_hsd'] ?? 0),
+            // Bagian mesin lain per jenis, untuk rincian MFO per 24 jam dan HSD per hari.
+            'fuel_ae_mfo' => (float) ($source['ae_mfo'] ?? 0), 'fuel_boiler_mfo' => (float) ($source['boiler_mfo'] ?? 0),
+            'fuel_ae_hsd' => (float) ($source['ae_hsd'] ?? 0), 'fuel_boiler_hsd' => (float) ($source['boiler_hsd'] ?? 0),
+            'fuel_genset_hsd' => (float) ($source['genset_consum_hsd'] ?? 0),
             // Jumlah reefer di kapal: penggerak HSD mesin bantu, untuk analisis HSD per hari.
             'reefers' => (int) ($source['total_rf'] ?? 0),
+            // Jumlah A/E yang jalan dan jam paralelnya, dari payload laporan; laporan lama tanpa payload = null.
+            'ae_running' => is_numeric($payload['ae'] ?? null) ? (int) $payload['ae'] : null,
+            'ae_parallel_hours' => is_numeric($payload['ae_pararel_duration'] ?? null) ? (float) $payload['ae_pararel_duration'] : null,
             'fuel_ok' => $fuel > 0 && ! $negativeFuel,
             'me_fuel' => $meMfo === null || $meHsd === null ? null : $meMfo + $meHsd,
             'distance_to_go' => $this->measurement($source, $payload, 'distance_to_go'),

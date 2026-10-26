@@ -74,6 +74,21 @@ class AtSeaAssessmentTest extends TestCase
         $this->assertSame([12, 0], collect($rows)->sortBy('date')->pluck('reefers')->all());
     }
 
+    public function test_rows_carry_fuel_per_engine_and_the_auxiliary_engines_running(): void
+    {
+        // Laporan baru mencatat jumlah A/E yang jalan dan jam paralelnya di payload; laporan lama (payload kosong) tidak.
+        $this->fixtureDaily(['report_date' => '2026-06-01', 'departure' => 'MAKASSAR', 'destination' => 'SURABAYA', 'ae_mfo' => 100,
+            'boiler_mfo' => 20, 'ae_hsd' => 300, 'boiler_hsd' => 50, 'genset_consum_hsd' => 10, 'raw_payload' => ['ae' => 2, 'ae_pararel_duration' => 6]]);
+        $this->fixtureDaily(['report_date' => '2026-06-02', 'departure' => 'MAKASSAR', 'destination' => 'SURABAYA']);
+
+        $rows = collect(app(AtSeaAssessment::class)->forPeriod(Carbon::parse('2026-06-01'), Carbon::parse('2026-06-02'), 'FIX')['rows_by_id'])->sortBy('date')->values();
+
+        $this->assertSame([100.0, 20.0, 300.0, 50.0, 10.0, 2, 6.0],
+            [$rows[0]['fuel_ae_mfo'], $rows[0]['fuel_boiler_mfo'], $rows[0]['fuel_ae_hsd'], $rows[0]['fuel_boiler_hsd'], $rows[0]['fuel_genset_hsd'], $rows[0]['ae_running'], $rows[0]['ae_parallel_hours']]);
+        $this->assertNull($rows[1]['ae_running']);
+        $this->assertNull($rows[1]['ae_parallel_hours']);
+    }
+
     public function test_main_engine_fuel_zero_is_measured_only_when_the_source_reports_both_fields(): void
     {
         // Kolom tabel bernilai 0 bila sumber tidak mengirim isiannya; payload sumber yang menentukan.
