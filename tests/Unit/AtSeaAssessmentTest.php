@@ -640,7 +640,7 @@ class AtSeaAssessmentTest extends TestCase
 
         $this->assertSame(['steam_time', 'dugaan_kumulatif', 'speed_nol_berjarak', 'kecepatan_tidak_konsisten', 'durasi_pendek',
             'jeda_laporan', 'laporan_telat', 'rute_berubah_sementara', 'nama_rute_berubah', 'sisa_jarak_naik', 'laporan_tersalin', 'nama_pelabuhan_tidak_wajar', 'rute_tiba_berbeda', 'bbm_satuan', 'bbm_me_nol_berlayar',
-            'bbm_me_tidak_biasa', 'bbm_me_sangat_rendah', 'hsd_tidak_biasa', 'kecepatan_di_luar_rentang', 'data_tidak_lengkap', 'nilai_negatif'], array_keys($rules));
+            'bbm_me_tidak_biasa', 'bbm_me_sangat_rendah', 'hsd_tidak_biasa', 'hsd_ae_kecil', 'kecepatan_di_luar_rentang', 'data_tidak_lengkap', 'nilai_negatif'], array_keys($rules));
         foreach ($rules as $code => $rule) {
             foreach (['label', 'short', 'meaning', 'treatment', 'effect'] as $key) {
                 $this->assertNotSame('', trim((string) ($rule[$key] ?? '')), $code.'.'.$key);
@@ -661,6 +661,33 @@ class AtSeaAssessmentTest extends TestCase
     {
         return array_replace(['id' => 'v', 'tanggal' => '2026-06-17T11:00:00Z', 'vesselid' => 'FIX', 'departure' => 'makassar', 'destination' => 'timika',
             'steam_time' => '24', 'steam_dist' => '240', 'ship_speed' => '10', 'distance_to_go' => '500', 'me_mfo' => '8000', 'me_hsd' => '0'], $changes);
+    }
+
+    public function test_auxiliary_engine_hsd_far_below_its_usual_rate_leaves_out_only_its_hsd(): void
+    {
+        $rows = [];
+        foreach (range(1, 12) as $day) {
+            // Hari berlayar 24 jam: HSD A/E 2.400 L = 100 L per jam.
+            $rows[] = $this->row($day, sprintf('2026-06-%02d', $day), ['me_mfo' => 4800, 'ae_hsd' => 2400, 'distance_to_go' => 6000 - 240 * $day]);
+        }
+        // Pola HSJ 11 Jan 2026: HSD A/E 2,24 L dalam 17 jam tanpa MFO A/E (kemungkinan 2,24 m³ = 2.240 L).
+        $rows[] = $this->row(13, '2026-06-13', ['me_mfo' => 3400, 'ae_hsd' => 2.24, 'steam_time' => 17, 'steam_dist' => 170, 'distance_to_go' => 2950]);
+        // A/E pindah ke MFO: HSD A/E 1 L wajar (pola SLA). HSD A/E 0 juga tidak ditandai: A/E bisa mati dan genset yang jalan.
+        $rows[] = $this->row(14, '2026-06-14', ['me_mfo' => 4800, 'ae_hsd' => 1, 'ae_mfo' => 1200, 'distance_to_go' => 2710]);
+        $rows[] = $this->row(15, '2026-06-15', ['me_mfo' => 4800, 'ae_hsd' => 0, 'genset_consum_hsd' => 900, 'distance_to_go' => 2470]);
+        // Kapal dengan kurang dari 10 laporan berlayar 20–25 jam tidak punya patokan.
+        foreach (range(1, 4) as $day) {
+            $rows[] = $this->row(30 + $day, sprintf('2026-06-%02d', $day), ['vessel_id' => 'FEW', 'me_mfo' => 4800, 'ae_hsd' => $day === 4 ? 2 : 2400,
+                'distance_to_go' => 5000 - 240 * $day]);
+        }
+        $result = $this->assess($rows);
+
+        $low = array_values(array_filter($result['findings'], fn ($finding) => $finding['code'] === 'hsd_ae_kecil'));
+        $this->assertSame([[13]], array_column($low, 'related_row_ids'));
+        $this->assertSame([2.24, 17.0, 100.0, 12], [$low[0]['evidence']['ae_hsd'], $low[0]['evidence']['hours'], $low[0]['evidence']['usual_per_hour'], $low[0]['evidence']['sample']]);
+        $this->assertSame([true, false], [$result['rows_by_id'][13]['fuel_ok'], $result['rows_by_id'][13]['hsd_ok']]);
+        $this->assertSame('Tidak dipakai: HSD.', $result['rows_by_id'][13]['usage']);
+        $this->assertSame([true, true, true], [$result['rows_by_id'][14]['hsd_ok'], $result['rows_by_id'][15]['hsd_ok'], $result['rows_by_id'][34]['hsd_ok']]);
     }
 
     private function row(int $id, string $date, array $changes = []): array

@@ -547,6 +547,9 @@ class MaritimeAnalysisPageTest extends TestCase
         // Di bawah angka bulannya juga tertulis jumlah laporannya (bulan dengan kurang dari 5 laporan), supaya tidak terbaca sebagai bulan penuh.
         $this->assertMatchesRegularExpression('#data-month-value="2026-07">50</span><span[^>]*data-month-thin>2 laporan<#', $hsdChart[0]);
         $this->assertSame(1, substr_count($hsdChart[0], 'data-month-thin'));
+        // Titiknya kosong (bukan bulat penuh) supaya beda dengan bulan yang laporannya cukup.
+        $this->assertMatchesRegularExpression('#data-point="2026-07" data-value="[^"]+" data-thin #', $hsdChart[0]);
+        $this->assertSame(1, substr_count($hsdChart[0], 'data-thin '));
     }
 
     public function test_monthly_average_line_is_the_number_on_the_card_and_says_what_it_is(): void
@@ -585,6 +588,9 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSee('Paling sering 10 dan 11 knot (masing-masing 40% jam layar).')->getContent();
         preg_match_all('#data-speed-bin="([^"]+)" data-share="([0-9]+)"#', $html, $bins);
         $this->assertSame([['9', '10', '11'], ['20', '40', '40']], [$bins[1], $bins[2]]);
+        // Garis kecepatan normal simulasi (10,0 knot) di tengah kolom 10 knot: kolom kedua dari tiga = 50%.
+        $this->assertMatchesRegularExpression('#data-speed-normal[^>]*style="left: 50%#', $html);
+        $this->assertStringContainsString('normal 10,0 knot', $html);
     }
 
     public function test_reefer_section_shows_the_hsd_added_per_reefer_when_it_is_real(): void
@@ -629,7 +635,7 @@ class MaritimeAnalysisPageTest extends TestCase
         // Tanpa reefer, sebaran tidak bisa menunjukkan pengaruh reefer; yang tetap berguna: HSD A/E per hari dan A/E yang jalan.
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
             ->assertSee('data-reefer', false)->assertDontSee('data-reefer-chart', false)->assertSee('Tidak membawa reefer pada periode ini')
-            ->assertSeeText('HSD A/E rata-rata 240 L per hari dari 5 laporan.')
+            ->assertSeeText('HSD A/E rata-rata 240 L per hari dari 5 laporan berlayar 20–25 jam.')
             ->assertSee('2 A/E paralel: 3 laporan, rata-rata 7,0 jam paralel')->assertSee('1 A/E: 2 laporan');
     }
 

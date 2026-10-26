@@ -219,6 +219,19 @@ class VesselEvidenceTest extends TestCase
         $this->assertSame([43, 0], [VesselEvidence::reefer($rows, 7)['days'], VesselEvidence::reefer($rows, 7)['excluded']]);
     }
 
+    public function test_reefer_uses_only_reports_of_20_to_25_sailing_hours(): void
+    {
+        $rows = array_map(fn (int $i) => $this->row(['reefers' => $i % 21, 'fuel_ae_hsd' => 200 + 40 * ($i % 21)]), range(0, 41));
+        // Laporan pendek hanya memuat sebagian hari (pola HSJ 18 Feb 2026: 3,6 jam, 8 reefer): tidak ikut titik, kelompok, dan rata-rata.
+        $rows[] = $this->row(['reefers' => 8, 'fuel_ae_hsd' => 390, 'hours' => 3.6]);
+        $rows[] = $this->row(['reefers' => 8, 'fuel_ae_hsd' => 2000, 'hours' => 17.0]);
+
+        $result = VesselEvidence::reefer($rows, 7);
+
+        $this->assertSame([42, 42], [count($result['points']), $result['days']]);
+        $this->assertEqualsWithDelta(600.0, $result['mean'], 1e-9);
+    }
+
     public function test_reefer_counts_the_auxiliary_engines_running_and_their_parallel_hours(): void
     {
         $rows = [

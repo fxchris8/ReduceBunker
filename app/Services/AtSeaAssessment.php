@@ -84,6 +84,10 @@ class AtSeaAssessment
             'group' => 'tidak_dipakai', 'effect' => 'HSD laporan itu tidak dipakai',
             'meaning' => 'HSD di luar mesin utama (mesin bantu, boiler, genset) pada satu laporan lebih dari 3 kali angka yang tidak dilampaui 95% laporan kapal itu sendiri pada periode yang dipilih (perlu sedikitnya 20 laporan). Biasanya salah ketik digit, misalnya 24.011 untuk 2.401.',
             'treatment' => 'Tetap dihitung 1 hari. HSD laporan itu tidak dipakai untuk HSD per hari, grafik HSD, reefer, dan total HSD; MFO, jam, dan jarak tetap dipakai.'],
+        'hsd_ae_kecil' => ['label' => 'HSD A/E jauh di bawah kebiasaan kapal', 'short' => 'HSD A/E kecil', 'threshold' => 5, 'unit' => 'L',
+            'group' => 'tidak_dipakai', 'effect' => 'HSD laporan itu tidak dipakai',
+            'meaning' => 'HSD A/E pada satu laporan lebih dari 0 tetapi di bawah 5 L dan laporan itu juga tidak mencatat MFO A/E (di bawah 5 L), padahal A/E kapal ini biasanya memakai sedikitnya 20 L HSD per jam (nilai tengah laporan berlayar 20–25 jam yang A/E-nya memakai HSD pada periode yang dipilih, perlu sedikitnya 10 laporan). Biasanya salah ketik, misalnya m³ ditulis sebagai liter. HSD A/E 0 tidak ditandai, karena A/E bisa mati dan genset yang jalan.',
+            'treatment' => 'Tetap dihitung 1 hari. HSD laporan itu tidak dipakai untuk HSD per hari, grafik HSD, reefer, dan total HSD; MFO, jam, dan jarak tetap dipakai.'],
         'kecepatan_di_luar_rentang' => ['label' => 'Speed di luar 1–25 knot', 'short' => 'Speed di luar batas', 'threshold' => [1, 25], 'unit' => 'knot',
             'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
             'meaning' => 'Speed tertulis di bawah 1 knot atau di atas 25 knot. Kapal yang memang berhenti (speed 0 dan jarak 0) tidak ditandai.',
@@ -444,6 +448,7 @@ class AtSeaAssessment
         $this->cubicMetres($rows, $findings);
         $this->unusualFuel($rows, $findings);
         $this->unusualHsd($rows, $findings);
+        $this->lowAuxiliaryHsd($rows, $findings);
         $this->arrivalRoutes($arrivals, $byVessel, $rows, $findings);
         foreach ($rows as $row) {
             if (! $row['in_period']) {
@@ -457,7 +462,7 @@ class AtSeaAssessment
             $row['fuel_ok'] = $row['fuel_ok'] && ! array_filter($row['finding_ids'],
                 fn ($id) => in_array($codeOf[$id] ?? null, ['bbm_me_nol_berlayar', 'bbm_me_tidak_biasa', 'bbm_me_sangat_rendah'], true));
             // HSD sah: hanya HSD laporan yang salah ketik yang tidak dipakai; MFO, jam, dan jaraknya tetap.
-            $row['hsd_ok'] = $row['fuel_ok'] && ! array_filter($row['finding_ids'], fn ($id) => ($codeOf[$id] ?? null) === 'hsd_tidak_biasa');
+            $row['hsd_ok'] = $row['fuel_ok'] && ! array_filter($row['finding_ids'], fn ($id) => in_array($codeOf[$id] ?? null, ['hsd_tidak_biasa', 'hsd_ae_kecil'], true));
             $held = array_keys(array_filter(['speed' => $row['speed_used'] === null, 'jam' => ! $row['hours_ok'], 'jarak' => ! $row['distance_ok'],
                 'BBM' => ! $row['fuel_ok'], 'HSD' => $row['fuel_ok'] && ! $row['hsd_ok']]));
             $row['usage'] = $held ? 'Tidak dipakai: '.implode(', ', $held).'.' : '';
@@ -723,6 +728,38 @@ class AtSeaAssessment
                     'HSD di luar mesin utama '.$this->num($value, 0).' L, '.$this->num($value / $p95).' kali angka yang tidak dilampaui 95% laporan kapal ini '
                     .'pada periode ini ('.$this->num($p95, 0).' L dari '.count($hsd).' laporan). Bisa salah ketik digit.');
             }
+        }
+    }
+
+    /**
+     * HSD A/E yang tertulis sangat kecil (lebih dari 0, di bawah 5 L) tanpa MFO A/E, pada kapal yang A/E-nya biasa memakai sedikitnya 20 L HSD
+     * per jam: hampir pasti salah ketik (misalnya m³). Patokannya nilai tengah HSD A/E per jam pada laporan berlayar 20–25 jam dalam periode.
+     */
+    private function lowAuxiliaryHsd(array &$rows, array &$findings): void
+    {
+        [$ceiling, $usualMin, $sample] = [self::RULES['hsd_ae_kecil']['threshold'], 20, 10];
+        $usual = [];
+        foreach ($rows as $row) {
+            // Patokan dari hari A/E memakai HSD: laporan berlayar 20–25 jam ber-HSD A/E, tanpa MFO A/E.
+            if ($row['in_period'] && $row['fuel_ok'] && $row['hours_ok'] && $row['hours'] >= 20 && $row['hours'] <= 25 && $row['fuel_ae_hsd'] > 0
+                && $row['fuel_ae_mfo'] < $ceiling) {
+                $usual[$row['vessel_id']][] = $row['fuel_ae_hsd'] / $row['hours'];
+            }
+        }
+        foreach ($rows as $id => $row) {
+            $rates = $usual[$row['vessel_id']] ?? [];
+            if (count($rates) < $sample || ! $row['in_period'] || ! $row['fuel_ok'] || ! $row['hours_ok'] || $row['hours'] < 1
+                || $row['fuel_ae_hsd'] <= 0 || $row['fuel_ae_hsd'] >= $ceiling || $row['fuel_ae_mfo'] >= $ceiling) {
+                continue;
+            }
+            $perHour = $this->median($rates);
+            if ($perHour < $usualMin) {
+                continue;
+            }
+            $this->finding($findings, $rows, 'hsd_ae_kecil', [$id],
+                ['ae_hsd' => $row['fuel_ae_hsd'], 'hours' => $row['hours'], 'usual_per_hour' => round($perHour, 1), 'sample' => count($rates)],
+                'HSD A/E tertulis '.$this->num($row['fuel_ae_hsd'], 2).' L dalam '.$this->num($row['hours']).' jam tanpa MFO A/E, padahal A/E kapal ini biasanya '
+                .'memakai '.$this->num($perHour, 0).' L HSD per jam (nilai tengah '.count($rates).' laporan berlayar 20–25 jam tanpa MFO A/E). Kemungkinan salah ketik, misalnya m³.');
         }
     }
 

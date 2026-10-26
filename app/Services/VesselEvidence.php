@@ -343,8 +343,8 @@ final class VesselEvidence
     /**
      * HSD A/E (L per laporan = per hari) menurut jumlah reefer: titik tiap laporan, rata-rata tiap kelompok 5 reefer (0, 1–5, 6–10, …;
      * jumlah ÷ jumlah), dan kemiringan garis lurus kuadrat terkecil dengan nilai p permutasi satu arah bila ada cukup hari ber-reefer.
-     * Hanya HSD A/E (usul mentor), bukan boiler atau genset. Titik, kelompok, dan rata-rata memakai semua laporan sah (rata-ratanya sama
-     * dengan rincian A/E di kartu HSD per hari); hanya garis lurus yang meninggalkan laporan dengan HSD A/E jauh di atas kebiasaan
+     * Hanya HSD A/E (usul mentor), bukan boiler atau genset, dan hanya laporan berlayar 20–25 jam: laporan pendek (hari berangkat atau tiba)
+     * hanya memuat HSD sebagian hari. Titik, kelompok, dan rata-rata memakai semua laporan itu; hanya garis lurus yang meninggalkan laporan dengan HSD A/E jauh di atas kebiasaan
      * (di atas Q3 + 3 × IQR, pagar Tukey), supaya satu isian keliru tidak membelokkan garis; jumlahnya dilaporkan. Juga jumlah A/E yang jalan
      * per laporan (isian "ae" laporan; null = tidak tertulis) dan rata-rata jam paralel bila 2 A/E atau lebih.
      *
@@ -354,7 +354,7 @@ final class VesselEvidence
      */
     public static function reefer(array $rows, int $seed): ?array
     {
-        $all = array_values(array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && ($row['hsd_ok'] ?? true)));
+        $all = array_values(array_filter($rows, fn ($row) => self::fullDay($row) && ($row['hsd_ok'] ?? true)));
         $hsd = array_map(fn ($row) => (float) ($row['fuel_ae_hsd'] ?? 0), $all);
         if (array_sum($hsd) <= 0) {
             return null;
