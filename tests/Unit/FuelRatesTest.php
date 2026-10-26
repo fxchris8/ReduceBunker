@@ -16,7 +16,8 @@ class FuelRatesTest extends TestCase
 
         $this->assertEqualsWithDelta(1100 / 210, $rates['per_nm']['total'], 1e-9);
         $this->assertEqualsWithDelta(980 / 210, $rates['per_nm']['mfo'], 1e-9);
-        $this->assertSame([1056.0, 550.0], [$rates['per_24h']['total'], $rates['per_day']['total']]);
+        // HSD per hari = HSD mesin bantu ÷ laporan: (20 + 100) ÷ 2.
+        $this->assertSame([1056.0, 60.0], [$rates['per_24h']['total'], $rates['per_day']['hsd']]);
         $this->assertSame(['valid' => 2, 'reports' => 2], $rates['coverage']);
     }
 
@@ -29,7 +30,7 @@ class FuelRatesTest extends TestCase
         ]);
 
         $this->assertSame([1, 2, 2], [$rates['per_nm']['reports'], $rates['per_24h']['reports'], $rates['per_day']['reports']]);
-        $this->assertSame([10.0, 200.0, 200.0], [$rates['per_nm']['total'], $rates['per_24h']['total'], $rates['per_day']['total']]);
+        $this->assertSame([10.0, 200.0, 50.0], [$rates['per_nm']['total'], $rates['per_24h']['total'], $rates['per_day']['hsd']]);
         $this->assertSame(['valid' => 1, 'reports' => 3], $rates['coverage']);
     }
 
@@ -38,7 +39,7 @@ class FuelRatesTest extends TestCase
         $rates = FuelRates::of([$this->row(['fuel_ok' => false])]);
 
         $this->assertSame([null, null, null, 0], [$rates['per_nm']['total'], $rates['per_24h']['total'],
-            $rates['per_day']['total'], $rates['per_nm']['reports']]);
+            $rates['per_day']['hsd'], $rates['per_nm']['reports']]);
     }
 
     public function test_a_report_whose_hsd_alone_is_not_valid_stays_in_mfo_but_not_in_hsd(): void
@@ -92,7 +93,7 @@ class FuelRatesTest extends TestCase
         $this->assertEqualsWithDelta([3.0, 2.0, 1.0], [$fleet['me_nm'], $fleet['me_mfo'], $fleet['me_hsd']], 1e-9);
     }
 
-    public function test_days_the_engine_ran_on_the_other_fuel_stay_in_totals_but_not_in_daily_rates(): void
+    public function test_days_the_engine_ran_on_the_other_fuel_stay_out_of_mfo_per_24h_but_count_in_hsd_per_day(): void
     {
         $rows = FuelRates::markSwitched([
             $this->row(['fuel_me_mfo' => 500, 'fuel_mfo' => 600, 'fuel_hsd' => 50]),
@@ -104,7 +105,9 @@ class FuelRatesTest extends TestCase
 
         $this->assertSame([false, false, true], array_column($rows, 'me_switched'));
         $this->assertEqualsWithDelta(610.0, $rates['per_24h']['mfo'], 1e-9);
+        // HSD per hari hanya mesin bantu, jadi hari ganti BBM ikut: (50 + 50 + 530 − 480) ÷ 3.
         $this->assertEqualsWithDelta(50.0, $rates['per_day']['hsd'], 1e-9);
+        $this->assertSame(3, $rates['per_day']['reports']);
         $this->assertSame([1320.0, 630.0, 3, 1], [$rates['total']['mfo_l'], $rates['total']['hsd_l'], $rates['total']['reports'], $rates['total']['switched']]);
     }
 
@@ -119,21 +122,36 @@ class FuelRatesTest extends TestCase
         $this->assertSame([false, false, true, true], array_column($rows, 'me_switched'));
     }
 
-    public function test_hsd_per_day_keeps_its_auxiliary_and_main_engine_parts(): void
+    public function test_hsd_per_day_counts_auxiliary_engines_only_with_their_parts(): void
     {
-        $rates = FuelRates::markSwitched([
-            $this->row(['fuel_me_mfo' => 500]),
-            // HSD mesin utama 100 L (manuver) pada hari mesin utama tetap terutama MFO: ikut HSD per hari sebagai bagian M/E.
-            $this->row(['fuel_me_mfo' => 500, 'fuel_me_hsd' => 100, 'fuel_hsd' => 150]),
+        $rows = [
+            $this->row(['fuel_hsd' => 360, 'fuel_ae_hsd' => 300, 'fuel_boiler_hsd' => 50, 'fuel_genset_hsd' => 10]),
+            // HSD mesin utama 100 L (manuver) sudah masuk BBM M/E per NM, jadi tidak ikut HSD per hari.
+            $this->row(['fuel_me_mfo' => 500, 'fuel_me_hsd' => 100, 'fuel_hsd' => 340, 'fuel_ae_hsd' => 200, 'fuel_boiler_hsd' => 40]),
+        ];
+
+        $perDay = FuelRates::of($rows)['per_day'];
+
+        // (360 + 240) ÷ 2 = 300 L per hari = A/E 250 + boiler 45 + genset 5.
+        $this->assertEqualsWithDelta([300.0, 600.0, 2], [$perDay['hsd'], $perDay['hsd_l'], $perDay['reports']], 1e-9);
+        $this->assertEqualsWithDelta(['ae' => 250.0, 'boiler' => 45.0, 'genset' => 5.0], $perDay['parts'], 1e-9);
+        $fleet = FuelRates::combine([FuelRates::of($rows), FuelRates::of([$this->row(['fuel_hsd' => 100, 'fuel_ae_hsd' => 100])])]);
+        // Armada: (600 + 100) ÷ 3 hari.
+        $this->assertEqualsWithDelta(700 / 3, $fleet['hsd_day'], 1e-9);
+        $this->assertEqualsWithDelta(['ae' => 600 / 3, 'boiler' => 90 / 3, 'genset' => 10 / 3], $fleet['hsd_parts'], 1e-9);
+    }
+
+    public function test_mfo_per_24h_keeps_its_main_engine_auxiliary_and_boiler_parts(): void
+    {
+        $rates = FuelRates::of([
+            $this->row(['fuel_mfo' => 1100, 'fuel_me_mfo' => 1000, 'fuel_ae_mfo' => 80, 'fuel_boiler_mfo' => 20]),
+            $this->row(['fuel_mfo' => 500, 'fuel_me_mfo' => 500, 'hours' => 12]),
         ]);
 
-        $perDay = FuelRates::of($rates)['per_day'];
-
-        // (50 + 150) ÷ 2 = 100 L per hari = mesin bantu 50 + M/E 50.
-        $this->assertEqualsWithDelta([100.0, 50.0, 50.0], [$perDay['hsd'], $perDay['hsd_aux'], $perDay['hsd_me']], 1e-9);
-        $fleet = FuelRates::combine([FuelRates::of($rates), FuelRates::of([$this->row([])])]);
-        // Armada: (200 + 50) ÷ 3 hari; M/E 100 ÷ 3.
-        $this->assertEqualsWithDelta([250 / 3, 150 / 3, 100 / 3], [$fleet['hsd_day'], $fleet['hsd_aux'], $fleet['hsd_me']], 1e-9);
+        // 1.600 L dalam 36 jam layar = 1.066,7 L per 24 jam = M/E 1.000 + A/E 53,3 + boiler 13,3.
+        $this->assertEqualsWithDelta(1600 / 36 * 24, $rates['per_24h']['mfo'], 1e-9);
+        $this->assertEqualsWithDelta(['me' => 1000.0, 'ae' => 80 / 36 * 24, 'boiler' => 20 / 36 * 24], $rates['per_24h']['parts'], 1e-9);
+        $this->assertEqualsWithDelta(['me' => 1000.0, 'ae' => 80 / 36 * 24, 'boiler' => 20 / 36 * 24], FuelRates::combine([$rates])['mfo_parts'], 1e-9);
     }
 
     public function test_main_engine_fuel_type_follows_the_larger_share(): void
@@ -153,15 +171,16 @@ class FuelRatesTest extends TestCase
 
         // (1.000 L MFO + 900 L HSD) ÷ 700 NM.
         $this->assertEqualsWithDelta([1900 / 700, 1000 / 700, 900 / 700], [$fleet['me_nm'], $fleet['me_mfo'], $fleet['me_hsd']], 1e-9);
-        // 600 L MFO dalam 48 jam layar; HSD 60 + 940 L dalam 2 hari.
+        // 600 L MFO dalam 48 jam layar; HSD mesin bantu 60 + (940 − 900) L dalam 2 hari.
         $this->assertEqualsWithDelta(300.0, $fleet['mfo_24h'], 1e-9);
-        $this->assertEqualsWithDelta(500.0, $fleet['hsd_day'], 1e-9);
+        $this->assertEqualsWithDelta(50.0, $fleet['hsd_day'], 1e-9);
         $this->assertSame([2, 2], [$fleet['valid'], $fleet['reports']]);
     }
 
     public function test_combine_without_any_valid_report_gives_empty_numbers(): void
     {
-        $this->assertSame(['me_nm' => null, 'me_mfo' => null, 'me_hsd' => null, 'mfo_24h' => null, 'hsd_day' => null, 'hsd_aux' => null, 'hsd_me' => null, 'valid' => 0, 'reports' => 1],
+        $this->assertSame(['me_nm' => null, 'me_mfo' => null, 'me_hsd' => null, 'mfo_24h' => null, 'mfo_parts' => ['me' => null, 'ae' => null, 'boiler' => null],
+            'hsd_day' => null, 'hsd_parts' => ['ae' => null, 'boiler' => null, 'genset' => null], 'valid' => 0, 'reports' => 1],
             FuelRates::combine([FuelRates::of([$this->row(['fuel_ok' => false])])]));
     }
 

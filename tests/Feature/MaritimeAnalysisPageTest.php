@@ -148,23 +148,37 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertSame(2, substr_count($fleet, 'MFO 1,39 + HSD 0,56'));
     }
 
-    public function test_hsd_per_day_shows_how_much_is_auxiliary_and_how_much_main_engine(): void
+    public function test_hsd_per_day_counts_auxiliary_engines_only_and_shows_each_engine(): void
     {
         DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
         $this->fixtureVessel('FIX', 'SPIL FIXTURE');
-        // Hari kedua mesin utama ikut memakai HSD 100 L (masih terutama MFO); boiler HSD 50 L tiap hari.
-        $this->day('FIX', '2026-06-01', ['distance_to_go' => 480]);
-        $this->day('FIX', '2026-06-02', ['distance_to_go' => 240, 'me_hsd' => 100]);
+        // Hari kedua mesin utama ikut memakai HSD 100 L (manuver); HSD itu sudah masuk BBM M/E per NM, jadi tidak ikut HSD per hari.
+        $this->day('FIX', '2026-06-01', ['distance_to_go' => 480, 'ae_hsd' => 300, 'boiler_hsd' => 50, 'genset_consum_hsd' => 10]);
+        $this->day('FIX', '2026-06-02', ['distance_to_go' => 240, 'me_hsd' => 100, 'ae_hsd' => 200, 'boiler_hsd' => 40]);
 
-        // (50 + 150) ÷ 2 = 100 L per hari: mesin bantu 50 + M/E 50.
+        // (360 + 240) ÷ 2 = 300 L per hari = A/E 250 + boiler 45 + genset 5; MFO 600 per 24 jam = M/E 500 + A/E 100.
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
-            ->assertSeeInOrder(['data-tile="hsd_day"', 'data-rate="hsd-day">100<', 'data-hsd-split>Mesin bantu 50 + M/E 50<'], false)
-            ->assertSeeInOrder(['Rute yang dilayari', 'JAKARTA → SURABAYA', 'data-rate="hsd-day">100<', 'Mesin bantu 50 + M/E 50'], false)
-            ->assertSee('100 L = 200 L HSD ÷ 2 laporan (1 laporan = 1 hari), yaitu mesin bantu 50 + M/E 50 L per hari.');
+            ->assertSeeInOrder(['data-tile="mfo_24h"', 'data-rate="mfo-24h">600<', 'data-mfo-split>M/E 500 + A/E 100<',
+                'data-tile="hsd_day"', 'data-rate="hsd-day">300<', 'data-hsd-split>A/E 250 + boiler 45 + genset 5<'], false)
+            ->assertSeeInOrder(['Rute yang dilayari', 'JAKARTA → SURABAYA', 'data-rate="mfo-24h">600<', 'M/E 500 + A/E 100',
+                'data-rate="hsd-day">300<', 'A/E 250 + boiler 45 + genset 5'], false)
+            ->assertSee('600 L = 1.200 L MFO ÷ 48,0 jam × 24 dari 2 laporan sah, yaitu M/E 500 + A/E 100 L per 24 jam.')
+            ->assertSee('300 L = 600 L HSD mesin bantu ÷ 2 laporan (1 laporan = 1 hari), yaitu A/E 250 + boiler 45 + genset 5 L per hari.')
+            ->assertDontSee('Mesin bantu 2')->assertDontSee('+ M/E 50');
         $fleet = $this->actingAs($this->user())->get('/report-analysis?'.self::PERIOD)->assertOk()
-            ->assertSee('data-summary="hsd-day">100<', false)->getContent();
+            ->assertSee('data-summary="hsd-day">300<', false)->getContent();
         // Ringkasan armada dan baris kapal sama-sama menulis rinciannya.
-        $this->assertSame(2, substr_count($fleet, 'Mesin bantu 50 + M/E 50'));
+        $this->assertSame(2, substr_count($fleet, 'A/E 250 + boiler 45 + genset 5'));
+        $this->assertSame(2, substr_count($fleet, 'M/E 500 + A/E 100'));
+    }
+
+    public function test_a_rate_from_one_engine_only_says_so(): void
+    {
+        $this->twoFleets();
+
+        // HSD bawaan hanya boiler 50 L: rinciannya "semua boiler", bukan angka yang sama dengan totalnya.
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('data-hsd-split>semua boiler<', false);
     }
 
     public function test_vessel_with_little_valid_data_is_marked(): void
@@ -189,7 +203,7 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSeeInOrder(['Rute yang dilayari', 'JAKARTA → SURABAYA', 'data-rate="me-nm">2,1<', 'data-rate="mfo-24h">600<', 'data-rate="hsd-day">50<'], false)
             ->assertSee('2,1 L = (1.000 L MFO + 0 L HSD mesin utama) ÷ 480,0 NM dari 2 laporan sah, yaitu MFO 2,08 + HSD 0 L per NM.')
             ->assertSee('600 L = 1.200 L MFO ÷ 48,0 jam × 24 dari 2 laporan sah')
-            ->assertSee('50 L = 100 L HSD ÷ 2 laporan (1 laporan = 1 hari)')
+            ->assertSee('50 L = 100 L HSD mesin bantu ÷ 2 laporan (1 laporan = 1 hari)')
             // Jumlah periode: 2 × 240 NM, MFO 2 × 600 L, HSD 2 × 50 L.
             ->assertSee('data-total="nm">480<', false)->assertSee('data-total="mfo">1.200<', false)->assertSee('data-total="hsd">100<', false)
             ->assertDontSee('BBM per hari di laut')->assertDontSee('MFO 600 · HSD 50')->assertDontSee('Total BBM');
@@ -201,7 +215,7 @@ class MaritimeAnalysisPageTest extends TestCase
         // 6 Juni mesin utama memakai HSD: MFO tinggal mesin bantu 100 L, HSD 480 + 50 L.
         $this->day('FIX', '2026-06-06', ['me_mfo' => 0, 'me_hsd' => 480, 'distance_to_go' => 300]);
 
-        // Laju dari 5 hari biasa (MFO 600 per 24 jam, HSD 50 per hari); total di laut tetap memuat 6 Juni.
+        // MFO per 24 jam dari 5 hari biasa (600); HSD per hari hanya mesin bantu, jadi 6 Juni ikut (boiler 50); total di laut tetap memuat 6 Juni.
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
             ->assertSee('data-rate="mfo-24h">600<', false)->assertSee('data-rate="hsd-day">50<', false)
             ->assertSee('data-total="mfo">3.100<', false)->assertSee('data-total="hsd">780<', false)
@@ -482,10 +496,10 @@ class MaritimeAnalysisPageTest extends TestCase
         preg_match_all('#data-point="([0-9-]+)"#', $chart[0], $months);
         $this->assertSame(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06'], $months[1]);
         $this->assertSame(1, substr_count($chart[0], 'data-signal="atas"'));
-        // Keterangan titik BBM M/E per NM menyebut rincian MFO dan HSD bulan itu; titik HSD per hari menyebut mesin bantu dan M/E.
+        // Keterangan titik BBM M/E per NM menyebut rincian MFO dan HSD bulan itu; titik HSD per hari menyebut mesinnya (di sini hanya boiler).
         $this->assertMatchesRegularExpression('#title="Jun 2026: [0-9,]+ L/NM \(MFO [0-9,]+ \+ HSD 0\)#', $chart[0]);
         preg_match('#data-month-chart="hsd_day".*?(?=data-view="tabel")#s', $html, $hsdChart);
-        $this->assertStringContainsString('title="Jun 2026: 50 L (Mesin bantu 50 + M/E 0)', $hsdChart[0]);
+        $this->assertStringContainsString('title="Jun 2026: 50 L (semua boiler)', $hsdChart[0]);
         // Grafik dan angka: nilai tiap bulan tertulis di bawah nama bulannya.
         preg_match_all('#data-month-value="([0-9-]+)">([0-9.,—]+)<#', $chart[0], $values);
         $this->assertSame($months[1], $values[1]);

@@ -654,7 +654,8 @@ class VesselPassagesTest extends TestCase
         $this->assertSame([1, 2, 4], [$route['complete_passages'], $route['passages'], $route['rates']['per_nm']['reports']]);
         $this->assertEqualsWithDelta(2600 / 960, $route['rates']['per_nm']['total'], 1e-9);
         $this->assertEqualsWithDelta(2.5, $route['rates']['per_nm']['mfo'], 1e-9);
-        $this->assertSame([650.0, 650.0], [$route['rates']['per_24h']['total'], $route['rates']['per_day']['total']]);
+        // BBM per 24 jam layar 650 L; HSD per hari = HSD mesin bantu (boiler 50 L).
+        $this->assertSame([650.0, 50.0], [$route['rates']['per_24h']['total'], $route['rates']['per_day']['hsd']]);
         $this->assertSame($route['rates'], $result['headline']['rates']);
         $this->assertCount(4, $result['sea_rows']);
     }
