@@ -266,14 +266,15 @@ class VesselEvidenceTest extends TestCase
         $this->assertSame('kecepatan', $meaning['kind']);
     }
 
-    public function test_hsd_per_day_rising_only_from_main_engine_hsd_says_so(): void
+    public function test_hsd_per_day_meaning_compares_auxiliary_hsd_on_every_day_including_fuel_switch_days(): void
     {
-        // Pola MBU Agt 2026: HSD mesin bantu tetap 900 L, HSD mesin utama naik di hari pendek.
-        $rows = array_merge($this->months(25.0, ['fuel_hsd' => 900.0]), $this->month('2026-08', 25.0, ['fuel_hsd' => 1500.0, 'fuel_me_hsd' => 600.0]));
+        // HSD per hari hanya mesin bantu, jadi hari mesin utama ganti ke HSD tetap ikut. Agustus mesin bantu 1.950 − 600 = 1.350 L, biasanya 900 L.
+        $rows = array_merge($this->months(25.0, ['fuel_hsd' => 900.0]),
+            $this->month('2026-08', 25.0, ['fuel_hsd' => 1950.0, 'fuel_me_hsd' => 600.0, 'me_switched' => true]));
 
         $meaning = VesselEvidence::meanings($rows, $this->chart('hsd_day', '2026-08', 'atas'))['hsd_day']['2026-08'];
 
-        $this->assertSame(['me_hsd', 'naik karena mesin utama ikut memakai HSD; mesin bantu normal'], [$meaning['kind'], $meaning['text']]);
+        $this->assertSame(['boros', 'HSD mesin bantu 50% lebih boros dari biasanya, pada jumlah reefer yang sama'], [$meaning['kind'], $meaning['text']]);
     }
 
     public function test_hsd_per_day_rising_with_more_reefers_than_ever_before_says_so(): void

@@ -250,17 +250,14 @@ final class VesselEvidence
 
     private static function hsdMeaning(array $rows, string $month, string $side): array
     {
-        $days = array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && ($row['hsd_ok'] ?? true) && empty($row['me_switched']));
+        // HSD per hari = HSD mesin bantu, jadi semua hari ber-HSD sah ikut, termasuk hari mesin utama ganti BBM.
+        $days = array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && ($row['hsd_ok'] ?? true));
         $inside = array_filter($days, fn ($row) => str_starts_with($row['date'], $month));
         $others = array_diff_key($days, $inside);
         if ($inside === [] || $others === []) {
             return self::sparse($side);
         }
         $aux = fn ($row) => $row['fuel_hsd'] - $row['fuel_me_hsd'];
-        $usual = array_sum(array_map($aux, $others)) / count($others);
-        if ($usual > 0 && abs(array_sum(array_map($aux, $inside)) / count($inside) / $usual - 1) < 0.1) {
-            return ['kind' => 'me_hsd', 'pct' => null, 'text' => ($side === 'atas' ? 'naik karena mesin utama ikut memakai HSD' : 'turun karena mesin utama lebih sedikit memakai HSD').'; mesin bantu normal'];
-        }
         [$most, $usualMost] = [max(array_column($inside, 'reefers')), max(array_column($others, 'reefers'))];
         if ($side === 'atas' && $most > $usualMost) {
             return ['kind' => 'reefer', 'pct' => null, 'text' => 'naik karena reefer lebih banyak (sampai '.$most.', biasanya paling banyak '.$usualMost.')'];

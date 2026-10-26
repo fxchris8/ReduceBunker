@@ -355,7 +355,7 @@
             };
             // Arti sinyal (VesselEvidence::meanings): bulan di luar kisaran dikelompokkan per arti, deret 8 bulan sebagai "naik/turun sejak".
             $meaningOf = static fn (string $key, string $month, string $side) => $ev['meanings'][$key][$month] ?? ['kind' => 'sedikit', 'pct' => null, 'text' => 'di '.$side.' biasanya'];
-            $kindShort = ['boros' => 'lebih boros', 'hemat' => 'lebih hemat', 'kecepatan' => 'wajar (kecepatan)', 'me_hsd' => 'HSD mesin utama', 'reefer' => 'reefer'];
+            $kindShort = ['boros' => 'lebih boros', 'hemat' => 'lebih hemat', 'kecepatan' => 'wajar (kecepatan)', 'reefer' => 'reefer'];
             $signalParts = static function (string $key, array $chart, bool $long) use ($carbonMonth, $meaningOf, $ev) {
                 $name = fn (string $month, string $format = 'M Y') => $carbonMonth($month)->translatedFormat($long ? str_replace('M', 'F', $format) : $format);
                 // Bulan berurutan dengan arti yang sama digabung ("Agt–Sep 2026"); bulan yang tidak berurutan tetap terpisah.
