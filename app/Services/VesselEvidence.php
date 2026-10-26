@@ -141,12 +141,6 @@ final class VesselEvidence
         return $result;
     }
 
-    /** Angka yang memuat BBM M/E yang ditulis dengan angka tetap: BBM M/E per NM, dan MFO per 24 jam atau HSD per hari sesuai BBM mesin utama. */
-    public static function fixedNumberMetrics(array $patterns, string $fuel): array
-    {
-        return $patterns === [] ? [] : ['me_nm', $fuel === 'hsd' ? 'hsd_day' : 'mfo_24h'];
-    }
-
     /**
      * Sinyal di dua bulan terakhir yang dihitung tiap angka: perubahan yang masih berlangsung, untuk daftar "perlu dicek" armada.
      *

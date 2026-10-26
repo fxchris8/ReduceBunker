@@ -361,19 +361,18 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSee('Lihat anomali rute ini');
     }
 
-    public function test_fuel_written_from_a_fixed_number_gets_a_short_note_on_the_tiles_it_feeds(): void
+    public function test_fixed_number_pattern_is_only_described_in_the_calculation_notes(): void
     {
         $this->fourMonthsTwoRoutes();
 
-        // M/E MFO 500 L atau 600 L per 24 jam: 21 L/jam yang sama pada 22 dari 42 hari berlayar penuh (52%). Rinciannya hanya di Cara hitung.
+        // M/E MFO 500 L atau 600 L per 24 jam: 21 L/jam yang sama pada 22 dari 42 hari berlayar penuh (52%). Tanpa catatan di kartu; polanya hanya di Cara hitung.
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::SPRING)->assertOk()
-            ->assertSeeInOrder(['data-tile="me_nm"', 'data-tile-note="angka-tetap"', 'Angka tetap dari kru', 'data-tile="mfo_24h"', 'data-tile-note="angka-tetap"',
-                'Angka tetap dari kru', 'data-tile="hsd_day"'], false)
+            ->assertDontSee('Angka tetap dari kru')
             ->assertSee('BBM M/E MFO ditulis 21 L per jam yang sama pada 52% dari 42 hari berlayar penuh')->assertDontSee('Tidak diukur')
             // Hanya polanya yang disebut; kesimpulan "bukan hasil ukur" tidak ditulis seolah fakta.
             ->assertSee('Pola angka kru:')->assertDontSee('hitungan kru, bukan hasil ukur')->assertDontSee('Diukur atau dihitung kru')
             ->assertDontSee('Seberapa bisa dipercaya')->assertDontSee('Yang menonjol')->assertDontSee('data-route-bar', false)->getContent();
-        $this->assertSame(2, substr_count($html, 'data-tile-note='));
+        $this->assertSame(0, substr_count($html, 'data-tile-note='));
     }
 
     public function test_route_difference_is_tested_between_passages(): void
@@ -425,15 +424,15 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertStringContainsString('<span class="max-sm:hidden">Jan</span><span class="sm:hidden">J</span>', $chart[0]);
     }
 
-    public function test_fixed_number_vessel_is_compared_like_any_other_vessel_with_a_short_note(): void
+    public function test_fixed_number_vessel_is_compared_like_any_other_vessel(): void
     {
         $this->sixMonthsWithAJump();
 
-        // BBM M/E ditulis 21 L per jam (angka tetap), Juni 37,5 L per jam: dihitung seperti kapal lain, ditambah catatan pendek.
+        // BBM M/E ditulis 21 L per jam (angka tetap), Juni 37,5 L per jam: dihitung seperti kapal lain, tanpa catatan tambahan.
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
-            ->assertSeeInOrder(['data-tile="me_nm"', 'Angka tetap dari kru', 'data-tile-status="signal"', 'Jun 2026: 80% lebih boros dari biasanya, pada kecepatan yang sama',
-                'data-tile="mfo_24h"', 'Angka tetap dari kru', 'data-tile-status="signal"', 'data-tile="hsd_day"', 'data-tile-status="calm"'], false)
-            ->assertDontSee('Tidak diukur')->getContent();
+            ->assertSeeInOrder(['data-tile="me_nm"', 'data-tile-status="signal"', 'Jun 2026: 80% lebih boros dari biasanya, pada kecepatan yang sama',
+                'data-tile="mfo_24h"', 'data-tile-status="signal"', 'data-tile="hsd_day"', 'data-tile-status="calm"'], false)
+            ->assertDontSee('Angka tetap dari kru')->assertDontSee('Tidak diukur')->getContent();
 
         preg_match('#data-month-chart="me_nm".*?(?=data-month-chart=)#s', $html, $chart);
         $this->assertSame(1, substr_count($chart[0], 'data-band'));
@@ -514,14 +513,14 @@ class MaritimeAnalysisPageTest extends TestCase
     {
         $this->sixMonthsWithAJump();
 
-        // Kapal yang BBM M/E-nya ditulis dengan angka tetap dihitung seperti kapal lain: lonjakan Juni masuk kartu boros, ditambah catatan pendek.
+        // Kapal yang BBM M/E-nya ditulis dengan angka tetap dihitung seperti kapal lain: lonjakan Juni masuk kartu boros, tanpa kartu atau tanda angka tetap.
         $this->actingAs($this->user())->get('/report-analysis?'.self::HALF_YEAR)->assertOk()
-            ->assertSee('data-attention="patterns"', false)->assertSee('data-attention="changes"', false)
+            ->assertDontSee('data-attention="patterns"', false)->assertSee('data-attention="changes"', false)
             ->assertDontSee('data-attention="valid"', false)
-            ->assertSee('data-pattern="per_jam"', false)->assertSee('>Angka tetap dari kru</span>', false)->assertDontSee('angka kru, bukan hasil ukur')
+            ->assertDontSee('data-pattern=', false)->assertDontSee('Angka tetap dari kru')
             ->assertSee('BBM M/E per NM 80% lebih boros (Jun 2026)')
             ->assertDontSee('Tidak diukur')->assertDontSee('Kru mengganti hitungan')->assertDontSee('▲')
-            ->assertSee('data-issues="change pattern"', false)->assertSee('data-issue-filter="pattern"', false)
+            ->assertSee('data-issues="change"', false)->assertDontSee('data-issue-filter="pattern"', false)
             ->assertDontSee('Rinciannya ada di bawah nama kapal');
     }
 

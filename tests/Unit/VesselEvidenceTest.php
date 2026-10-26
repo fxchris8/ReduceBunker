@@ -93,16 +93,6 @@ class VesselEvidenceTest extends TestCase
         $this->assertSame([], $result['hsd_day']['signals']);
     }
 
-    public function test_fixed_numbers_feed_the_main_engine_metrics_of_that_fuel(): void
-    {
-        $pattern = [['code' => 'per_nm', 'share' => .9, 'value' => 72.0, 'days' => 60]];
-
-        $this->assertSame(['me_nm', 'mfo_24h'], VesselEvidence::fixedNumberMetrics($pattern, 'mfo'));
-        // Mesin utama ber-HSD: angka tetapnya ada di HSD per hari, bukan di MFO per 24 jam.
-        $this->assertSame(['me_nm', 'hsd_day'], VesselEvidence::fixedNumberMetrics($pattern, 'hsd'));
-        $this->assertSame([], VesselEvidence::fixedNumberMetrics([], 'mfo'));
-    }
-
     public function test_recent_signals_are_signals_in_the_last_two_counted_months(): void
     {
         $months = ['me_nm' => ['points' => [['month' => '2026-05', 'value' => 1.0], ['month' => '2026-06', 'value' => 2.0], ['month' => '2026-07', 'value' => null]],

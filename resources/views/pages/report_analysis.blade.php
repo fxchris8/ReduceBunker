@@ -61,7 +61,7 @@
                     <li>Angka per rute dan per kapal memakai nilai tengah, supaya satu isian yang keliru tidak menggeser hasil: kecepatan dari semua pelayaran, sedangkan hari, jarak, dan BBM per pelayaran dari pelayaran yang lengkap (BBM hanya dari pelayaran yang semua BBM-nya sah).</li>
                     <li>BBM M/E per NM = MFO dan HSD mesin utama ÷ jarak, dengan rincian berapa MFO dan berapa HSD; MFO per 24 jam layar = MFO ÷ jam layar × 24; HSD per hari = HSD ÷ jumlah laporan, karena HSD (mesin bantu, boiler, genset) menyala terus. Semua dari laporan yang angkanya sah; hari ketika mesin utama memakai BBM lain tidak ikut MFO per 24 jam dan HSD per hari, tetapi tetap dijumlahkan dalam total di laut.</li>
                     <li>Angka yang jelas salah baca dibetulkan otomatis: BBM dalam m³ atau titik ribuan (×1.000), jam dan jarak kumulatif (dibaca per hari), dan laporan yang dikirim telat (kembali ke tanggalnya). Angka asli tetap terlihat di laporan harian.</li>
-                    <li>Label hanya muncul bila ada temuan dan langsung menyebut artinya: lebih boros atau hemat dibanding hari lain kapal itu pada kecepatan yang sama, atau wajar karena kecepatannya. Kapal yang BBM mesin utamanya ditulis kru dengan angka tetap diberi catatan "Angka tetap dari kru". Tekan tanda (i) atau Cara hitung untuk rumus dan angka asalnya.</li>
+                    <li>Label hanya muncul bila ada temuan dan langsung menyebut artinya: lebih boros atau hemat dibanding hari lain kapal itu pada kecepatan yang sama, atau wajar karena kecepatannya. Tekan tanda (i) atau Cara hitung untuk rumus dan angka asalnya.</li>
                 </ul>
             </div>
         </details>
@@ -114,10 +114,6 @@
                 $isLowValid = static fn (array $row) => $row['rates']['coverage']['reports'] > 0 && $row['rates']['coverage']['valid'] < 0.8 * $row['rates']['coverage']['reports'];
                 $metricShort = ['me_nm' => 'BBM M/E per NM', 'mfo_24h' => 'MFO per 24 jam', 'hsd_day' => 'HSD mesin bantu'];
                 $monthName = static fn (string $month) => \Carbon\Carbon::parse($month.'-01')->locale('id')->translatedFormat('M Y');
-                $patternLong = static fn (array $pattern) => match ($pattern['code']) {
-                    'per_jam' => 'BBM M/E per jam ditulis sama persis', 'per_hari' => 'BBM M/E per hari ditulis sama persis',
-                    default => 'BBM M/E ditulis sebanding jarak (±2% dari nilai tengah L per NM)',
-                }.' pada '.round(100 * $pattern['share']).'% hari berlayar penuh.';
                 // Perubahan bulan terakhir yang nyata pada kecepatan (atau jumlah reefer) yang sama; satu angka terpenting per kapal.
                 $change = static function (array $row) use ($monthName, $metricShort) {
                     $order = array_keys($metricShort);
@@ -138,9 +134,6 @@
                     'change' => ['attention' => 'changes', 'label' => 'Lebih boros atau hemat dari biasanya, di kecepatan yang sama',
                         'rows' => array_filter($fleet, fn ($row) => $change($row) !== null), 'icon' => 'M7 17 17 7M8 7h9v9', 'tone' => 'bg-amber-100 text-amber-800',
                         'chip' => fn ($row) => $row['id'].' '.$change($row)['pct'], 'title' => fn ($row) => $row['name'].' · '.$change($row)['text']],
-                    'pattern' => ['attention' => 'patterns', 'label' => 'Angka tetap dari kru',
-                        'rows' => array_filter($fleet, fn ($row) => $row['patterns'] !== []), 'icon' => 'M4 8h16M4 16h16', 'tone' => 'bg-gray-100 text-gray-700',
-                        'chip' => fn ($row) => $row['id'], 'title' => fn ($row) => $row['name'].' · '.$patternLong($row['patterns'][0])],
                     'valid' => ['attention' => 'valid', 'label' => 'Kurang dari 80% laporan terpakai',
                         'rows' => array_filter($fleet, $isLowValid), 'icon' => 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3', 'tone' => 'bg-rose-50 text-rose-800',
                         'chip' => fn ($row) => $row['id'].' '.$validPct($row).'%', 'title' => fn ($row) => $row['name'].' · '.$validPct($row).'% laporan terpakai'],
@@ -230,7 +223,7 @@
                                 @foreach($groups[$code] as $row)
                                     @php
                                         $rowChange = $change($row);
-                                        $rowIssues = array_keys(array_filter(['change' => $rowChange !== null, 'pattern' => $row['patterns'] !== [], 'valid' => $isLowValid($row)]));
+                                        $rowIssues = array_keys(array_filter(['change' => $rowChange !== null, 'valid' => $isLowValid($row)]));
                                     @endphp
                                     <tr class="border-b border-gray-100 hover:bg-gray-50" data-issues="{{ implode(' ', $rowIssues) }}">
                                         <th scope="row" class="py-2 pr-3 font-normal">
@@ -239,7 +232,6 @@
                                         </th>
                                         <td class="py-2 pr-3"><div class="flex flex-wrap gap-1">
                                             @if($rowChange)<span data-change="{{ $rowChange['kind'] }}" title="Dibanding hari lain kapal ini pada kecepatan (atau jumlah reefer) yang sama." class="rounded {{ $rowChange['kind'] === 'boros' ? 'bg-amber-100 text-amber-800' : 'bg-teal-100 text-teal-800' }} px-1.5 py-0.5 text-xs font-semibold">{{ $rowChange['text'] }}</span>@endif
-                                            @if($row['patterns'])<span data-pattern="{{ $row['patterns'][0]['code'] }}" title="{{ $patternLong($row['patterns'][0]) }}" class="rounded bg-gray-100 px-1.5 py-0.5 text-xs font-semibold text-gray-700">Angka tetap dari kru</span>@endif
                                             @if(($row['fixes']['bbm_satuan'] ?? 0) >= 3)<span title="BBM mesin utama ditulis dalam m³ atau dengan titik ribuan; dibaca liter (×1.000). Angka asli tetap di laporan harian." class="rounded bg-blue-50 px-1.5 py-0.5 text-xs font-semibold text-blue-800">{{ $row['fixes']['bbm_satuan'] }} laporan ditulis m³, sudah dibaca liter</span>@endif
                                             @if(($row['fixes']['dugaan_kumulatif'] ?? 0) >= 3)<span title="Jam dan jarak ditulis kumulatif; dibaca per hari (selisih dengan laporan sebelumnya)." class="rounded bg-blue-50 px-1.5 py-0.5 text-xs font-semibold text-blue-800">Jam dan jarak ditulis kumulatif, sudah dibaca per hari</span>@endif
                                             @if($isLowValid($row))<span title="Kurang dari 80% laporan punya BBM dan jarak sah; angka BBM kapal ini kurang mewakili. Cek di Pemeriksaan data." class="rounded bg-rose-50 px-1.5 py-0.5 text-xs font-semibold text-rose-800">Hanya {{ $validPct($row) }}% laporan terpakai</span>@endif
@@ -318,7 +310,6 @@
                 return $infoCache[$label."|".$text] ??= view('pages.partials.maritime_info', compact('label', 'text'))->render();
             };
             $pattern = $ev['patterns'][0] ?? null;
-            $fixedMetrics = \App\Services\VesselEvidence::fixedNumberMetrics($ev['patterns'], $ev['me_fuel']);
             // Reefer yang dibawa tiap bulan (laporan yang ikut HSD per hari), untuk keterangan titik grafik HSD.
             $monthRates = collect($vessel['months'])->keyBy('month');
             $reefersByMonth = collect($vessel['sea_rows'])->filter(fn ($row) => $row['fuel_ok'] && ($row['hsd_ok'] ?? true) && empty($row['me_switched']))
@@ -520,7 +511,7 @@
                     <ul class="{{ $popoverPanel }} space-y-2">
                         @include('pages.partials.maritime_rate_calc', ['rates' => $h['rates'], 'meType' => $meType])
                         <li><strong>Kisaran normal</strong> = rata-rata bulanan kapal ini ± 2,66 × rata-rata selisih antarbulan (process behaviour chart). Bulan di luar kisaran, atau 8 bulan berturut-turut di satu sisi rata-rata, menandakan perubahan nyata; naik-turun di dalam kisaran adalah variasi biasa. Bulan dengan kurang dari {{ \App\Services\VesselEvidence::MIN_MONTH_REPORTS }} laporan sah tidak dihitung, dan kisaran butuh sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan.</li>
-                        <li><strong>Arti bulan di luar kisaran</strong>: tiap hari berlayar penuh bulan itu dibanding hari kapal ini di bulan lain dengan kecepatan sama (±0,5 knot, sedikitnya 3 hari pembanding). Beda di bawah 5% = wajar karena kecepatannya; selebihnya lebih boros atau hemat. Kapal yang menulis BBM M/E dengan angka tetap dihitung dengan cara yang sama dan diberi catatan "Angka tetap dari kru": naik-turunnya mengikuti angka yang ditulis kru. HSD per hari: bagian mesin bantu (tanpa HSD mesin utama) dibanding hari dengan jumlah reefer sama.</li>
+                        <li><strong>Arti bulan di luar kisaran</strong>: tiap hari berlayar penuh bulan itu dibanding hari kapal ini di bulan lain dengan kecepatan sama (±0,5 knot, sedikitnya 3 hari pembanding). Beda di bawah 5% = wajar karena kecepatannya; selebihnya lebih boros atau hemat. Kapal yang menulis BBM M/E dengan angka tetap dihitung dengan cara yang sama; polanya disebut di Cara hitung bagian atas (Pola angka kru). HSD per hari: bagian mesin bantu (tanpa HSD mesin utama) dibanding hari dengan jumlah reefer sama.</li>
                     </ul>
                 </details>
             </div>
@@ -553,9 +544,6 @@
                             </span>
                         @endif
                         <span class="flex flex-wrap gap-1.5">
-                            @if(in_array($key, $fixedMetrics, true))
-                                <span data-tile-note="angka-tetap" data-pattern="{{ $pattern['code'] }}" title="{{ $patternText }}" class="rounded bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">Angka tetap dari kru</span>
-                            @endif
                             @if($key === 'mfo_24h' && $noMfo)
                                 <span data-tile-status="none" class="text-xs leading-5 text-gray-600">Tidak ada MFO di laporan berlayar yang sah</span>
                             @elseif($chart === null)
