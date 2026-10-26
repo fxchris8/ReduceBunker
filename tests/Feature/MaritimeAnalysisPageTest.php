@@ -571,28 +571,48 @@ class MaritimeAnalysisPageTest extends TestCase
 
     public function test_reefer_section_shows_the_hsd_added_per_reefer_when_it_is_real(): void
     {
-        $this->sixMonthsWithAJump(fn (int $i) => ['total_rf' => $i % 6, 'boiler_hsd' => 50 + 40 * ($i % 6)]);
+        $this->sixMonthsWithAJump(fn (int $i) => ['total_rf' => $i % 6, 'ae_hsd' => 50 + 40 * ($i % 6)]);
 
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
-            ->assertSee('data-reefer', false)->assertSee('data-reefer-slope>+40 L<', false)->assertSee('HSD per hari untuk tiap reefer')->getContent();
+            ->assertSee('data-reefer', false)->assertSee('data-reefer-slope>+40 L<', false)->assertSee('HSD A/E per hari untuk tiap reefer')
+            ->assertSee('HSD A/E per hari menurut jumlah reefer (L)')->getContent();
 
         // Titik grafik HSD menyebut reefer yang dibawa bulan itu: Januari 0–4 reefer, Juni 1–5 reefer.
         preg_match('#data-month-chart="hsd_day".*?(?=data-view="tabel")#s', $html, $hsd);
         $this->assertMatchesRegularExpression('#data-point="2026-01"[^>]*title="[^"]* · reefer rata-rata 2, paling banyak 4"#', $hsd[0]);
         $this->assertMatchesRegularExpression('#data-point="2026-06"[^>]*title="[^"]* · reefer rata-rata 3, paling banyak 5"#', $hsd[0]);
 
-        preg_match_all('#data-reefer-group="([^"]+)" data-median="([0-9]+)"#', $html, $groups);
-        $this->assertSame(['0', '1–2', '3–4', '5'], $groups[1]);
-        // Kelompok 1–2 reefer: 5 hari 90 L dan 5 hari 130 L → nilai tengah 110; kelompok 3–4: 170 dan 210 → 190.
-        $this->assertSame(['50', '110', '190', '250'], $groups[2]);
+        // Satu titik per laporan; garis gelap = rata-rata HSD A/E tiap kelompok 5 reefer: 0 reefer 50 L; 1–5 reefer 90, 130, 170, 210, 250 L → 170 L.
+        $this->assertSame(30, substr_count($html, 'data-reefer-point'));
+        preg_match_all('#data-reefer-bin="([^"]+)" data-mean="([0-9]+)"#', $html, $bins);
+        $this->assertSame([['0', '1–5'], ['50', '170']], [$bins[1], $bins[2]]);
+        // Laporan lama tanpa isian A/E.
+        $this->assertStringContainsString('A/E tidak tertulis: 30 laporan', $html);
     }
 
-    public function test_reefer_card_stays_hidden_when_the_effect_is_not_proven(): void
+    public function test_reefer_scatter_shows_without_a_headline_when_the_effect_is_not_proven(): void
     {
-        $this->sixMonthsWithAJump(fn (int $i) => ['total_rf' => $i % 6]);
+        $this->sixMonthsWithAJump(fn (int $i) => ['total_rf' => $i % 6, 'ae_hsd' => 300]);
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
-            ->assertDontSee('data-reefer', false)->assertDontSee('belum terbukti');
+            ->assertSee('data-reefer-chart', false)->assertDontSee('data-reefer-slope', false)->assertDontSee('belum terbukti');
+    }
+
+    public function test_reefer_section_without_reefers_shows_the_auxiliary_engines_running(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        $payload = fn (int $ae, float $parallel) => ['steam_time' => 24, 'steam_dist' => 240, 'ship_speed' => 10, 'me_mfo' => 500, 'me_hsd' => 0,
+            'ae' => $ae, 'ae_pararel_duration' => $parallel];
+        foreach ([[2, 6], [2, 7], [2, 8], [1, 0], [1, 0]] as $i => [$ae, $parallel]) {
+            $this->day('FIX', sprintf('2026-06-%02d', $i + 1), ['ae_hsd' => 240, 'distance_to_go' => 1200 - 240 * $i, 'raw_payload' => $payload($ae, $parallel)]);
+        }
+
+        // Tanpa reefer, sebaran tidak bisa menunjukkan pengaruh reefer; yang tetap berguna: HSD A/E per hari dan A/E yang jalan.
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('data-reefer', false)->assertDontSee('data-reefer-chart', false)->assertSee('Tidak membawa reefer pada periode ini')
+            ->assertSeeText('HSD A/E rata-rata 240 L per hari dari 5 laporan.')
+            ->assertSee('2 A/E paralel: 3 laporan, rata-rata 7,0 jam paralel')->assertSee('1 A/E: 2 laporan');
     }
 
     public function test_vessel_page_without_enough_data_says_so_instead_of_comparing(): void

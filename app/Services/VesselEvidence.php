@@ -340,53 +340,61 @@ final class VesselEvidence
     }
 
     /**
-     * Kemiringan HSD per hari terhadap jumlah reefer (garis lurus kuadrat terkecil) dengan nilai p permutasi satu arah.
-     * Hari dengan HSD jauh di luar kebiasaan (di atas Q3 + 3 × IQR, pagar Tukey) tidak dihitung supaya satu isian keliru
-     * tidak membelokkan garis; jumlahnya dilaporkan. Kelompok: tanpa reefer, lalu hari ber-reefer dibagi tiga menurut jumlah reefer.
+     * HSD A/E (L per laporan = per hari) menurut jumlah reefer: titik tiap laporan, rata-rata tiap kelompok 5 reefer (0, 1–5, 6–10, …;
+     * jumlah ÷ jumlah), dan kemiringan garis lurus kuadrat terkecil dengan nilai p permutasi satu arah bila ada cukup hari ber-reefer.
+     * Hanya HSD A/E (usul mentor), bukan boiler atau genset. Laporan dengan HSD A/E jauh di atas kebiasaan (di atas Q3 + 3 × IQR,
+     * pagar Tukey) tidak dihitung supaya satu isian keliru tidak membelokkan garis; jumlahnya dilaporkan. Juga jumlah A/E yang jalan
+     * per laporan (isian "ae" laporan; null = tidak tertulis) dan rata-rata jam paralel bila 2 A/E atau lebih.
      *
-     * @return ?array{slope: float, intercept: float, p: float, days: int, reefer_days: int, excluded: int, groups: list<array{label: string, days: int, median: float}>}
+     * @return ?array{points: list<array{date: string, x: int, y: float, ae: ?int, parallel: ?float}>, bins: list<array{label: string, from: int, to: int, days: int, mean: float}>,
+     *     slope: ?float, p: ?float, days: int, reefer_days: int, excluded: int, mean: float, ae: list<array{running: ?int, reports: int, parallel_hours: ?float}>}
+     *     null bila tidak ada laporan sah atau A/E tidak memakai HSD sama sekali
      */
     public static function reefer(array $rows, int $seed): ?array
     {
-        $all = array_values(array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && ($row['hsd_ok'] ?? true) && empty($row['me_switched'])));
-        if ($all === []) {
+        $all = array_values(array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && ($row['hsd_ok'] ?? true)));
+        $hsd = array_map(fn ($row) => (float) ($row['fuel_ae_hsd'] ?? 0), $all);
+        if (array_sum($hsd) <= 0) {
             return null;
         }
-        $hsd = array_map(fn ($row) => (float) $row['fuel_hsd'], $all);
         [$q1, $q3] = [self::quantile($hsd, 0.25), self::quantile($hsd, 0.75)];
-        $days = array_values(array_filter($all, fn ($row) => $row['fuel_hsd'] <= $q3 + 3 * ($q3 - $q1)));
-        $x = array_map(fn ($row) => (float) $row['reefers'], $days);
-        $y = array_map(fn ($row) => (float) $row['fuel_hsd'], $days);
+        $days = array_values(array_filter($all, fn ($row) => $row['fuel_ae_hsd'] <= $q3 + 3 * ($q3 - $q1)));
+        $x = array_map(fn ($row) => (int) $row['reefers'], $days);
+        $y = array_map(fn ($row) => (float) $row['fuel_ae_hsd'], $days);
         $reeferDays = count(array_filter($x, fn ($value) => $value > 0));
-        if ($reeferDays < self::MIN_REEFER_DAYS || count(array_unique($x)) < 5) {
-            return null;
-        }
-        [$slope, $intercept] = self::line($x, $y);
-        $randomizer = new Randomizer(new Mt19937($seed));
-        $hits = 0;
-        for ($i = 0; $i < self::PERMUTATIONS; $i++) {
-            $hits += self::line($randomizer->shuffleArray($x), $y)[0] >= $slope ? 1 : 0;
-        }
-
-        return ['slope' => $slope, 'intercept' => $intercept, 'p' => ($hits + 1) / (self::PERMUTATIONS + 1), 'days' => count($days),
-            'reefer_days' => $reeferDays, 'excluded' => count($all) - count($days), 'groups' => self::reeferGroups($x, $y)];
-    }
-
-    /** @return list<array{label: string, days: int, median: float}> nilai tengah HSD per hari tiap kelompok jumlah reefer */
-    private static function reeferGroups(array $x, array $y): array
-    {
-        $carried = array_values(array_filter($x, fn ($value) => $value > 0));
-        sort($carried);
-        [$first, $second] = [(int) $carried[intdiv(count($carried), 3)], (int) $carried[intdiv(2 * count($carried), 3)]];
-        $groups = [];
-        foreach ([[0, 0], [1, $first], [$first + 1, $second], [$second + 1, (int) end($carried)]] as [$from, $to]) {
-            $values = array_values(array_filter($y, fn ($value, $i) => $x[$i] >= $from && $x[$i] <= $to, ARRAY_FILTER_USE_BOTH));
-            if ($from <= $to && $values !== []) {
-                $groups[] = ['label' => $from === $to ? (string) $from : $from.'–'.$to, 'days' => count($values), 'median' => self::median($values)];
+        [$slope, $p] = [null, null];
+        if ($reeferDays >= self::MIN_REEFER_DAYS && count(array_unique($x)) >= 5) {
+            $slope = self::line($x, $y)[0];
+            $randomizer = new Randomizer(new Mt19937($seed));
+            $hits = 0;
+            for ($i = 0; $i < self::PERMUTATIONS; $i++) {
+                $hits += self::line($randomizer->shuffleArray($x), $y)[0] >= $slope ? 1 : 0;
             }
+            $p = ($hits + 1) / (self::PERMUTATIONS + 1);
         }
+        $bins = [];
+        foreach ($x as $i => $value) {
+            $bins[$value === 0 ? 0 : intdiv($value - 1, 5) * 5 + 1][] = $y[$i];
+        }
+        ksort($bins);
+        $running = [];
+        foreach ($days as $row) {
+            $running[$row['ae_running'] ?? 'none'][] = $row['ae_parallel_hours'] ?? null;
+        }
+        uksort($running, fn ($a, $b) => ($a === 'none') <=> ($b === 'none') ?: $b <=> $a);
 
-        return $groups;
+        return ['points' => array_map(fn ($row) => ['date' => $row['date'], 'x' => (int) $row['reefers'], 'y' => (float) $row['fuel_ae_hsd'],
+            'ae' => $row['ae_running'] ?? null, 'parallel' => $row['ae_parallel_hours'] ?? null], $days),
+            'bins' => array_map(fn (int $from, array $values) => ['label' => $from === 0 ? '0' : $from.'–'.($from + 4), 'from' => $from,
+                'to' => $from === 0 ? 0 : $from + 4, 'days' => count($values), 'mean' => array_sum($values) / count($values)], array_keys($bins), $bins),
+            'slope' => $slope, 'p' => $p, 'days' => count($days), 'reefer_days' => $reeferDays, 'excluded' => count($all) - count($days),
+            'mean' => array_sum($y) / count($y),
+            'ae' => array_map(function ($key, array $hours) {
+                $parallel = array_values(array_filter($hours, fn ($value) => $value !== null));
+
+                return ['running' => $key === 'none' ? null : (int) $key, 'reports' => count($hours),
+                    'parallel_hours' => $key !== 'none' && $key >= 2 && $parallel !== [] ? array_sum($parallel) / count($parallel) : null];
+            }, array_keys($running), $running)];
     }
 
     /** Kuantil dengan interpolasi linear (sama dengan bawaan numpy). */

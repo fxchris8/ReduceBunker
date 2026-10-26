@@ -168,9 +168,9 @@ class VesselEvidenceTest extends TestCase
 
     public function test_reefer_slope_is_reported_with_a_permutation_p_value(): void
     {
-        $linked = array_map(fn (int $i) => $this->row(['reefers' => $i % 21, 'fuel_hsd' => 200 + 40 * ($i % 21) + 15 * sin($i)]), range(0, 39));
-        $unlinked = array_map(fn (int $i) => $this->row(['reefers' => $i % 21, 'fuel_hsd' => 600 + 40 * sin(7 * $i)]), range(0, 39));
-        $few = array_map(fn (int $i) => $this->row(['reefers' => $i < 10 ? $i : 0, 'fuel_hsd' => 300]), range(0, 39));
+        $linked = array_map(fn (int $i) => $this->row(['reefers' => $i % 21, 'fuel_ae_hsd' => 200 + 40 * ($i % 21) + 15 * sin($i)]), range(0, 39));
+        $unlinked = array_map(fn (int $i) => $this->row(['reefers' => $i % 21, 'fuel_ae_hsd' => 600 + 40 * sin(7 * $i)]), range(0, 39));
+        $few = array_map(fn (int $i) => $this->row(['reefers' => $i < 10 ? $i : 0, 'fuel_ae_hsd' => 300]), range(0, 39));
 
         $linkedResult = VesselEvidence::reefer($linked, 7);
 
@@ -178,39 +178,54 @@ class VesselEvidenceTest extends TestCase
         $this->assertLessThan(0.05, $linkedResult['p']);
         $this->assertSame(38, $linkedResult['reefer_days']);
         $this->assertGreaterThan(0.05, VesselEvidence::reefer($unlinked, 7)['p']);
-        $this->assertNull(VesselEvidence::reefer($few, 7));
+        // Hari ber-reefer kurang dari 20: titik dan kelompoknya tetap ada, kemiringannya tidak dihitung.
+        $fewResult = VesselEvidence::reefer($few, 7);
+        $this->assertSame([null, null, 40], [$fewResult['slope'], $fewResult['p'], count($fewResult['points'])]);
     }
 
-    public function test_reefer_leaves_out_far_out_hsd_days_and_groups_days_by_reefer_count(): void
+    public function test_reefer_groups_reports_per_five_reefers_with_their_mean_auxiliary_hsd(): void
     {
-        $rows = array_map(fn (int $i) => $this->row(['reefers' => $i % 21, 'fuel_hsd' => 200 + 40 * ($i % 21)]), range(0, 41));
-        $rows[] = $this->row(['reefers' => 3, 'fuel_hsd' => 50000]);
+        // HSD A/E saja (bukan boiler atau genset), L per hari; satu isian 50.000 L jauh di atas kebiasaan tidak dihitung.
+        $rows = array_map(fn (int $i) => $this->row(['reefers' => $i % 21, 'fuel_ae_hsd' => 200 + 40 * ($i % 21), 'fuel_hsd' => 9999]), range(0, 41));
+        $rows[] = $this->row(['reefers' => 3, 'fuel_ae_hsd' => 50000]);
 
         $result = VesselEvidence::reefer($rows, 7);
 
-        $this->assertSame(1, $result['excluded']);
+        $this->assertSame([1, 42], [$result['excluded'], count($result['points'])]);
         $this->assertEqualsWithDelta(40, $result['slope'], 1e-9);
-        $this->assertSame(['0', '1–7', '8–14', '15–20'], array_column($result['groups'], 'label'));
-        $this->assertSame([200.0, 360.0, 640.0, 900.0], array_column($result['groups'], 'median'));
-        $this->assertSame([2, 14, 14, 12], array_column($result['groups'], 'days'));
+        $this->assertSame(['0', '1–5', '6–10', '11–15', '16–20'], array_column($result['bins'], 'label'));
+        $this->assertSame([200.0, 320.0, 520.0, 720.0, 920.0], array_column($result['bins'], 'mean'));
+        $this->assertSame([2, 10, 10, 10, 10], array_column($result['bins'], 'days'));
+        $this->assertEqualsWithDelta(600.0, $result['mean'], 1e-9);
     }
 
-    public function test_reefer_leaves_out_days_the_engine_ran_on_hsd(): void
+    public function test_reefer_keeps_days_the_engine_ran_on_hsd_and_leaves_out_reports_whose_hsd_is_not_valid(): void
     {
-        $rows = array_map(fn (int $i) => $this->row(['reefers' => $i % 21, 'fuel_hsd' => 200 + 40 * ($i % 21)]), range(0, 41));
-        $rows[] = $this->row(['reefers' => 3, 'fuel_hsd' => 9000, 'me_switched' => true]);
+        $rows = array_map(fn (int $i) => $this->row(['reefers' => $i % 21, 'fuel_ae_hsd' => 200 + 40 * ($i % 21)]), range(0, 41));
+        // Hari mesin utama memakai HSD: HSD A/E-nya tetap HSD A/E, jadi ikut. HSD yang salah ketik (hsd_ok false) tidak ikut.
+        $rows[] = $this->row(['reefers' => 3, 'fuel_ae_hsd' => 320, 'fuel_hsd' => 9000, 'fuel_me_hsd' => 8600, 'me_switched' => true]);
+        $rows[] = $this->row(['reefers' => 3, 'fuel_ae_hsd' => 1500, 'hsd_ok' => false]);
 
-        $result = VesselEvidence::reefer($rows, 7);
-
-        $this->assertSame([42, 0], [$result['days'], $result['excluded']]);
+        $this->assertSame([43, 0], [VesselEvidence::reefer($rows, 7)['days'], VesselEvidence::reefer($rows, 7)['excluded']]);
     }
 
-    public function test_reefer_and_hsd_meaning_leave_out_reports_whose_hsd_is_not_valid(): void
+    public function test_reefer_counts_the_auxiliary_engines_running_and_their_parallel_hours(): void
     {
-        $rows = array_map(fn (int $i) => $this->row(['reefers' => $i % 21, 'fuel_hsd' => 200 + 40 * ($i % 21)]), range(0, 41));
-        $rows[] = $this->row(['reefers' => 3, 'fuel_hsd' => 1500, 'hsd_ok' => false]);
+        $rows = [
+            ...array_map(fn () => $this->row(['fuel_ae_hsd' => 2000, 'ae_running' => 2, 'ae_parallel_hours' => 20.0]), range(1, 3)),
+            $this->row(['fuel_ae_hsd' => 2000, 'ae_running' => 2, 'ae_parallel_hours' => 24.0]),
+            $this->row(['fuel_ae_hsd' => 1000, 'ae_running' => 1, 'ae_parallel_hours' => 0.0]),
+            $this->row(['fuel_ae_hsd' => 1000, 'ae_running' => null, 'ae_parallel_hours' => null]),
+        ];
 
-        $this->assertSame([42, 0], [VesselEvidence::reefer($rows, 7)['days'], VesselEvidence::reefer($rows, 7)['excluded']]);
+        $this->assertSame([['running' => 2, 'reports' => 4, 'parallel_hours' => 21.0], ['running' => 1, 'reports' => 1, 'parallel_hours' => null],
+            ['running' => null, 'reports' => 1, 'parallel_hours' => null]], VesselEvidence::reefer($rows, 7)['ae']);
+    }
+
+    public function test_reefer_is_empty_when_auxiliary_engines_burn_no_hsd(): void
+    {
+        // Pola kapal yang A/E-nya memakai MFO: HSD hanya boiler, HSD A/E 0.
+        $this->assertNull(VesselEvidence::reefer(array_map(fn (int $i) => $this->row(['reefers' => $i % 21, 'fuel_ae_hsd' => 0.0]), range(0, 41)), 7));
     }
 
     public function test_speed_exponent_is_the_slope_of_log_fuel_per_hour_on_log_speed(): void
@@ -362,7 +377,7 @@ class VesselEvidenceTest extends TestCase
 
     private function row(array $changes): array
     {
-        return array_replace(['in_period' => true, 'fuel_ok' => true, 'hours_ok' => true, 'distance_ok' => true, 'hours' => 24.0, 'nm' => 240.0,
+        return array_replace(['date' => '2026-06-01', 'in_period' => true, 'fuel_ok' => true, 'hours_ok' => true, 'distance_ok' => true, 'hours' => 24.0, 'nm' => 240.0,
             'speed_used' => 10.0, 'fuel_me_mfo' => 7920.0, 'fuel_me_hsd' => 0.0, 'fuel_hsd' => 300.0, 'reefers' => 0], $changes);
     }
 }

@@ -696,45 +696,85 @@
 
         @php
             $reefer = $ev['reefer'];
-            $reeferShown = $reefer !== null && $reefer['p'] < 0.05 && $reefer['slope'] > 0;
+            $reeferProven = $reefer !== null && $reefer['p'] !== null && $reefer['p'] < 0.05 && $reefer['slope'] > 0;
         @endphp
-        @if($reeferShown)
+        @if($reefer !== null)
             @php
-                $reeferScale = \App\Services\ChartScale::ticks(0, max(array_column($reefer['groups'], 'median')));
-                $reeferTop = fn (float $value) => round(100 - \App\Services\ChartScale::share($value, $reeferScale['lo'], $reeferScale['hi']), 2);
+                $reeferValues = array_unique(array_column($reefer['points'], 'x'));
+                $runningName = static fn (?int $running) => match (true) { $running === null => 'A/E tidak tertulis', $running >= 2 => $running.' A/E paralel', default => $running.' A/E' };
             @endphp
             <section aria-labelledby="reefer-title" class="rounded border border-gray-200 bg-white px-6 py-5" data-reefer>
                 <div class="grid gap-8 lg:grid-cols-[20rem_minmax(0,1fr)]">
-                    <div class="space-y-2.5">
+                    <div class="space-y-3">
                         <div class="flex items-center justify-between gap-3">
-                            <h2 id="reefer-title" class="text-base font-semibold text-gray-900">HSD dan reefer</h2>
+                            <h2 id="reefer-title" class="text-base font-semibold text-gray-900">HSD A/E dan reefer</h2>
                             <details class="relative" data-calc="reefer">
                                 <summary class="{{ $popoverSummary }}">Cara hitung</summary>
-                                <p class="{{ $popoverPanel }}">Garis lurus HSD per hari terhadap jumlah reefer, dari {{ $reefer['days'] }} laporan ({{ $reefer['reefer_days'] }} di antaranya membawa reefer). Kemiringannya {{ $fmt($reefer['slope'], 1) }} L per reefer per hari. Laporan dengan HSD jauh di atas kebiasaan (di atas Q3 + 3 × IQR) tidak dihitung: {{ $reefer['excluded'] }} laporan. Uji permutasi (jumlah reefer diacak {{ \App\Services\VesselEvidence::PERMUTATIONS }} kali): p {{ $pValue($reefer['p']) }}; di bawah 0,05 dianggap nyata, bukan kebetulan. Kolom = nilai tengah HSD per hari pada hari dengan jumlah reefer itu.</p>
+                                <p class="{{ $popoverPanel }}">Hanya HSD A/E (mesin bantu), tanpa boiler dan genset; 1 laporan = 1 hari. Tiap titik = satu laporan: jumlah reefer dan HSD A/E hari itu. Garis gelap = rata-rata tiap kelompok 5 reefer (0, 1–5, 6–10, …) = jumlah HSD A/E ÷ jumlah laporan kelompok itu. Titik penuh = 2 A/E jalan paralel, titik kosong = 1 A/E, menurut isian A/E di laporan.@if($reefer['slope'] !== null) Garis lurus HSD A/E terhadap jumlah reefer dari {{ $reefer['days'] }} laporan ({{ $reefer['reefer_days'] }} membawa reefer): {{ $fmt($reefer['slope'], 1) }} L per reefer per hari; uji permutasi (jumlah reefer diacak {{ \App\Services\VesselEvidence::PERMUTATIONS }} kali) p {{ $pValue($reefer['p']) }}, di bawah 0,05 dianggap nyata.@endif Laporan dengan HSD A/E jauh di atas kebiasaan (di atas Q3 + 3 × IQR) tidak dihitung: {{ $reefer['excluded'] }} laporan.</p>
                             </details>
                         </div>
-                        <p class="flex flex-wrap items-baseline gap-x-2"><span class="text-4xl font-semibold tracking-tight text-gray-900" data-reefer-slope>+{{ $fmt($reefer['slope'], 0) }} L</span><span class="text-sm text-gray-700">HSD per hari untuk tiap reefer</span></p>
-                        <p class="text-sm text-gray-700">Bandingkan HSD antarbulan bersama jumlah reefernya.</p>
-                        <p class="text-xs text-gray-600">Dari {{ $reefer['days'] }} laporan, {{ $reefer['reefer_days'] }} membawa reefer.{{ $reefer['excluded'] > 0 ? ' '.$reefer['excluded'].' laporan dengan HSD jauh di atas kebiasaan tidak dihitung.' : '' }}</p>
-                    </div>
-                    <figure class="min-w-0">
-                        <figcaption class="text-sm font-semibold text-gray-900">HSD per hari, nilai tengah menurut jumlah reefer (L)</figcaption>
-                        <div class="relative h-[250px]">
-                            <div class="absolute bottom-12 left-14 right-4 top-7">
-                                @foreach($reeferScale['ticks'] as $tick)
-                                    <span aria-hidden="true" class="absolute inset-x-0 h-px {{ $tick == 0 ? 'bg-gray-400' : 'bg-gray-100' }}" style="top: {{ $reeferTop($tick) }}%"></span>
-                                    <span aria-hidden="true" class="absolute right-[calc(100%+10px)] -translate-y-1/2 text-xs tabular-nums text-gray-600" style="top: {{ $reeferTop($tick) }}%">{{ $fmt($tick, 0) }}</span>
+                        @if($reeferProven)
+                            <p class="flex flex-wrap items-baseline gap-x-2"><span class="text-4xl font-semibold tracking-tight text-gray-900" data-reefer-slope>+{{ $fmt($reefer['slope'], 0) }} L</span><span class="text-sm text-gray-700">HSD A/E per hari untuk tiap reefer</span></p>
+                        @endif
+                        <p class="text-sm text-gray-700">HSD A/E rata-rata <strong class="font-semibold text-gray-900">{{ $fmt($reefer['mean'], 0) }} L</strong> per hari dari {{ $reefer['days'] }} laporan.</p>
+                        <div>
+                            <p class="text-xs font-semibold text-gray-600">A/E yang jalan</p>
+                            <ul class="mt-1 space-y-0.5 text-sm text-gray-800">
+                                @foreach($reefer['ae'] as $engines)
+                                    <li data-ae-running="{{ $engines['running'] ?? 'none' }}">{{ $runningName($engines['running']) }}: {{ $engines['reports'] }} laporan{{ $engines['parallel_hours'] !== null ? ', rata-rata '.$fmt($engines['parallel_hours']).' jam paralel' : '' }}</li>
                                 @endforeach
-                                @foreach($reefer['groups'] as $i => $group)
-                                    @php $x = round(($i + 0.5) / count($reefer['groups']) * 100, 2); @endphp
-                                    <span data-reefer-group="{{ $group['label'] }}" data-median="{{ round($group['median']) }}" title="{{ $group['label'] }} reefer: {{ $fmt($group['median'], 0) }} L per hari, {{ $group['days'] }} hari"
-                                          class="absolute bottom-0 w-7 -translate-x-1/2 rounded-t" style="left: {{ $x }}%; top: {{ $reeferTop($group['median']) }}%; background: {{ $colors['hsd'] }}"></span>
-                                    <span aria-hidden="true" class="absolute -translate-x-1/2 -translate-y-[calc(100%+6px)] whitespace-nowrap text-[13px] font-semibold tabular-nums text-gray-900" style="left: {{ $x }}%; top: {{ $reeferTop($group['median']) }}%">{{ $fmt($group['median'], 0) }}</span>
-                                    <span class="absolute top-[calc(100%+8px)] flex -translate-x-1/2 flex-col items-center whitespace-nowrap text-xs leading-4 text-gray-700" style="left: {{ $x }}%">{{ $group['label'] }}{{ $i === 0 ? ' reefer' : '' }}<span class="text-gray-600">{{ $group['days'] }} hari</span></span>
-                                @endforeach
-                            </div>
+                            </ul>
                         </div>
-                    </figure>
+                        @if($reefer['excluded'] > 0)<p class="text-xs text-gray-600">{{ $reefer['excluded'] }} laporan dengan HSD A/E jauh di atas kebiasaan tidak dihitung.</p>@endif
+                    </div>
+                    @if(count($reeferValues) >= 2)
+                        @php
+                            $reeferX = \App\Services\ChartScale::ticks(0, max(5, max($reeferValues)));
+                            $reeferY = \App\Services\ChartScale::ticks(0, max(array_column($reefer['points'], 'y')));
+                            // Sumbu X diberi ruang setengah reefer di kedua ujung supaya titik 0 reefer tidak menempel di sumbu.
+                            $rx = fn (float $value) => round(($value + 0.6) / ($reeferX['hi'] + 1.2) * 100, 2);
+                            $ry = fn (float $value) => round(100 - \App\Services\ChartScale::share($value, $reeferY['lo'], $reeferY['hi']), 2);
+                            $hsdColor = $colors['hsd'];
+                        @endphp
+                        <figure class="min-w-0" data-reefer-chart aria-label="Sebaran HSD A/E per hari menurut jumlah reefer, satu titik per laporan">
+                            <figcaption class="text-sm font-semibold text-gray-900">HSD A/E per hari menurut jumlah reefer (L)</figcaption>
+                            <ul aria-label="Keterangan grafik reefer" class="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-700">
+                                @foreach($reefer['ae'] as $engines)
+                                    <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2 w-2 rounded-full" style="{{ $engines['running'] === null ? 'border: 1.5px solid #9ca3af' : ($engines['running'] >= 2 ? 'background: '.$hsdColor : 'border: 1.5px solid '.$hsdColor) }}"></span>{{ $runningName($engines['running']) }}</li>
+                                @endforeach
+                                <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-[3px] w-4 rounded bg-gray-900"></span>Rata-rata tiap kelompok 5 reefer</li>
+                            </ul>
+                            <div class="relative mt-2 h-[300px]">
+                                <div class="absolute bottom-14 left-14 right-4 top-7">
+                                    @foreach($reeferY['ticks'] as $tick)
+                                        <span aria-hidden="true" class="absolute inset-x-0 h-px {{ $tick == 0 ? 'bg-gray-400' : 'bg-gray-100' }}" style="top: {{ $ry($tick) }}%"></span>
+                                        <span aria-hidden="true" class="absolute right-[calc(100%+10px)] -translate-y-1/2 text-xs tabular-nums text-gray-600" style="top: {{ $ry($tick) }}%">{{ $fmt($tick, 0) }}</span>
+                                    @endforeach
+                                    @foreach($reefer['points'] as $i => $point)
+                                        @php $jitter = ((($i * 7919) % 9) - 4) * 0.05; @endphp
+                                        <span data-reefer-point aria-hidden="true" title="{{ $day($point['date']) }}: {{ $point['x'] }} reefer, HSD A/E {{ $fmt($point['y'], 0) }} L{{ $point['ae'] !== null ? ', '.$runningName($point['ae']).($point['ae'] >= 2 && $point['parallel'] !== null ? ' '.$fmt($point['parallel']).' jam' : '') : '' }}"
+                                              class="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full" style="left: {{ $rx($point['x'] + $jitter) }}%; top: {{ $ry($point['y']) }}%; {{ $point['ae'] === null ? 'border: 1.5px solid #9ca3af; background: #fff' : ($point['ae'] >= 2 ? 'background: '.$hsdColor.'; opacity: .7' : 'border: 1.5px solid '.$hsdColor.'; background: #fff') }}"></span>
+                                    @endforeach
+                                    @foreach($reefer['bins'] as $bin)
+                                        <span data-reefer-bin="{{ $bin['label'] }}" data-mean="{{ round($bin['mean']) }}" title="{{ $bin['label'] }} reefer: rata-rata {{ $fmt($bin['mean'], 0) }} L per hari dari {{ $bin['days'] }} laporan"
+                                              class="absolute h-[3px] -translate-y-1/2 rounded bg-gray-900" style="left: {{ $rx($bin['from'] - 0.45) }}%; width: {{ round($rx($bin['to'] + 0.45) - $rx($bin['from'] - 0.45), 2) }}%; top: {{ $ry($bin['mean']) }}%"></span>
+                                        <span aria-hidden="true" class="absolute -translate-x-1/2 -translate-y-[calc(100%+5px)] whitespace-nowrap rounded bg-white/90 px-1 text-xs font-semibold tabular-nums text-gray-900" style="left: {{ $rx(($bin['from'] + $bin['to']) / 2) }}%; top: {{ $ry($bin['mean']) }}%">{{ $fmt($bin['mean'], 0) }}</span>
+                                    @endforeach
+                                    @foreach($reeferX['ticks'] as $tick)
+                                        <span aria-hidden="true" class="absolute top-[calc(100%+8px)] -translate-x-1/2 text-xs tabular-nums text-gray-600" style="left: {{ $rx($tick) }}%">{{ $fmt($tick, 0) }}</span>
+                                    @endforeach
+                                    <span aria-hidden="true" class="absolute left-1/2 top-[calc(100%+28px)] -translate-x-1/2 whitespace-nowrap text-xs text-gray-600">Jumlah reefer</span>
+                                </div>
+                            </div>
+                            <table class="sr-only">
+                                <caption>Rata-rata HSD A/E per hari tiap kelompok jumlah reefer</caption>
+                                <thead><tr><th>Reefer</th><th>HSD A/E per hari (L)</th><th>Laporan</th></tr></thead>
+                                <tbody>@foreach($reefer['bins'] as $bin)<tr><td>{{ $bin['label'] }}</td><td>{{ $fmt($bin['mean'], 0) }}</td><td>{{ $bin['days'] }}</td></tr>@endforeach</tbody>
+                            </table>
+                        </figure>
+                    @else
+                        <p class="self-center text-sm text-gray-600">{{ reset($reeferValues) === 0 ? 'Tidak membawa reefer pada periode ini, jadi pengaruh reefer pada HSD A/E belum bisa dilihat.' : 'Jumlah reefer sama di semua laporan ('.reset($reeferValues).'), jadi pengaruhnya pada HSD A/E belum bisa dilihat.' }}</p>
+                    @endif
                 </div>
             </section>
         @endif
