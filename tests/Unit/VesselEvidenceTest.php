@@ -264,6 +264,8 @@ class VesselEvidenceTest extends TestCase
 
         // Dibulatkan ke knot terdekat (9,5 → 10, 10,2 → 10, 10,8 → 11, 12,4 → 12): 10 knot 48 jam, 11 knot 12 jam, 12 knot 12 jam; dari 72 jam.
         $this->assertSame(['10', '11', '12'], array_column($share, 'label'));
+        // Batas tiap knot: 10 knot = 9,5 sampai di bawah 10,5.
+        $this->assertSame([[9.5, 10.5], [10.5, 11.5], [11.5, 12.5]], array_map(fn ($bin) => [$bin['low'], $bin['high']], $share));
         $this->assertSame([48.0, 12.0, 12.0], array_column($share, 'hours'));
         $this->assertEqualsWithDelta([200 / 3, 100 / 6, 100 / 6], array_column($share, 'share'), 1e-9);
         // 9,9 knot termasuk 10 knot, bukan 9.
@@ -283,6 +285,8 @@ class VesselEvidenceTest extends TestCase
 
         // 3 dan 6 knot di bawah, 13 knot di atas: digabung menjadi "≤ 9" dan "≥ 12".
         $this->assertSame(['≤ 9', '10', '11', '≥ 12'], array_column($share, 'label'));
+        // Ujung yang digabung: di bawah 9,5 dan mulai 11,5.
+        $this->assertSame([[null, 9.5], [9.5, 10.5], [10.5, 11.5], [11.5, null]], array_map(fn ($bin) => [$bin['low'], $bin['high']], $share));
         $this->assertSame([2.0, 100.0, 100.0, 1.0], array_column($share, 'hours'));
     }
 

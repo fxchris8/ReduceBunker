@@ -585,7 +585,9 @@ class MaritimeAnalysisPageTest extends TestCase
         // Tiap bulan 1 hari 9 knot, 2 hari 10 knot, 2 hari 11 knot, 24 jam per hari: 20%, 40%, 40%. Kecepatan dibulatkan ke knot terdekat.
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
             ->assertSee('data-speed-share', false)->assertSee('Kecepatan berlayar')
-            ->assertSee('Paling sering 10 dan 11 knot (masing-masing 40% jam layar).')->getContent();
+            ->assertSee('Paling sering 9,50–10,49 dan 10,50–11,49 knot (masing-masing 40% jam layar).')->getContent();
+        // Label kolom memakai batas bawah dan atas, jadi 9,9 knot jelas masuk 9,50–10,49.
+        $this->assertStringContainsString('>8,50–9,49<', $html);
         preg_match_all('#data-speed-bin="([^"]+)" data-share="([0-9]+)"#', $html, $bins);
         $this->assertSame([['9', '10', '11'], ['20', '40', '40']], [$bins[1], $bins[2]]);
         // Garis kecepatan normal simulasi (10,0 knot) di tengah kolom 10 knot: kolom kedua dari tiga = 50%.
@@ -608,6 +610,9 @@ class MaritimeAnalysisPageTest extends TestCase
 
         // Satu titik per laporan; garis gelap = rata-rata HSD A/E tiap kelompok 5 reefer: 0 reefer 50 L; 1–5 reefer 90, 130, 170, 210, 250 L → 170 L.
         $this->assertSame(30, substr_count($html, 'data-reefer-point'));
+        // Sumbu HSD mulai dari dekat nilai terkecil (50 L), bukan 0, supaya sebaran titik terlihat.
+        preg_match_all('#data-reefer-ytick="([0-9.]+)"#', $html, $ticks);
+        $this->assertSame(['50', '100', '150', '200', '250'], $ticks[1]);
         preg_match_all('#data-reefer-bin="([^"]+)" data-mean="([0-9]+)"#', $html, $bins);
         $this->assertSame([['0', '1–5'], ['50', '170']], [$bins[1], $bins[2]]);
         // Laporan lama tanpa isian A/E.

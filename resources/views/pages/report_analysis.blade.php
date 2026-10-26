@@ -733,7 +733,8 @@
                     @if(count($reeferValues) >= 2)
                         @php
                             $reeferX = \App\Services\ChartScale::ticks(0, max(5, max($reeferValues)), 8);
-                            $reeferY = \App\Services\ChartScale::ticks(0, max(array_column($reefer['points'], 'y')));
+                            // Sumbu HSD dari nilai terkecil sampai terbesar (bukan dari 0): grafik sebar, bukan batang, jadi sebaran titiknya yang perlu terlihat.
+                            $reeferY = \App\Services\ChartScale::ticks(min(array_column($reefer['points'], 'y')), max(array_column($reefer['points'], 'y')));
                             // Sumbu X diberi ruang setengah reefer di kedua ujung supaya titik 0 reefer tidak menempel di sumbu.
                             $rx = fn (float $value) => round(($value + 0.6) / ($reeferX['hi'] + 1.2) * 100, 2);
                             $ry = fn (float $value) => round(100 - \App\Services\ChartScale::share($value, $reeferY['lo'], $reeferY['hi']), 2);
@@ -751,7 +752,7 @@
                                 <div class="absolute bottom-14 left-14 right-4 top-7">
                                     @foreach($reeferY['ticks'] as $tick)
                                         <span aria-hidden="true" class="absolute inset-x-0 h-px {{ $tick == 0 ? 'bg-gray-400' : 'bg-gray-100' }}" style="top: {{ $ry($tick) }}%"></span>
-                                        <span aria-hidden="true" class="absolute right-[calc(100%+10px)] -translate-y-1/2 text-xs tabular-nums text-gray-600" style="top: {{ $ry($tick) }}%">{{ $fmt($tick, 0) }}</span>
+                                        <span aria-hidden="true" data-reefer-ytick="{{ $tick }}" class="absolute right-[calc(100%+10px)] -translate-y-1/2 text-xs tabular-nums text-gray-600" style="top: {{ $ry($tick) }}%">{{ $fmt($tick, 0) }}</span>
                                     @endforeach
                                     @foreach($reefer['points'] as $i => $point)
                                         @php $jitter = ((($i * 7919) % 9) - 4) * 0.05; @endphp
@@ -788,6 +789,9 @@
                 $topShare = max(array_column($speedShare, 'share'));
                 $topBins = array_values(array_filter($speedShare, fn ($bin) => abs($bin['share'] - $topShare) < 1e-9));
                 $shareText = static fn (float $share) => $share > 0 && $share < 0.5 ? '<1%' : $fmt($share, 0).'%';
+                // Batas tiap kolom ditulis jelas: 9,50–10,49 (speed dibulatkan ke knot terdekat), ujung gabungan "< 9,50" atau "≥ 14,50".
+                $knotRange = static fn (array $bin) => $bin['low'] === null ? '< '.$fmt($bin['high'], 2)
+                    : ($bin['high'] === null ? '≥ '.$fmt($bin['low'], 2) : $fmt($bin['low'], 2).'–'.$fmt($bin['high'] - 0.01, 2));
                 // Kecepatan normal simulasi: garis di dalam kolom knot-nya (geser sesuai pecahan knot); tidak digambar bila kolomnya digabung.
                 $normalSpeed = $simNormal['speed'] ?? null;
                 $normalColumn = $normalSpeed === null ? false : array_search((string) (int) round($normalSpeed), array_column($speedShare, 'label'), true);
@@ -801,19 +805,19 @@
                     </div>
                     <details class="relative" data-calc="speed-share">
                         <summary class="{{ $popoverSummary }}">Cara hitung</summary>
-                        <p class="{{ $popoverPanel }}">Jam layar dari laporan yang speed-nya lolos pemeriksaan dan jamnya sah ({{ $fmt(array_sum(array_column($speedShare, 'hours'))) }} jam), dikelompokkan menurut speed yang ditulis kru, dibulatkan ke knot terdekat: 10 knot = 9,5 sampai di bawah 10,5 knot, jadi 9,9 termasuk 10. Persen = jam layar knot itu ÷ semua jam layar tersebut. Knot di ujung yang masing-masing di bawah 1% digabung.</p>
+                        <p class="{{ $popoverPanel }}">Jam layar dari laporan yang speed-nya lolos pemeriksaan dan jamnya sah ({{ $fmt(array_sum(array_column($speedShare, 'hours'))) }} jam), dikelompokkan menurut speed yang ditulis kru, dibulatkan ke knot terdekat: kolom 9,50–10,49 memuat speed 9,50 sampai di bawah 10,50 knot, jadi 9,9 masuk kolom itu. Persen = jam layar knot itu ÷ semua jam layar tersebut. Knot di ujung yang masing-masing di bawah 1% digabung.</p>
                     </details>
                 </div>
-                <p class="mt-1 text-sm text-gray-700" data-speed-lead>Paling sering {{ implode(' dan ', array_column($topBins, 'label')) }} knot ({{ count($topBins) > 1 ? 'masing-masing ' : '' }}{{ $shareText($topShare) }} jam layar).@if($normalAt !== null) Garis hitam = kecepatan normal {{ $fmt($normalSpeed) }} knot, titik awal simulasi di bawah.@endif</p>
-                <div class="relative mt-2 h-[200px] max-w-3xl" role="img" aria-label="Persen jam layar per rentang kecepatan: {{ implode(', ', array_map(fn ($bin) => $bin['label'].' knot '.$shareText($bin['share']), $speedShare)) }}">
+                <p class="mt-1 text-sm text-gray-700" data-speed-lead>Paling sering {{ implode(' dan ', array_map($knotRange, $topBins)) }} knot ({{ count($topBins) > 1 ? 'masing-masing ' : '' }}{{ $shareText($topShare) }} jam layar).@if($normalAt !== null) Garis hitam = kecepatan normal {{ $fmt($normalSpeed) }} knot, titik awal simulasi di bawah.@endif</p>
+                <div class="relative mt-2 h-[200px] max-w-3xl" role="img" aria-label="Persen jam layar per rentang kecepatan: {{ implode(', ', array_map(fn ($bin) => $knotRange($bin).' knot '.$shareText($bin['share']), $speedShare)) }}">
                     <div class="absolute bottom-8 left-1 right-1 top-6 flex gap-1.5 border-b border-gray-300">
                         @if($normalAt !== null)<span aria-hidden="true" data-speed-normal title="Kecepatan normal {{ $fmt($normalSpeed) }} knot" class="absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 bg-gray-900" style="left: {{ $normalAt }}%"></span>@endif
                         @foreach($speedShare as $bin)
                             @php $barHeight = round($bin['share'] / $topShare * 100, 2); @endphp
-                            <div class="relative h-full flex-1" data-speed-bin="{{ $bin['label'] }}" data-share="{{ round($bin['share']) }}" title="{{ $bin['label'] }} knot: {{ $fmt($bin['hours']) }} jam layar ({{ $shareText($bin['share']) }})">
+                            <div class="relative h-full flex-1" data-speed-bin="{{ $bin['label'] }}" data-share="{{ round($bin['share']) }}" title="{{ $knotRange($bin) }} knot: {{ $fmt($bin['hours']) }} jam layar ({{ $shareText($bin['share']) }})">
                                 <span aria-hidden="true" class="absolute bottom-0 left-1/2 w-full max-w-[44px] -translate-x-1/2 rounded-t bg-slate-500" style="height: {{ $barHeight }}%"></span>
                                 <span aria-hidden="true" class="absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-xs font-semibold tabular-nums text-gray-900" style="bottom: calc({{ $barHeight }}% + 4px)">{{ $shareText($bin['share']) }}</span>
-                                <span aria-hidden="true" class="absolute left-1/2 top-[calc(100%+6px)] -translate-x-1/2 whitespace-nowrap text-xs tabular-nums text-gray-600">{{ $bin['label'] }}</span>
+                                <span aria-hidden="true" class="absolute left-1/2 top-[calc(100%+6px)] -translate-x-1/2 whitespace-nowrap text-[11px] tabular-nums text-gray-600">{{ $knotRange($bin) }}</span>
                             </div>
                         @endforeach
                     </div>

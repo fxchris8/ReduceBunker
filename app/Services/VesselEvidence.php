@@ -404,7 +404,7 @@ final class VesselEvidence
      * dalam periode yang speed-nya lolos pemeriksaan dan jamnya sah. Knot kosong di antara yang terendah dan tertinggi tetap ada dengan 0%;
      * ujung yang tiap knotnya di bawah 1% (dua knot atau lebih) digabung ("≤ 6", "≥ 14"), supaya satu laporan janggal tidak membuat deretan 0%.
      *
-     * @return list<array{label: string, hours: float, share: float}>
+     * @return list<array{label: string, low: ?float, high: ?float, hours: float, share: float}> low ≤ speed < high; null = ujung terbuka
      */
     public static function speedShare(array $rows): array
     {
@@ -419,18 +419,20 @@ final class VesselEvidence
             return [];
         }
         $total = array_sum($hours);
-        $bins = array_map(fn (int $from) => ['label' => (string) $from, 'from' => $from, 'hours' => $hours[$from] ?? 0.0,
-            'share' => 100 * ($hours[$from] ?? 0.0) / $total], range(min(array_keys($hours)), max(array_keys($hours))));
+        $bins = array_map(fn (int $from) => ['label' => (string) $from, 'from' => $from, 'low' => $from - 0.5, 'high' => $from + 0.5,
+            'hours' => $hours[$from] ?? 0.0, 'share' => 100 * ($hours[$from] ?? 0.0) / $total], range(min(array_keys($hours)), max(array_keys($hours))));
         $main = array_keys(array_filter($bins, fn ($bin) => $bin['share'] >= 1));
         if ($main === []) {
             return array_map(fn ($bin) => array_diff_key($bin, ['from' => 0]), $bins);
         }
         [$first, $last] = [min($main), max($main)];
-        $fold = fn (array $part, string $label) => count($part) < 2 ? $part
-            : [['label' => $label, 'hours' => array_sum(array_column($part, 'hours')), 'share' => array_sum(array_column($part, 'share'))]];
+        $fold = fn (array $part, string $label, ?float $low, ?float $high) => count($part) < 2 ? $part
+            : [['label' => $label, 'low' => $low, 'high' => $high, 'hours' => array_sum(array_column($part, 'hours')), 'share' => array_sum(array_column($part, 'share'))]];
 
-        return array_map(fn ($bin) => array_diff_key($bin, ['from' => 0]), [...$fold(array_slice($bins, 0, $first), '≤ '.($bins[$first]['from'] - 1)),
-            ...array_slice($bins, $first, $last - $first + 1), ...$fold(array_slice($bins, $last + 1), '≥ '.($bins[$last]['from'] + 1))]);
+        return array_map(fn ($bin) => array_diff_key($bin, ['from' => 0]), [
+            ...$fold(array_slice($bins, 0, $first), '≤ '.($bins[$first]['from'] - 1), null, $bins[$first]['low']),
+            ...array_slice($bins, $first, $last - $first + 1),
+            ...$fold(array_slice($bins, $last + 1), '≥ '.($bins[$last]['from'] + 1), $bins[$last]['high'], null)]);
     }
 
     /** Kuantil dengan interpolasi linear (sama dengan bawaan numpy). */
