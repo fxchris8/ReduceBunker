@@ -343,12 +343,13 @@ final class VesselEvidence
     /**
      * HSD A/E (L per laporan = per hari) menurut jumlah reefer: titik tiap laporan, rata-rata tiap kelompok 5 reefer (0, 1–5, 6–10, …;
      * jumlah ÷ jumlah), dan kemiringan garis lurus kuadrat terkecil dengan nilai p permutasi satu arah bila ada cukup hari ber-reefer.
-     * Hanya HSD A/E (usul mentor), bukan boiler atau genset. Laporan dengan HSD A/E jauh di atas kebiasaan (di atas Q3 + 3 × IQR,
-     * pagar Tukey) tidak dihitung supaya satu isian keliru tidak membelokkan garis; jumlahnya dilaporkan. Juga jumlah A/E yang jalan
+     * Hanya HSD A/E (usul mentor), bukan boiler atau genset. Titik, kelompok, dan rata-rata memakai semua laporan sah (rata-ratanya sama
+     * dengan rincian A/E di kartu HSD per hari); hanya garis lurus yang meninggalkan laporan dengan HSD A/E jauh di atas kebiasaan
+     * (di atas Q3 + 3 × IQR, pagar Tukey), supaya satu isian keliru tidak membelokkan garis; jumlahnya dilaporkan. Juga jumlah A/E yang jalan
      * per laporan (isian "ae" laporan; null = tidak tertulis) dan rata-rata jam paralel bila 2 A/E atau lebih.
      *
      * @return ?array{points: list<array{date: string, x: int, y: float, ae: ?int, parallel: ?float}>, bins: list<array{label: string, from: int, to: int, days: int, mean: float}>,
-     *     slope: ?float, p: ?float, days: int, reefer_days: int, excluded: int, mean: float, ae: list<array{running: ?int, reports: int, parallel_hours: ?float}>}
+     *     slope: ?float, p: ?float, days: int, line_days: int, reefer_days: int, excluded: int, mean: float, ae: list<array{running: ?int, reports: int, parallel_hours: ?float}>}
      *     null bila tidak ada laporan sah atau A/E tidak memakai HSD sama sekali
      */
     public static function reefer(array $rows, int $seed): ?array
@@ -374,22 +375,22 @@ final class VesselEvidence
             $p = ($hits + 1) / (self::PERMUTATIONS + 1);
         }
         $bins = [];
-        foreach ($x as $i => $value) {
-            $bins[$value === 0 ? 0 : intdiv($value - 1, 5) * 5 + 1][] = $y[$i];
+        foreach ($all as $i => $row) {
+            $bins[$row['reefers'] === 0 ? 0 : intdiv($row['reefers'] - 1, 5) * 5 + 1][] = $hsd[$i];
         }
         ksort($bins);
         $running = [];
-        foreach ($days as $row) {
+        foreach ($all as $row) {
             $running[$row['ae_running'] ?? 'none'][] = $row['ae_parallel_hours'] ?? null;
         }
         uksort($running, fn ($a, $b) => ($a === 'none') <=> ($b === 'none') ?: $b <=> $a);
 
         return ['points' => array_map(fn ($row) => ['date' => $row['date'], 'x' => (int) $row['reefers'], 'y' => (float) $row['fuel_ae_hsd'],
-            'ae' => $row['ae_running'] ?? null, 'parallel' => $row['ae_parallel_hours'] ?? null], $days),
+            'ae' => $row['ae_running'] ?? null, 'parallel' => $row['ae_parallel_hours'] ?? null], $all),
             'bins' => array_map(fn (int $from, array $values) => ['label' => $from === 0 ? '0' : $from.'–'.($from + 4), 'from' => $from,
                 'to' => $from === 0 ? 0 : $from + 4, 'days' => count($values), 'mean' => array_sum($values) / count($values)], array_keys($bins), $bins),
-            'slope' => $slope, 'p' => $p, 'days' => count($days), 'reefer_days' => $reeferDays, 'excluded' => count($all) - count($days),
-            'mean' => array_sum($y) / count($y),
+            'slope' => $slope, 'p' => $p, 'days' => count($all), 'line_days' => count($days), 'reefer_days' => $reeferDays,
+            'excluded' => count($all) - count($days), 'mean' => array_sum($hsd) / count($hsd),
             'ae' => array_map(function ($key, array $hours) {
                 $parallel = array_values(array_filter($hours, fn ($value) => $value !== null));
 
@@ -400,9 +401,10 @@ final class VesselEvidence
 
     /**
      * Persen jam layar per rentang 1 knot (10–11 = 10,00 sampai di bawah 11,00), dari laporan dalam periode yang speed-nya lolos
-     * pemeriksaan dan jamnya sah. Rentang kosong di antara yang terendah dan tertinggi tetap ada dengan 0%.
+     * pemeriksaan dan jamnya sah. Rentang kosong di antara yang terendah dan tertinggi tetap ada dengan 0%; ujung yang tiap rentangnya
+     * di bawah 1% (dua rentang atau lebih) digabung ("< 7", "≥ 14"), supaya satu laporan janggal tidak membuat deretan rentang 0%.
      *
-     * @return list<array{from: int, hours: float, share: float}>
+     * @return list<array{label: string, hours: float, share: float}>
      */
     public static function speedShare(array $rows): array
     {
@@ -416,9 +418,18 @@ final class VesselEvidence
             return [];
         }
         $total = array_sum($hours);
+        $bins = array_map(fn (int $from) => ['label' => $from.'–'.($from + 1), 'from' => $from, 'hours' => $hours[$from] ?? 0.0,
+            'share' => 100 * ($hours[$from] ?? 0.0) / $total], range(min(array_keys($hours)), max(array_keys($hours))));
+        $main = array_keys(array_filter($bins, fn ($bin) => $bin['share'] >= 1));
+        if ($main === []) {
+            return array_map(fn ($bin) => array_diff_key($bin, ['from' => 0]), $bins);
+        }
+        [$first, $last] = [min($main), max($main)];
+        $fold = fn (array $part, string $label) => count($part) < 2 ? $part
+            : [['label' => $label, 'hours' => array_sum(array_column($part, 'hours')), 'share' => array_sum(array_column($part, 'share'))]];
 
-        return array_map(fn (int $from) => ['from' => $from, 'hours' => $hours[$from] ?? 0.0, 'share' => 100 * ($hours[$from] ?? 0.0) / $total],
-            range(min(array_keys($hours)), max(array_keys($hours))));
+        return array_map(fn ($bin) => array_diff_key($bin, ['from' => 0]), [...$fold(array_slice($bins, 0, $first), '< '.$bins[$first]['from']),
+            ...array_slice($bins, $first, $last - $first + 1), ...$fold(array_slice($bins, $last + 1), '≥ '.($bins[$last]['from'] + 1))]);
     }
 
     /** Kuantil dengan interpolasi linear (sama dengan bawaan numpy). */

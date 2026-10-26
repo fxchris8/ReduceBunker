@@ -542,6 +542,9 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertDontSee('tidak dihitung: perlu sedikitnya')->assertSee('Tidak ada laporan di laut: Des 2025.')->getContent();
         preg_match('#data-month-chart="hsd_day".*?(?=data-view="tabel")#s', $html, $hsdChart);
         $this->assertMatchesRegularExpression('#data-point="2026-07"[^>]*title="Jul 2026: 50 L \(semua boiler\) · dari 2 laporan#', $hsdChart[0]);
+        // Di bawah angka bulannya juga tertulis jumlah laporannya (bulan dengan kurang dari 5 laporan), supaya tidak terbaca sebagai bulan penuh.
+        $this->assertMatchesRegularExpression('#data-month-value="2026-07">50</span><span[^>]*data-month-thin>2 laporan<#', $hsdChart[0]);
+        $this->assertSame(1, substr_count($hsdChart[0], 'data-month-thin'));
     }
 
     public function test_monthly_average_line_is_the_number_on_the_card_and_says_what_it_is(): void
@@ -577,8 +580,8 @@ class MaritimeAnalysisPageTest extends TestCase
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
             ->assertSee('data-speed-share', false)->assertSee('Kecepatan berlayar')
             ->assertSee('Paling sering 10–11 dan 11–12 knot (masing-masing 40% jam layar).')->getContent();
-        preg_match_all('#data-speed-bin="([0-9]+)" data-share="([0-9]+)"#', $html, $bins);
-        $this->assertSame([['9', '10', '11'], ['20', '40', '40']], [$bins[1], $bins[2]]);
+        preg_match_all('#data-speed-bin="([^"]+)" data-share="([0-9]+)"#', $html, $bins);
+        $this->assertSame([['9–10', '10–11', '11–12'], ['20', '40', '40']], [$bins[1], $bins[2]]);
     }
 
     public function test_reefer_section_shows_the_hsd_added_per_reefer_when_it_is_real(): void

@@ -657,7 +657,7 @@
                                             </span>
                                         @endif
                                         @foreach($chart['points'] as $i => $point)
-                                            <span aria-hidden="true" class="absolute top-[calc(100%+10px)] flex -translate-x-1/2 flex-col items-center whitespace-nowrap text-xs leading-[15px] {{ $point['value'] === null ? 'text-gray-500' : 'text-gray-700' }}" style="left: {{ ($geo['left'])($i) }}%"><span class="max-sm:hidden">{{ $carbonMonth($point['month'])->translatedFormat('M') }}</span><span class="sm:hidden">{{ mb_substr($carbonMonth($point['month'])->translatedFormat('M'), 0, 1) }}</span><span class="text-[11px] text-gray-500">{{ $i === 0 || str_ends_with($point['month'], '-01') ? substr($point['month'], 0, 4) : ' ' }}</span>{{-- Grafik dan angka: nilai bulan itu di bawah namanya. --}}<span class="pt-0.5 text-xs font-semibold tabular-nums text-gray-900" data-month-value="{{ $point['month'] }}">{{ $fmt($point['value'], $metric['decimals']) }}</span></span>
+                                            <span aria-hidden="true" class="absolute top-[calc(100%+10px)] flex -translate-x-1/2 flex-col items-center whitespace-nowrap text-xs leading-[15px] {{ $point['value'] === null ? 'text-gray-500' : 'text-gray-700' }}" style="left: {{ ($geo['left'])($i) }}%"><span class="max-sm:hidden">{{ $carbonMonth($point['month'])->translatedFormat('M') }}</span><span class="sm:hidden">{{ mb_substr($carbonMonth($point['month'])->translatedFormat('M'), 0, 1) }}</span><span class="text-[11px] text-gray-500">{{ $i === 0 || str_ends_with($point['month'], '-01') ? substr($point['month'], 0, 4) : ' ' }}</span>{{-- Grafik dan angka: nilai bulan itu di bawah namanya. --}}<span class="pt-0.5 text-xs font-semibold tabular-nums text-gray-900" data-month-value="{{ $point['month'] }}">{{ $fmt($point['value'], $metric['decimals']) }}</span>{{-- Bulan dengan kurang dari 5 laporan diberi jumlah laporannya, supaya tidak terbaca sebagai bulan penuh. --}}@if($point['value'] !== null && isset($monthRates[$point['month']]) && $eligible($key, $monthRates[$point['month']]['rates']) < 5)<span class="text-[11px] text-gray-500" data-month-thin>{{ $eligible($key, $monthRates[$point['month']]['rates']) }} laporan</span>@endif</span>
                                         @endforeach
                                     </div>
                                 </div>
@@ -710,7 +710,7 @@
                             <h2 id="reefer-title" class="text-base font-semibold text-gray-900">HSD A/E dan reefer</h2>
                             <details class="relative" data-calc="reefer">
                                 <summary class="{{ $popoverSummary }}">Cara hitung</summary>
-                                <p class="{{ $popoverPanel }}">Hanya HSD A/E (mesin bantu), tanpa boiler dan genset; 1 laporan = 1 hari. Tiap titik = satu laporan: jumlah reefer dan HSD A/E hari itu. Garis gelap = rata-rata tiap kelompok 5 reefer (0, 1–5, 6–10, …) = jumlah HSD A/E ÷ jumlah laporan kelompok itu. Titik penuh = 2 A/E jalan paralel, titik kosong = 1 A/E, menurut isian A/E di laporan.@if($reefer['slope'] !== null) Garis lurus HSD A/E terhadap jumlah reefer dari {{ $reefer['days'] }} laporan ({{ $reefer['reefer_days'] }} membawa reefer): {{ $fmt($reefer['slope'], 1) }} L per reefer per hari; uji permutasi (jumlah reefer diacak {{ \App\Services\VesselEvidence::PERMUTATIONS }} kali) p {{ $pValue($reefer['p']) }}, di bawah 0,05 dianggap nyata.@endif Laporan dengan HSD A/E jauh di atas kebiasaan (di atas Q3 + 3 × IQR) tidak dihitung: {{ $reefer['excluded'] }} laporan.</p>
+                                <p class="{{ $popoverPanel }}">Hanya HSD A/E (mesin bantu), tanpa boiler dan genset; 1 laporan = 1 hari. Tiap titik = satu laporan: jumlah reefer dan HSD A/E hari itu. Garis gelap = rata-rata tiap kelompok 5 reefer (0, 1–5, 6–10, …) = jumlah HSD A/E ÷ jumlah laporan kelompok itu. Titik penuh = 2 A/E jalan paralel, titik kosong = 1 A/E, menurut isian A/E di laporan.@if($reefer['slope'] !== null) Garis lurus HSD A/E terhadap jumlah reefer dari {{ $reefer['line_days'] }} laporan ({{ $reefer['reefer_days'] }} membawa reefer): {{ $fmt($reefer['slope'], 1) }} L per reefer per hari; uji permutasi (jumlah reefer diacak {{ \App\Services\VesselEvidence::PERMUTATIONS }} kali) p {{ $pValue($reefer['p']) }}, di bawah 0,05 dianggap nyata. Laporan dengan HSD A/E jauh di atas kebiasaan (di atas Q3 + 3 × IQR) tidak ikut garis lurus: {{ $reefer['excluded'] }} laporan; titik dan rata-ratanya tetap memakai semua laporan.@endif</p>
                             </details>
                         </div>
                         @if($reeferProven)
@@ -725,11 +725,10 @@
                                 @endforeach
                             </ul>
                         </div>
-                        @if($reefer['excluded'] > 0)<p class="text-xs text-gray-600">{{ $reefer['excluded'] }} laporan dengan HSD A/E jauh di atas kebiasaan tidak dihitung.</p>@endif
                     </div>
                     @if(count($reeferValues) >= 2)
                         @php
-                            $reeferX = \App\Services\ChartScale::ticks(0, max(5, max($reeferValues)));
+                            $reeferX = \App\Services\ChartScale::ticks(0, max(5, max($reeferValues)), 8);
                             $reeferY = \App\Services\ChartScale::ticks(0, max(array_column($reefer['points'], 'y')));
                             // Sumbu X diberi ruang setengah reefer di kedua ujung supaya titik 0 reefer tidak menempel di sumbu.
                             $rx = fn (float $value) => round(($value + 0.6) / ($reeferX['hi'] + 1.2) * 100, 2);
@@ -784,7 +783,6 @@
             @php
                 $topShare = max(array_column($speedShare, 'share'));
                 $topBins = array_values(array_filter($speedShare, fn ($bin) => abs($bin['share'] - $topShare) < 1e-9));
-                $knots = static fn (array $bin) => $bin['from'].'–'.($bin['from'] + 1);
                 $shareText = static fn (float $share) => $share > 0 && $share < 0.5 ? '<1%' : $fmt($share, 0).'%';
             @endphp
             <section aria-labelledby="speed-share-title" class="rounded border border-gray-200 bg-white px-6 py-5" data-speed-share>
@@ -798,19 +796,18 @@
                         <p class="{{ $popoverPanel }}">Jam layar dari laporan yang speed-nya lolos pemeriksaan dan jamnya sah ({{ $fmt(array_sum(array_column($speedShare, 'hours'))) }} jam), dikelompokkan menurut speed yang ditulis kru: 10–11 knot = 10,00 sampai di bawah 11,00 knot. Persen = jam layar rentang itu ÷ semua jam layar tersebut.</p>
                     </details>
                 </div>
-                <p class="mt-1 text-sm text-gray-700" data-speed-lead>Paling sering {{ implode(' dan ', array_map($knots, $topBins)) }} knot ({{ count($topBins) > 1 ? 'masing-masing ' : '' }}{{ $shareText($topShare) }} jam layar).</p>
-                <div class="relative mt-2 h-[200px] max-w-3xl" role="img" aria-label="Persen jam layar per rentang kecepatan: {{ implode(', ', array_map(fn ($bin) => $knots($bin).' knot '.$shareText($bin['share']), $speedShare)) }}">
+                <p class="mt-1 text-sm text-gray-700" data-speed-lead>Paling sering {{ implode(' dan ', array_column($topBins, 'label')) }} knot ({{ count($topBins) > 1 ? 'masing-masing ' : '' }}{{ $shareText($topShare) }} jam layar).</p>
+                <div class="relative mt-2 h-[200px] max-w-3xl" role="img" aria-label="Persen jam layar per rentang kecepatan: {{ implode(', ', array_map(fn ($bin) => $bin['label'].' knot '.$shareText($bin['share']), $speedShare)) }}">
                     <div class="absolute bottom-8 left-1 right-1 top-6 flex gap-1.5 border-b border-gray-300">
                         @foreach($speedShare as $bin)
                             @php $barHeight = round($bin['share'] / $topShare * 100, 2); @endphp
-                            <div class="relative h-full flex-1" data-speed-bin="{{ $bin['from'] }}" data-share="{{ round($bin['share']) }}" title="{{ $knots($bin) }} knot: {{ $fmt($bin['hours']) }} jam layar ({{ $shareText($bin['share']) }})">
+                            <div class="relative h-full flex-1" data-speed-bin="{{ $bin['label'] }}" data-share="{{ round($bin['share']) }}" title="{{ $bin['label'] }} knot: {{ $fmt($bin['hours']) }} jam layar ({{ $shareText($bin['share']) }})">
                                 <span aria-hidden="true" class="absolute bottom-0 left-1/2 w-full max-w-[44px] -translate-x-1/2 rounded-t bg-slate-500" style="height: {{ $barHeight }}%"></span>
                                 <span aria-hidden="true" class="absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-xs font-semibold tabular-nums text-gray-900" style="bottom: calc({{ $barHeight }}% + 4px)">{{ $shareText($bin['share']) }}</span>
-                                <span aria-hidden="true" class="absolute left-1/2 top-[calc(100%+6px)] -translate-x-1/2 whitespace-nowrap text-xs tabular-nums text-gray-600">{{ $knots($bin) }}</span>
+                                <span aria-hidden="true" class="absolute left-1/2 top-[calc(100%+6px)] -translate-x-1/2 whitespace-nowrap text-xs tabular-nums text-gray-600">{{ $bin['label'] }}</span>
                             </div>
                         @endforeach
                     </div>
-                    <span aria-hidden="true" class="absolute bottom-0 right-1 text-xs text-gray-600">knot</span>
                 </div>
             </section>
         @endif

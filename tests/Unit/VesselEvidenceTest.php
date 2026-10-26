@@ -185,18 +185,28 @@ class VesselEvidenceTest extends TestCase
 
     public function test_reefer_groups_reports_per_five_reefers_with_their_mean_auxiliary_hsd(): void
     {
-        // HSD A/E saja (bukan boiler atau genset), L per hari; satu isian 50.000 L jauh di atas kebiasaan tidak dihitung.
+        // HSD A/E saja (bukan boiler atau genset), L per hari.
         $rows = array_map(fn (int $i) => $this->row(['reefers' => $i % 21, 'fuel_ae_hsd' => 200 + 40 * ($i % 21), 'fuel_hsd' => 9999]), range(0, 41));
-        $rows[] = $this->row(['reefers' => 3, 'fuel_ae_hsd' => 50000]);
 
         $result = VesselEvidence::reefer($rows, 7);
 
-        $this->assertSame([1, 42], [$result['excluded'], count($result['points'])]);
-        $this->assertEqualsWithDelta(40, $result['slope'], 1e-9);
         $this->assertSame(['0', '1–5', '6–10', '11–15', '16–20'], array_column($result['bins'], 'label'));
         $this->assertSame([200.0, 320.0, 520.0, 720.0, 920.0], array_column($result['bins'], 'mean'));
         $this->assertSame([2, 10, 10, 10, 10], array_column($result['bins'], 'days'));
         $this->assertEqualsWithDelta(600.0, $result['mean'], 1e-9);
+    }
+
+    public function test_reefer_line_leaves_out_far_out_days_but_the_mean_and_dots_keep_every_report(): void
+    {
+        // Satu isian 50.000 L tidak ikut garis lurus; rata-rata dan titik tetap memakai semua laporan, sama dengan rincian A/E di kartu HSD.
+        $rows = array_map(fn (int $i) => $this->row(['reefers' => $i % 21, 'fuel_ae_hsd' => 200 + 40 * ($i % 21)]), range(0, 41));
+        $rows[] = $this->row(['reefers' => 3, 'fuel_ae_hsd' => 50000]);
+
+        $result = VesselEvidence::reefer($rows, 7);
+
+        $this->assertSame([1, 42, 43, 43], [$result['excluded'], $result['line_days'], $result['days'], count($result['points'])]);
+        $this->assertEqualsWithDelta(40, $result['slope'], 1e-9);
+        $this->assertEqualsWithDelta((25200 + 50000) / 43, $result['mean'], 1e-9);
     }
 
     public function test_reefer_keeps_days_the_engine_ran_on_hsd_and_leaves_out_reports_whose_hsd_is_not_valid(): void
@@ -240,10 +250,22 @@ class VesselEvidenceTest extends TestCase
         $share = VesselEvidence::speedShare($rows);
 
         // 9–10: 24 jam, 10–11: 36 jam, 11–12: tidak ada (tetap tampil 0%), 12–13: 12 jam; dari 72 jam.
-        $this->assertSame([9, 10, 11, 12], array_column($share, 'from'));
+        $this->assertSame(['9–10', '10–11', '11–12', '12–13'], array_column($share, 'label'));
         $this->assertSame([24.0, 36.0, 0.0, 12.0], array_column($share, 'hours'));
         $this->assertEqualsWithDelta([100 / 3, 50.0, 0.0, 100 / 6], array_column($share, 'share'), 1e-9);
         $this->assertSame([], VesselEvidence::speedShare([$this->row(['speed_used' => null])]));
+    }
+
+    public function test_speed_share_folds_thin_ends_below_one_percent_into_one_range(): void
+    {
+        // Satu laporan 2 knot dan satu 5 knot tidak membuat deretan rentang 0%: ujung yang masing-masing di bawah 1% digabung.
+        $rows = [$this->row(['speed_used' => 2.5, 'hours' => 1.0]), $this->row(['speed_used' => 5.5, 'hours' => 1.0]), $this->row(['speed_used' => 9.5, 'hours' => 100.0]),
+            $this->row(['speed_used' => 10.5, 'hours' => 100.0]), $this->row(['speed_used' => 13.2, 'hours' => 1.0])];
+
+        $share = VesselEvidence::speedShare($rows);
+
+        $this->assertSame(['< 9', '9–10', '10–11', '≥ 11'], array_column($share, 'label'));
+        $this->assertSame([2.0, 100.0, 100.0, 1.0], array_column($share, 'hours'));
     }
 
     public function test_speed_exponent_is_the_slope_of_log_fuel_per_hour_on_log_speed(): void
