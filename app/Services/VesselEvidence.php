@@ -18,7 +18,8 @@ final class VesselEvidence
 
     public const MIN_FULL_DAYS = 20;
 
-    public const MIN_MONTH_REPORTS = 5;
+    /** Bulan dengan satu laporan sah pun dihitung (usul mentor), supaya grafik tidak bolong. */
+    public const MIN_MONTH_REPORTS = 1;
 
     public const MIN_MONTHS = 6;
 
@@ -37,7 +38,7 @@ final class VesselEvidence
         $seed = crc32((string) ($rows[0]['vessel_id'] ?? ''));
 
         $patterns = self::patterns($rows, $fuel);
-        $months = self::months($vessel['months']);
+        $months = self::months($vessel['months'], $vessel['headline']['rates']);
 
         return ['me_fuel' => $fuel, 'patterns' => $patterns,
             // Hari yang diperiksa pola angkanya; di bawah MIN_FULL_DAYS halaman menyebut "belum cukup", bukan "tidak ada pola".
@@ -80,20 +81,21 @@ final class VesselEvidence
     }
 
     /**
-     * Process behaviour chart (XmR): batas = rata-rata ± 2,66 × rata-rata selisih bulan berurutan. Sinyal: bulan di luar batas,
+     * Process behaviour chart (XmR): batas = garis tengah ± 2,66 × rata-rata selisih bulan berurutan. Garis tengah = $center bila diberikan
+     * (laju periode, sama dengan angka kartu), selain itu rata-rata angka bulanan. Sinyal: bulan di luar batas,
      * atau 8 bulan berturut-turut di satu sisi garis tengah. outside = bulan sinyal yang memang di luar batas, supaya halaman tidak
      * menyebut sinyal deret 8 bulan sebagai "di luar kisaran".
      *
      * @param  array<string, float>  $values  bulan (YYYY-MM) => angka, urut waktu
      * @return ?array{center: float, lower: float, upper: float, signals: array<string, string>, outside: array<string, string>}
      */
-    public static function xmr(array $values): ?array
+    public static function xmr(array $values, ?float $center = null): ?array
     {
         if (count($values) < self::MIN_MONTHS) {
             return null;
         }
         [$months, $list] = [array_keys($values), array_values($values)];
-        $center = array_sum($list) / count($list);
+        $center ??= array_sum($list) / count($list);
         $ranges = array_map(fn (int $i) => abs($list[$i] - $list[$i - 1]), range(1, count($list) - 1));
         $width = 2.66 * array_sum($ranges) / count($ranges);
         [$lower, $upper] = [$center - $width, $center + $width];
@@ -118,13 +120,16 @@ final class VesselEvidence
     }
 
     /**
-     * XmR tiga angka BBM per bulan; bulan dengan kurang dari MIN_MONTH_REPORTS laporan sah tidak dihitung (nilainya null).
+     * XmR tiga angka BBM per bulan; bulan tanpa laporan sah tidak dihitung (nilainya null). Garis tengah = laju periode yang sama dengan
+     * angka kartu (jumlah ÷ jumlah sepanjang periode), bukan rata-rata angka bulanan, supaya grafik dan kartu menulis angka yang sama.
      *
      * @param  array  $months  VesselPassages::forVessel()['months']
+     * @param  array  $rates  FuelRates::of() seluruh periode (angka kartu)
      * @return array{me_nm: ?array, mfo_24h: ?array, hsd_day: ?array}
      */
-    public static function months(array $months): array
+    public static function months(array $months, array $rates): array
     {
+        $center = ['me_nm' => $rates['per_nm']['me'], 'mfo_24h' => $rates['per_24h']['mfo'], 'hsd_day' => $rates['per_day']['hsd']];
         $enough = fn (array $block) => $block['reports'] >= self::MIN_MONTH_REPORTS;
         $pick = [
             'me_nm' => fn (array $rates) => $rates['per_nm']['me_reports'] >= self::MIN_MONTH_REPORTS ? $rates['per_nm']['me'] : null,
@@ -134,7 +139,7 @@ final class VesselEvidence
         $result = [];
         foreach ($pick as $metric => $value) {
             $points = array_map(fn (array $month) => ['month' => $month['month'], 'value' => $value($month['rates'])], $months);
-            $xmr = self::xmr(array_column(array_filter($points, fn ($point) => $point['value'] !== null), 'value', 'month'));
+            $xmr = self::xmr(array_column(array_filter($points, fn ($point) => $point['value'] !== null), 'value', 'month'), $center[$metric]);
             $result[$metric] = $xmr === null ? null : ['points' => $points] + $xmr;
         }
 

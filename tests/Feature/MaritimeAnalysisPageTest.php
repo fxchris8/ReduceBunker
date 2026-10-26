@@ -530,16 +530,34 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertSame(1, substr_count($chart[0], 'data-signal="atas"'));
     }
 
-    public function test_months_without_enough_reports_say_how_many_and_months_without_any_say_so(): void
+    public function test_months_with_few_reports_are_drawn_with_their_count_and_months_without_any_say_so(): void
     {
         $this->sixMonthsBusierAtTheSameSpeed();
         foreach (['2026-07-01', '2026-07-02'] as $date) {
             $this->day('FIX', $date, ['me_mfo' => 480]);
         }
 
-        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&start_date=2025-12-01&end_date=2026-07-31')->assertOk()
-            ->assertSee('Jul 2026 (2 laporan sah dari 2) tidak dihitung: perlu sedikitnya 5 laporan sah.')
-            ->assertSee('Tidak ada laporan di laut: Des 2025.');
+        // Juli hanya 2 laporan: tetap digambar, dan keterangan titiknya menyebut jumlah laporannya.
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&start_date=2025-12-01&end_date=2026-07-31')->assertOk()
+            ->assertDontSee('tidak dihitung: perlu sedikitnya')->assertSee('Tidak ada laporan di laut: Des 2025.')->getContent();
+        preg_match('#data-month-chart="hsd_day".*?(?=data-view="tabel")#s', $html, $hsdChart);
+        $this->assertMatchesRegularExpression('#data-point="2026-07"[^>]*title="Jul 2026: 50 L \(semua boiler\) · dari 2 laporan#', $hsdChart[0]);
+    }
+
+    public function test_monthly_average_line_is_the_number_on_the_card_and_says_what_it_is(): void
+    {
+        $this->sixMonthsBusierAtTheSameSpeed();
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
+            ->assertSee('HSD per hari di tiap bulan (L)')->assertDontSee('per hari per bulan')->getContent();
+
+        // Garis rata-rata tiap grafik = angka kartunya (jumlah ÷ jumlah sepanjang periode), bukan rata-rata angka bulanan.
+        foreach (['me_nm' => 'me-nm', 'mfo_24h' => 'mfo-24h', 'hsd_day' => 'hsd-day'] as $key => $rate) {
+            preg_match('#data-tile="'.$key.'".*?data-rate="'.$rate.'">([0-9.,]+)<#s', $html, $tile);
+            preg_match('#data-month-chart="'.$key.'".*?Rata-rata periode ([0-9.,]+) #s', $html, $center);
+            $this->assertSame($tile[1], $center[1], $key);
+        }
+        $this->assertMatchesRegularExpression('#data-center-explain>Rata-rata periode 50 L = angka di kartu: [0-9.]+ L HSD mesin bantu ÷ [0-9]+ laporan \(1 laporan = 1 hari\)\. Titik tiap bulan dihitung dengan cara yang sama dari laporan bulan itu\.<#', $html);
     }
 
     public function test_speed_section_says_how_far_the_data_supports_the_formula(): void

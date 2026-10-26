@@ -324,7 +324,7 @@
             $pattern = $ev['patterns'][0] ?? null;
             // Reefer yang dibawa tiap bulan (laporan yang ikut HSD per hari), untuk keterangan titik grafik HSD.
             $monthRates = collect($vessel['months'])->keyBy('month');
-            $reefersByMonth = collect($vessel['sea_rows'])->filter(fn ($row) => $row['fuel_ok'] && ($row['hsd_ok'] ?? true) && empty($row['me_switched']))
+            $reefersByMonth = collect($vessel['sea_rows'])->filter(fn ($row) => $row['fuel_ok'] && ($row['hsd_ok'] ?? true))
                 ->groupBy(fn ($row) => substr($row['date'], 0, 7))->map(fn ($rows) => ['avg' => $rows->avg('reefers'), 'max' => $rows->max('reefers')]);
             $patternText = $pattern === null ? null : 'BBM M/E '.strtoupper($ev['me_fuel']).' ditulis '.match ($pattern['code']) {
                 'per_jam' => $fmt($pattern['value'], 0).' L per jam yang sama',
@@ -384,7 +384,18 @@
             };
             $withChart = array_filter($metrics, fn ($metric) => $metric['chart'] !== null);
             $selected = array_key_first(array_filter($withChart, fn ($metric) => $metric['chart']['signals'] !== [])) ?? array_key_first($withChart) ?? 'me_nm';
-            // Tabel per bulan: aturan yang sama dengan grafik (bulan dengan kurang dari 5 laporan sah tidak dihitung).
+            // Arti garis rata-rata tiap grafik: angka kartu, jumlah ÷ jumlah sepanjang periode, bukan rata-rata angka bulanan.
+            $rateAll = $h['rates'];
+            $sameEachMonth = ' Titik tiap bulan dihitung dengan cara yang sama dari laporan bulan itu.';
+            $centerExplain = [
+                'me_nm' => 'Rata-rata periode '.$fmt($rateAll['per_nm']['me']).' L/NM = angka di kartu: ('.$fmt($rateAll['per_nm']['me_mfo_l'], 0).' L MFO + '
+                    .$fmt($rateAll['per_nm']['me_hsd_l'], 0).' L HSD mesin utama) ÷ '.$fmt($rateAll['per_nm']['me_miles']).' NM dari '.$rateAll['per_nm']['me_reports'].' laporan.'.$sameEachMonth,
+                'mfo_24h' => 'Rata-rata periode '.$fmt($rateAll['per_24h']['mfo'], 0).' L = angka di kartu: '.$fmt($rateAll['per_24h']['mfo_l'], 0).' L MFO ÷ '
+                    .$fmt($rateAll['per_24h']['hours']).' jam layar × 24, dari '.$rateAll['per_24h']['reports'].' laporan.'.$sameEachMonth,
+                'hsd_day' => 'Rata-rata periode '.$fmt($rateAll['per_day']['hsd'], 0).' L = angka di kartu: '.$fmt($rateAll['per_day']['hsd_l'], 0).' L HSD mesin bantu ÷ '
+                    .$rateAll['per_day']['reports'].' laporan (1 laporan = 1 hari).'.$sameEachMonth,
+            ];
+            // Tabel per bulan: aturan yang sama dengan grafik (bulan tanpa laporan sah tidak dihitung).
             $enough = static fn (array $block) => $block['reports'] >= \App\Services\VesselEvidence::MIN_MONTH_REPORTS;
             $monthValue = static fn (string $metric, array $rates) => match ($metric) {
                 'me_nm' => $rates['per_nm']['me_reports'] >= \App\Services\VesselEvidence::MIN_MONTH_REPORTS ? $rates['per_nm']['me'] : null,
@@ -522,7 +533,7 @@
                     <summary class="{{ $popoverSummary }}">Cara hitung</summary>
                     <ul class="{{ $popoverPanel }} space-y-2">
                         @include('pages.partials.maritime_rate_calc', ['rates' => $h['rates'], 'meType' => $meType])
-                        <li><strong>Kisaran normal</strong> = rata-rata bulanan kapal ini ± 2,66 × rata-rata selisih antarbulan (process behaviour chart). Bulan di luar kisaran, atau 8 bulan berturut-turut di satu sisi rata-rata, menandakan perubahan nyata; naik-turun di dalam kisaran adalah variasi biasa. Bulan dengan kurang dari {{ \App\Services\VesselEvidence::MIN_MONTH_REPORTS }} laporan sah tidak dihitung, dan kisaran butuh sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan.</li>
+                        <li><strong>Kisaran normal</strong> = rata-rata periode (angka di kartu) ± 2,66 × rata-rata selisih antarbulan (process behaviour chart). Bulan di luar kisaran, atau 8 bulan berturut-turut di satu sisi rata-rata, menandakan perubahan nyata; naik-turun di dalam kisaran adalah variasi biasa. Semua bulan yang punya laporan sah dihitung, walaupun hanya 1 laporan; kisaran butuh sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan.</li>
                         <li><strong>Arti bulan di luar kisaran</strong>: tiap hari berlayar penuh bulan itu dibanding hari kapal ini di bulan lain dengan kecepatan sama (±0,5 knot, sedikitnya 3 hari pembanding). Beda di bawah 5% = wajar karena kecepatannya; selebihnya lebih boros atau hemat. Kapal yang menulis BBM M/E dengan angka tetap dihitung dengan cara yang sama; polanya disebut di Cara hitung bagian atas (Pola angka kru). HSD per hari: bagian mesin bantu (tanpa HSD mesin utama) dibanding hari dengan jumlah reefer sama.</li>
                     </ul>
                 </details>
@@ -559,7 +570,7 @@
                             @if($key === 'mfo_24h' && $noMfo)
                                 <span data-tile-status="none" class="text-xs leading-5 text-gray-600">Tidak ada MFO di laporan berlayar yang sah</span>
                             @elseif($chart === null)
-                                <span data-tile-status="few" class="text-xs leading-5 text-gray-600" title="Kisaran normal butuh sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan yang masing-masing punya {{ \App\Services\VesselEvidence::MIN_MONTH_REPORTS }} laporan sah.">Belum cukup bulan untuk dibandingkan</span>
+                                <span data-tile-status="few" class="text-xs leading-5 text-gray-600" title="Kisaran normal butuh sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan yang punya laporan sah.">Belum cukup bulan untuk dibandingkan</span>
                             @elseif($parts !== [])
                                 <span data-tile-status="signal" data-meaning="{{ $parts[0]['kind'] }}" class="inline-flex items-center gap-1.5 rounded {{ $tone }} px-2 py-0.5 text-xs font-semibold">
                                     @if(in_array($parts[0]['kind'], ['boros', 'hemat', 'sedikit', 'geser'], true))<svg aria-hidden="true" viewBox="0 0 24 24" class="h-2.5 w-2.5" fill="currentColor"><path d="{{ $arrow[$parts[0]['side']] }}"/></svg>@endif{{ implode('. ', array_column($parts, 'text')) }}</span>
@@ -579,7 +590,7 @@
                     <div data-month-chart="{{ $key }}" @if($key !== $selected) hidden @endif>
                         <div class="flex flex-wrap items-start justify-between gap-3">
                             <div class="min-w-0 space-y-1">
-                                <h3 class="text-[15px] font-semibold text-gray-900">{{ $metric['label'] }} per bulan ({{ $metric['unit'] }})</h3>
+                                <h3 class="text-[15px] font-semibold text-gray-900">{{ $metric['label'] }} di tiap bulan ({{ $metric['unit'] }})</h3>
                                 @if($chart)
                                     @php
                                         $long = $signalParts($key, $chart, true);
@@ -599,16 +610,17 @@
                                     $lastOutside = array_key_last($chart['outside']);
                                     $calloutIndex = $lastOutside === null ? null : array_search($lastOutside, array_column($chart['points'], 'month'), true);
                                     $thin = collect($vessel['months'])->filter(fn ($month) => $monthValue($key, $month['rates']) === null)
-                                        ->map(fn ($month) => $monthName($month['month']).' ('.$eligible($key, $month['rates']).' laporan sah dari '.$month['rates']['coverage']['reports'].')')->implode(', ');
+                                        ->map(fn ($month) => $monthName($month['month']).' ('.$month['rates']['coverage']['reports'].' laporan)')->implode(', ');
                                     $bandTop = ($geo['top'])(min($chart['upper'], $geo['hi']));
                                     $bandBottom = ($geo['top'])(max($chart['lower'], $geo['lo']));
                                 @endphp
                                 <ul aria-label="Keterangan grafik" class="mt-3.5 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-700">
                                     <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-0.5 w-4 rounded" style="background: {{ $color }}"></span>Per bulan</li>
-                                    <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="w-4 border-t border-gray-500"></span>Rata-rata {{ $fmt($chart['center'], $metric['decimals']) }} {{ $metric['unit'] }}</li>
+                                    <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="w-4 border-t border-gray-500"></span>Rata-rata periode {{ $fmt($chart['center'], $metric['decimals']) }} {{ $metric['unit'] }}</li>
                                     <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2.5 w-4 rounded-sm" style="background: {{ $washes[$metric['fuel']] }}"></span>Kisaran normal kapal ini {{ $fmt(max(0, $chart['lower']), $metric['decimals']) }}–{{ $fmt($chart['upper'], $metric['decimals']) }} {{ $metric['unit'] }}</li>
                                     @if($chart['signals'])<li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2.5 w-2.5 rounded-full" style="background: #b45309"></span>Berbeda dari biasanya</li>@endif
                                 </ul>
+                                <p class="mt-1.5 text-xs text-gray-600" data-center-explain>{{ $centerExplain[$key] }}</p>
                                 <div class="relative mt-1.5 h-[300px]">
                                     <div class="absolute bottom-[3.75rem] left-16 right-3 top-10 sm:right-[6.5rem]">
                                         @foreach($geo['ticks'] as $tick)
@@ -617,13 +629,13 @@
                                         @endforeach
                                         <span aria-hidden="true" data-band style="top: {{ $bandTop }}%; height: {{ round($bandBottom - $bandTop, 2) }}%; background: {{ $washes[$metric['fuel']] }}" class="absolute inset-x-0"></span>
                                         <span aria-hidden="true" class="absolute inset-x-0 border-t border-gray-500" style="top: {{ ($geo['top'])($chart['center']) }}%"></span>
-                                        <span aria-hidden="true" class="absolute left-[calc(100%+10px)] -translate-y-1/2 whitespace-nowrap text-xs leading-[15px] text-gray-700 max-sm:hidden" style="top: {{ ($geo['top'])($chart['center']) }}%">rata-rata<br><strong class="font-semibold text-gray-900">{{ $fmt($chart['center'], $metric['decimals']) }} {{ $metric['unit'] }}</strong></span>
+                                        <span aria-hidden="true" class="absolute left-[calc(100%+10px)] -translate-y-1/2 whitespace-nowrap text-xs leading-[15px] text-gray-700 max-sm:hidden" style="top: {{ ($geo['top'])($chart['center']) }}%">rata-rata periode<br><strong class="font-semibold text-gray-900">{{ $fmt($chart['center'], $metric['decimals']) }} {{ $metric['unit'] }}</strong></span>
                                         <svg aria-hidden="true" viewBox="0 0 1000 1000" preserveAspectRatio="none" class="absolute inset-0 h-full w-full overflow-visible"><path d="{{ $geo['line'] }}" fill="none" stroke="{{ $color }}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
                                         @foreach($chart['points'] as $i => $point)
                                             @continue($point['value'] === null)
                                             @php $signal = $chart['signals'][$point['month']] ?? null; @endphp
                                             <span data-point="{{ $point['month'] }}" data-value="{{ $fmt($point['value'], $metric['decimals'] + 1) }}" @if($signal) data-signal="{{ $signal }}" @endif
-                                                  title="{{ $monthName($point['month']) }}: {{ $fmt($point['value'], $metric['decimals']) }} {{ $metric['unit'] }}{{ $key === 'me_nm' && isset($monthRates[$point['month']]) ? ' ('.$meSplit($monthRates[$point['month']]['rates']['per_nm']).')' : '' }}{{ $key !== 'me_nm' && isset($monthRates[$point['month']]) && $engineParts($monthRates[$point['month']]['rates'][$key === 'mfo_24h' ? 'per_24h' : 'per_day']['parts']) !== '' ? ' ('.$engineParts($monthRates[$point['month']]['rates'][$key === 'mfo_24h' ? 'per_24h' : 'per_day']['parts']).')' : '' }}{{ $signal ? ' · '.$meaningOf($key, $point['month'], $signal)['text'] : '' }}{{ $key === 'hsd_day' && isset($reefersByMonth[$point['month']]) ? ($reefersByMonth[$point['month']]['max'] > 0 ? ' · reefer rata-rata '.$fmt($reefersByMonth[$point['month']]['avg'], 0).', paling banyak '.$reefersByMonth[$point['month']]['max'] : ' · tanpa reefer') : '' }}"
+                                                  title="{{ $monthName($point['month']) }}: {{ $fmt($point['value'], $metric['decimals']) }} {{ $metric['unit'] }}{{ $key === 'me_nm' && isset($monthRates[$point['month']]) ? ' ('.$meSplit($monthRates[$point['month']]['rates']['per_nm']).')' : '' }}{{ $key !== 'me_nm' && isset($monthRates[$point['month']]) && $engineParts($monthRates[$point['month']]['rates'][$key === 'mfo_24h' ? 'per_24h' : 'per_day']['parts']) !== '' ? ' ('.$engineParts($monthRates[$point['month']]['rates'][$key === 'mfo_24h' ? 'per_24h' : 'per_day']['parts']).')' : '' }}{{ isset($monthRates[$point['month']]) ? ' · dari '.$eligible($key, $monthRates[$point['month']]['rates']).' laporan' : '' }}{{ $signal ? ' · '.$meaningOf($key, $point['month'], $signal)['text'] : '' }}{{ $key === 'hsd_day' && isset($reefersByMonth[$point['month']]) ? ($reefersByMonth[$point['month']]['max'] > 0 ? ' · reefer rata-rata '.$fmt($reefersByMonth[$point['month']]['avg'], 0).', paling banyak '.$reefersByMonth[$point['month']]['max'] : ' · tanpa reefer') : '' }}"
                                                   style="left: {{ ($geo['left'])($i) }}%; top: {{ ($geo['top'])($point['value']) }}%; background: {{ $signal ? '#b45309' : $color }}"
                                                   class="absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white {{ $signal ? 'h-3 w-3' : 'h-[9px] w-[9px]' }}"></span>
                                         @endforeach
@@ -650,12 +662,12 @@
                                     </div>
                                 </div>
                                 @if($thin !== '' || $emptyMonths !== [])
-                                    <p class="mt-2 text-xs text-gray-600">@if($thin !== ''){{ $thin }} tidak dihitung: perlu sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTH_REPORTS }} laporan sah.@endif @if($emptyMonths !== [])Tidak ada laporan di laut: {{ implode(', ', $emptyMonths) }}.@endif</p>
+                                    <p class="mt-2 text-xs text-gray-600">@if($thin !== ''){{ $thin }}: tidak ada laporan yang angkanya sah.@endif @if($emptyMonths !== [])Tidak ada laporan di laut: {{ implode(', ', $emptyMonths) }}.@endif</p>
                                 @endif
                             @elseif($key === 'mfo_24h' && $noMfo)
                                 <p class="mt-3 text-sm text-gray-600">Laporan berlayar yang sah tidak mencatat MFO, jadi tidak ada grafik MFO.</p>
                             @else
-                                <p class="mt-3 text-sm text-gray-600">Belum cukup bulan untuk dibandingkan: perlu sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan yang masing-masing punya {{ \App\Services\VesselEvidence::MIN_MONTH_REPORTS }} laporan sah. Perlebar tanggal untuk menambah data, atau lihat angkanya di Tabel.</p>
+                                <p class="mt-3 text-sm text-gray-600">Belum cukup bulan untuk dibandingkan: perlu sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan yang punya laporan sah. Perlebar tanggal untuk menambah data, atau lihat angkanya di Tabel.</p>
                             @endif
                         </div>
                     </div>

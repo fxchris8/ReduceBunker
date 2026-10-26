@@ -85,7 +85,7 @@ class VesselPassages
             }
             $headline = $this->headline($passages, $portDays[$vesselId] ?? 0);
             $inPeriod = $rows->where('in_period', true)->values()->all();
-            $charts = VesselEvidence::months($this->months($inPeriod));
+            $charts = VesselEvidence::months($this->months($inPeriod), $headline['rates']);
             $fleet[] = ['id' => $vesselId, 'name' => $names[$vesselId] ?? $vesselId, 'in_master' => isset($names[$vesselId]),
                 'fleet' => $fleets[$vesselId] ?? null, ...$headline,
                 // Untuk daftar "perlu dicek": bulan terakhir yang di luar variasi biasa beserta artinya.

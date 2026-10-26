@@ -58,6 +58,9 @@ class VesselEvidenceTest extends TestCase
         $this->assertEqualsWithDelta($center - 2.66 * 4.8, $result['lower'], 1e-9);
         $this->assertSame(['2026-06' => 'atas'], $result['signals']);
         $this->assertSame(['2026-06' => 'atas'], $result['outside']);
+        // Garis tengah yang diberikan (laju periode, sama dengan angka kartu) dipakai apa adanya; lebar kisaran tetap dari selisih antarbulan.
+        $given = VesselEvidence::xmr(['2026-01' => 10, '2026-02' => 12, '2026-03' => 11, '2026-04' => 13, '2026-05' => 12, '2026-06' => 30], 15.0);
+        $this->assertEqualsWithDelta([15.0, 15 + 2.66 * 4.8, 15 - 2.66 * 4.8], [$given['center'], $given['upper'], $given['lower']], 1e-9);
     }
 
     public function test_xmr_flags_eight_months_in_a_row_on_one_side_and_needs_six_months(): void
@@ -74,19 +77,22 @@ class VesselEvidenceTest extends TestCase
         $this->assertNull(VesselEvidence::xmr(['2026-01' => 1, '2026-02' => 2, '2026-03' => 3, '2026-04' => 4, '2026-05' => 5]));
     }
 
-    public function test_months_use_only_months_with_enough_valid_reports(): void
+    public function test_months_use_every_month_with_a_valid_report_and_center_on_the_period_rate(): void
     {
         $month = fn (string $m, float $nm, int $reports, ?int $meReports = null) => ['month' => $m, 'rates' => [
             'per_nm' => ['reports' => $reports, 'me_reports' => $meReports ?? $reports, 'me' => $nm],
             'per_24h' => ['reports' => $reports, 'mfo' => $nm * 300],
             'per_day' => ['reports' => $reports, 'hsd' => 200.0]]];
-        // Desember: 20 laporan sah, tetapi hanya 3 yang mencatat BBM mesin utama, jadi BBM M/E per NM-nya tidak dihitung.
-        $months = [$month('2025-12', 80, 20, 3), $month('2026-01', 80, 20), $month('2026-02', 82, 4), $month('2026-03', 81, 20), $month('2026-04', 79, 20),
+        // Desember: 20 laporan sah, tetapi tidak satu pun mencatat BBM mesin utama, jadi titik BBM M/E per NM-nya kosong.
+        // Februari hanya 1 laporan: tetap dihitung.
+        $months = [$month('2025-12', 80, 20, 0), $month('2026-01', 80, 20), $month('2026-02', 82, 1), $month('2026-03', 81, 20), $month('2026-04', 79, 20),
             $month('2026-05', 80, 20), $month('2026-06', 82, 20), $month('2026-07', 120, 20)];
+        $rates = ['per_nm' => ['me' => 85.0], 'per_24h' => ['mfo' => 25500.0], 'per_day' => ['hsd' => 200.0]];
 
-        $result = VesselEvidence::months($months);
+        $result = VesselEvidence::months($months, $rates);
 
-        $this->assertSame([null, null], [$result['me_nm']['points'][0]['value'], $result['me_nm']['points'][2]['value']]);
+        $this->assertSame([null, 82.0], [$result['me_nm']['points'][0]['value'], $result['me_nm']['points'][2]['value']]);
+        $this->assertSame([85.0, 25500.0, 200.0], [$result['me_nm']['center'], $result['mfo_24h']['center'], $result['hsd_day']['center']]);
         $this->assertSame(24000.0, $result['mfo_24h']['points'][0]['value']);
         $this->assertSame(['2026-07' => 'atas'], $result['me_nm']['signals']);
         $this->assertSame(['2026-07' => 'atas'], $result['mfo_24h']['signals']);
