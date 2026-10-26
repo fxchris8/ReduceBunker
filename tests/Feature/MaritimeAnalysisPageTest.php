@@ -230,7 +230,8 @@ class MaritimeAnalysisPageTest extends TestCase
         // Pelayaran lengkap 1.300 NM dalam 130 jam: MFO 3.250 L, HSD 550 L (hari berangkat memakai HSD 300 L; rumus saja 271 L).
         // Pada 12 knot: 108,3 jam; MFO 3.250 + (40,17 × 108,3 − 25 × 130) = 4.351 L; HSD 550 + 2,08 × (108,3 − 130) = 505 L.
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_speed=12&'.self::PERIOD)->assertOk()
-            ->assertSee('1.300 NM per pelayaran (dari 1 pelayaran lengkap) · kecepatan normal 10,0 knot dari 5 hari berlayar penuh')
+            ->assertSee('Jarak 1.300 NM per pelayaran · kecepatan normal 10,0 knot')->assertDontSee('hari berlayar penuh')
+            ->assertDontSee('Perkiraan, bukan hasil ukur')
             ->assertSee('data-sim-result="hours">108,3<', false)->assertSee('21,7 jam lebih cepat')
             ->assertSee('data-sim-result="mfo">4.351<', false)->assertSee('+1.101 L')
             ->assertSee('data-sim-result="hsd">505<', false)->assertSee('−45 L')
@@ -275,8 +276,9 @@ class MaritimeAnalysisPageTest extends TestCase
         // Pada 11 knot: 109,1 jam (10,9 jam lebih singkat); MFO (20,83 × 1,331 + 4,17) × 109,1 = 3.480 L (+480), HSD 2,08 × 109,1 = 227 L (−23).
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
             ->assertSee('MFO per pelayaran dan lama pelayaran')
-            ->assertSee('Lebih cepat 1 knot (11,0 knot): 10,9 jam lebih singkat, MFO +480 L, HSD −23 L per pelayaran.')
-            ->assertSee('Pelayaran nyata di rute ini (1), disetarakan ke 1.200 NM')
+            // Selisih 1 knot sudah ada di tabel kecepatan, jadi tidak diulang di judul grafik; kata "disetarakan" diganti.
+            ->assertDontSee('Lebih cepat 1 knot')->assertDontSee('disetarakan')
+            ->assertSee('Pelayaran nyata di rute ini (1), dihitung untuk jarak 1.200 NM')
             ->assertSee('Lama pelayaran (jam): makin ke kiri makin cepat.')->assertDontSee('data-speed-tradeoff', false)->getContent();
 
         // Lima kecepatan tabel di garis perkiraan dan satu pelayaran nyata.
@@ -401,7 +403,7 @@ class MaritimeAnalysisPageTest extends TestCase
         // M/E MFO 500 L atau 600 L per 24 jam: 21 L/jam yang sama pada 22 dari 42 hari berlayar penuh (52%). Tanpa catatan di kartu; polanya hanya di Cara hitung.
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::SPRING)->assertOk()
             ->assertDontSee('Angka tetap dari kru')
-            ->assertSee('BBM M/E MFO ditulis 21 L per jam yang sama pada 52% dari 42 hari berlayar penuh')->assertDontSee('Tidak diukur')
+            ->assertSee('BBM M/E MFO ditulis 21 L per jam yang sama pada 52% dari 42 laporan berlayar 20–25 jam')->assertDontSee('Tidak diukur')
             // Hanya polanya yang disebut; kesimpulan "bukan hasil ukur" tidak ditulis seolah fakta.
             ->assertSee('Pola angka kru:')->assertDontSee('hitungan kru, bukan hasil ukur')->assertDontSee('Diukur atau dihitung kru')
             ->assertDontSee('Seberapa bisa dipercaya')->assertDontSee('Yang menonjol')->assertDontSee('data-route-bar', false)->getContent();
@@ -552,7 +554,8 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->sixMonthsBusierAtTheSameSpeed();
 
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
-            ->assertSee('HSD per hari di tiap bulan (L)')->assertDontSee('per hari per bulan')->getContent();
+            ->assertSee('HSD per hari, rata-rata tiap bulan (L per hari)')->assertSee('MFO per 24 jam layar, rata-rata tiap bulan (L per 24 jam)')
+            ->assertDontSee('per hari per bulan')->getContent();
 
         // Garis rata-rata tiap grafik = angka kartunya (jumlah ÷ jumlah sepanjang periode), bukan rata-rata angka bulanan.
         foreach (['me_nm' => 'me-nm', 'mfo_24h' => 'mfo-24h', 'hsd_day' => 'hsd-day'] as $key => $rate) {
@@ -576,12 +579,12 @@ class MaritimeAnalysisPageTest extends TestCase
     {
         $this->sixMonthsWithAJump();
 
-        // Tiap bulan 1 hari 9 knot, 2 hari 10 knot, 2 hari 11 knot, 24 jam per hari: 20%, 40%, 40%.
+        // Tiap bulan 1 hari 9 knot, 2 hari 10 knot, 2 hari 11 knot, 24 jam per hari: 20%, 40%, 40%. Kecepatan dibulatkan ke knot terdekat.
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
             ->assertSee('data-speed-share', false)->assertSee('Kecepatan berlayar')
-            ->assertSee('Paling sering 10–11 dan 11–12 knot (masing-masing 40% jam layar).')->getContent();
+            ->assertSee('Paling sering 10 dan 11 knot (masing-masing 40% jam layar).')->getContent();
         preg_match_all('#data-speed-bin="([^"]+)" data-share="([0-9]+)"#', $html, $bins);
-        $this->assertSame([['9–10', '10–11', '11–12'], ['20', '40', '40']], [$bins[1], $bins[2]]);
+        $this->assertSame([['9', '10', '11'], ['20', '40', '40']], [$bins[1], $bins[2]]);
     }
 
     public function test_reefer_section_shows_the_hsd_added_per_reefer_when_it_is_real(): void
@@ -635,7 +638,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->twoFleets();
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
-            ->assertSee('Belum cukup hari berlayar penuh (2, perlu 20)')
+            ->assertSee('Belum cukup laporan berlayar 20–25 jam (2, perlu 20)')
             ->assertSee('data-tile-status="few"', false)->assertSee('Belum cukup bulan untuk dibandingkan')
             ->assertSee('data-route-test="kurang"', false)->assertSee('Rute belum bisa dibandingkan: perlu sedikitnya 2 rute yang masing-masing punya 2 pelayaran ≥ 6 jam dengan BBM dan jarak sah.')
             ->assertDontSee('data-point=', false)->assertDontSee('data-reefer', false)->assertDontSee('Yang menonjol');
@@ -650,7 +653,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
             ->assertSee('Satu pelayaran · nilai tengah')
             ->assertSee('data-passage-fuel="mfo">3.000<', false)->assertSee('data-passage-fuel="hsd">250<', false)
-            ->assertSee('disetarakan ke 24 jam berlayar, bukan perkiraan');
+            ->assertSee('Angka nyata dari laporan, dihitung untuk 24 jam berlayar.');
     }
 
     public function test_fleet_lists_vessels_to_check_with_their_signs_in_the_table(): void

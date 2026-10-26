@@ -249,10 +249,14 @@ class VesselEvidenceTest extends TestCase
 
         $share = VesselEvidence::speedShare($rows);
 
-        // 9–10: 24 jam, 10–11: 36 jam, 11–12: tidak ada (tetap tampil 0%), 12–13: 12 jam; dari 72 jam.
-        $this->assertSame(['9–10', '10–11', '11–12', '12–13'], array_column($share, 'label'));
-        $this->assertSame([24.0, 36.0, 0.0, 12.0], array_column($share, 'hours'));
-        $this->assertEqualsWithDelta([100 / 3, 50.0, 0.0, 100 / 6], array_column($share, 'share'), 1e-9);
+        // Dibulatkan ke knot terdekat (9,5 → 10, 10,2 → 10, 10,8 → 11, 12,4 → 12): 10 knot 48 jam, 11 knot 12 jam, 12 knot 12 jam; dari 72 jam.
+        $this->assertSame(['10', '11', '12'], array_column($share, 'label'));
+        $this->assertSame([48.0, 12.0, 12.0], array_column($share, 'hours'));
+        $this->assertEqualsWithDelta([200 / 3, 100 / 6, 100 / 6], array_column($share, 'share'), 1e-9);
+        // 9,9 knot termasuk 10 knot, bukan 9.
+        $this->assertSame(['10'], array_column(VesselEvidence::speedShare([$this->row(['speed_used' => 9.9])]), 'label'));
+        // Rentang kosong di tengah tetap tampil 0%.
+        $this->assertSame(['9', '10', '11'], array_column(VesselEvidence::speedShare([$this->row(['speed_used' => 9.0]), $this->row(['speed_used' => 11.0])]), 'label'));
         $this->assertSame([], VesselEvidence::speedShare([$this->row(['speed_used' => null])]));
     }
 
@@ -264,7 +268,8 @@ class VesselEvidenceTest extends TestCase
 
         $share = VesselEvidence::speedShare($rows);
 
-        $this->assertSame(['< 9', '9–10', '10–11', '≥ 11'], array_column($share, 'label'));
+        // 3 dan 6 knot di bawah, 13 knot di atas: digabung menjadi "≤ 9" dan "≥ 12".
+        $this->assertSame(['≤ 9', '10', '11', '≥ 12'], array_column($share, 'label'));
         $this->assertSame([2.0, 100.0, 100.0, 1.0], array_column($share, 'hours'));
     }
 

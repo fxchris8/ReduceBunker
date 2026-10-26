@@ -400,9 +400,9 @@ final class VesselEvidence
     }
 
     /**
-     * Persen jam layar per rentang 1 knot (10–11 = 10,00 sampai di bawah 11,00), dari laporan dalam periode yang speed-nya lolos
-     * pemeriksaan dan jamnya sah. Rentang kosong di antara yang terendah dan tertinggi tetap ada dengan 0%; ujung yang tiap rentangnya
-     * di bawah 1% (dua rentang atau lebih) digabung ("< 7", "≥ 14"), supaya satu laporan janggal tidak membuat deretan rentang 0%.
+     * Persen jam layar per knot, speed dibulatkan ke knot terdekat (10 knot = 9,5 sampai di bawah 10,5; 9,9 termasuk 10), dari laporan
+     * dalam periode yang speed-nya lolos pemeriksaan dan jamnya sah. Knot kosong di antara yang terendah dan tertinggi tetap ada dengan 0%;
+     * ujung yang tiap knotnya di bawah 1% (dua knot atau lebih) digabung ("≤ 6", "≥ 14"), supaya satu laporan janggal tidak membuat deretan 0%.
      *
      * @return list<array{label: string, hours: float, share: float}>
      */
@@ -411,14 +411,15 @@ final class VesselEvidence
         $hours = [];
         foreach ($rows as $row) {
             if ($row['in_period'] && $row['speed_used'] !== null && $row['hours_ok'] && $row['hours'] > 0) {
-                $hours[(int) floor($row['speed_used'])] = ($hours[(int) floor($row['speed_used'])] ?? 0.0) + (float) $row['hours'];
+                $knot = (int) round($row['speed_used']);
+                $hours[$knot] = ($hours[$knot] ?? 0.0) + (float) $row['hours'];
             }
         }
         if ($hours === []) {
             return [];
         }
         $total = array_sum($hours);
-        $bins = array_map(fn (int $from) => ['label' => $from.'–'.($from + 1), 'from' => $from, 'hours' => $hours[$from] ?? 0.0,
+        $bins = array_map(fn (int $from) => ['label' => (string) $from, 'from' => $from, 'hours' => $hours[$from] ?? 0.0,
             'share' => 100 * ($hours[$from] ?? 0.0) / $total], range(min(array_keys($hours)), max(array_keys($hours))));
         $main = array_keys(array_filter($bins, fn ($bin) => $bin['share'] >= 1));
         if ($main === []) {
@@ -428,7 +429,7 @@ final class VesselEvidence
         $fold = fn (array $part, string $label) => count($part) < 2 ? $part
             : [['label' => $label, 'hours' => array_sum(array_column($part, 'hours')), 'share' => array_sum(array_column($part, 'share'))]];
 
-        return array_map(fn ($bin) => array_diff_key($bin, ['from' => 0]), [...$fold(array_slice($bins, 0, $first), '< '.$bins[$first]['from']),
+        return array_map(fn ($bin) => array_diff_key($bin, ['from' => 0]), [...$fold(array_slice($bins, 0, $first), '≤ '.($bins[$first]['from'] - 1)),
             ...array_slice($bins, $first, $last - $first + 1), ...$fold(array_slice($bins, $last + 1), '≥ '.($bins[$last]['from'] + 1))]);
     }
 
