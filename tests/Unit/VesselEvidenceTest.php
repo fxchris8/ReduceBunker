@@ -228,6 +228,24 @@ class VesselEvidenceTest extends TestCase
         $this->assertNull(VesselEvidence::reefer(array_map(fn (int $i) => $this->row(['reefers' => $i % 21, 'fuel_ae_hsd' => 0.0]), range(0, 41)), 7));
     }
 
+    public function test_speed_share_is_the_share_of_sailing_hours_per_one_knot_range(): void
+    {
+        $rows = [
+            $this->row(['speed_used' => 9.5]), $this->row(['speed_used' => 10.2]), $this->row(['speed_used' => 10.8, 'hours' => 12.0]),
+            $this->row(['speed_used' => 12.4, 'hours' => 12.0]),
+            // Speed tidak lolos pemeriksaan, jam tidak sah, atau di luar periode: tidak ikut.
+            $this->row(['speed_used' => null]), $this->row(['speed_used' => 10.0, 'hours_ok' => false]), $this->row(['speed_used' => 10.0, 'in_period' => false]),
+        ];
+
+        $share = VesselEvidence::speedShare($rows);
+
+        // 9–10: 24 jam, 10–11: 36 jam, 11–12: tidak ada (tetap tampil 0%), 12–13: 12 jam; dari 72 jam.
+        $this->assertSame([9, 10, 11, 12], array_column($share, 'from'));
+        $this->assertSame([24.0, 36.0, 0.0, 12.0], array_column($share, 'hours'));
+        $this->assertEqualsWithDelta([100 / 3, 50.0, 0.0, 100 / 6], array_column($share, 'share'), 1e-9);
+        $this->assertSame([], VesselEvidence::speedShare([$this->row(['speed_used' => null])]));
+    }
+
     public function test_speed_exponent_is_the_slope_of_log_fuel_per_hour_on_log_speed(): void
     {
         $cube = array_map(fn (int $i) => $this->row(['speed_used' => 10 + $i / 4, 'fuel_me_mfo' => 24 * 500 * ((10 + $i / 4) / 12) ** 3]), range(0, 23));

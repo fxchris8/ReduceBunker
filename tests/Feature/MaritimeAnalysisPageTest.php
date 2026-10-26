@@ -569,6 +569,18 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSee('data-speed-data', false)->assertSee('BBM M/E per jam hampir tidak ikut kecepatan yang ditulis (eksponen 0,00');
     }
 
+    public function test_speed_section_shows_the_share_of_sailing_hours_per_knot(): void
+    {
+        $this->sixMonthsWithAJump();
+
+        // Tiap bulan 1 hari 9 knot, 2 hari 10 knot, 2 hari 11 knot, 24 jam per hari: 20%, 40%, 40%.
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
+            ->assertSee('data-speed-share', false)->assertSee('Kecepatan berlayar')
+            ->assertSee('Paling sering 10–11 dan 11–12 knot (masing-masing 40% jam layar).')->getContent();
+        preg_match_all('#data-speed-bin="([0-9]+)" data-share="([0-9]+)"#', $html, $bins);
+        $this->assertSame([['9', '10', '11'], ['20', '40', '40']], [$bins[1], $bins[2]]);
+    }
+
     public function test_reefer_section_shows_the_hsd_added_per_reefer_when_it_is_real(): void
     {
         $this->sixMonthsWithAJump(fn (int $i) => ['total_rf' => $i % 6, 'ae_hsd' => 50 + 40 * ($i % 6)]);

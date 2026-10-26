@@ -779,6 +779,42 @@
             </section>
         @endif
 
+        @php $speedShare = $ev['speed_share']; @endphp
+        @if($speedShare !== [])
+            @php
+                $topShare = max(array_column($speedShare, 'share'));
+                $topBins = array_values(array_filter($speedShare, fn ($bin) => abs($bin['share'] - $topShare) < 1e-9));
+                $knots = static fn (array $bin) => $bin['from'].'–'.($bin['from'] + 1);
+                $shareText = static fn (float $share) => $share > 0 && $share < 0.5 ? '<1%' : $fmt($share, 0).'%';
+            @endphp
+            <section aria-labelledby="speed-share-title" class="rounded border border-gray-200 bg-white px-6 py-5" data-speed-share>
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-baseline gap-2.5">
+                        <h2 id="speed-share-title" class="text-base font-semibold text-gray-900">Kecepatan berlayar</h2>
+                        <span class="text-sm text-gray-600">persen jam layar per rentang 1 knot</span>
+                    </div>
+                    <details class="relative" data-calc="speed-share">
+                        <summary class="{{ $popoverSummary }}">Cara hitung</summary>
+                        <p class="{{ $popoverPanel }}">Jam layar dari laporan yang speed-nya lolos pemeriksaan dan jamnya sah ({{ $fmt(array_sum(array_column($speedShare, 'hours'))) }} jam), dikelompokkan menurut speed yang ditulis kru: 10–11 knot = 10,00 sampai di bawah 11,00 knot. Persen = jam layar rentang itu ÷ semua jam layar tersebut.</p>
+                    </details>
+                </div>
+                <p class="mt-1 text-sm text-gray-700" data-speed-lead>Paling sering {{ implode(' dan ', array_map($knots, $topBins)) }} knot ({{ count($topBins) > 1 ? 'masing-masing ' : '' }}{{ $shareText($topShare) }} jam layar).</p>
+                <div class="relative mt-2 h-[200px] max-w-3xl" role="img" aria-label="Persen jam layar per rentang kecepatan: {{ implode(', ', array_map(fn ($bin) => $knots($bin).' knot '.$shareText($bin['share']), $speedShare)) }}">
+                    <div class="absolute bottom-8 left-1 right-1 top-6 flex gap-1.5 border-b border-gray-300">
+                        @foreach($speedShare as $bin)
+                            @php $barHeight = round($bin['share'] / $topShare * 100, 2); @endphp
+                            <div class="relative h-full flex-1" data-speed-bin="{{ $bin['from'] }}" data-share="{{ round($bin['share']) }}" title="{{ $knots($bin) }} knot: {{ $fmt($bin['hours']) }} jam layar ({{ $shareText($bin['share']) }})">
+                                <span aria-hidden="true" class="absolute bottom-0 left-1/2 w-full max-w-[44px] -translate-x-1/2 rounded-t bg-slate-500" style="height: {{ $barHeight }}%"></span>
+                                <span aria-hidden="true" class="absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-xs font-semibold tabular-nums text-gray-900" style="bottom: calc({{ $barHeight }}% + 4px)">{{ $shareText($bin['share']) }}</span>
+                                <span aria-hidden="true" class="absolute left-1/2 top-[calc(100%+6px)] -translate-x-1/2 whitespace-nowrap text-xs tabular-nums text-gray-600">{{ $knots($bin) }}</span>
+                            </div>
+                        @endforeach
+                    </div>
+                    <span aria-hidden="true" class="absolute bottom-0 right-1 text-xs text-gray-600">knot</span>
+                </div>
+            </section>
+        @endif
+
         @php
             $simService = app(\App\Services\SpeedFuelSimulation::class);
             $typed = $simulation && $simulation['status'] === 'ok' ? $simulation['speed'] : null;

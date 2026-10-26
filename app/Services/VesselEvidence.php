@@ -44,7 +44,8 @@ final class VesselEvidence
             // Hari yang diperiksa pola angkanya; di bawah MIN_FULL_DAYS halaman menyebut "belum cukup", bukan "tidak ada pola".
             'full_days' => count(array_filter($rows, fn ($row) => self::fullDay($row) && FuelRates::mainly($row, $fuel))),
             'months' => $months, 'meanings' => self::meanings($rows, $months),
-            'routes' => self::routes($vessel['routes'], $seed), 'reefer' => self::reefer($rows, $seed), 'speed' => self::speed($rows)];
+            'routes' => self::routes($vessel['routes'], $seed), 'reefer' => self::reefer($rows, $seed), 'speed' => self::speed($rows),
+            'speed_share' => self::speedShare($rows)];
     }
 
     /**
@@ -395,6 +396,29 @@ final class VesselEvidence
                 return ['running' => $key === 'none' ? null : (int) $key, 'reports' => count($hours),
                     'parallel_hours' => $key !== 'none' && $key >= 2 && $parallel !== [] ? array_sum($parallel) / count($parallel) : null];
             }, array_keys($running), $running)];
+    }
+
+    /**
+     * Persen jam layar per rentang 1 knot (10–11 = 10,00 sampai di bawah 11,00), dari laporan dalam periode yang speed-nya lolos
+     * pemeriksaan dan jamnya sah. Rentang kosong di antara yang terendah dan tertinggi tetap ada dengan 0%.
+     *
+     * @return list<array{from: int, hours: float, share: float}>
+     */
+    public static function speedShare(array $rows): array
+    {
+        $hours = [];
+        foreach ($rows as $row) {
+            if ($row['in_period'] && $row['speed_used'] !== null && $row['hours_ok'] && $row['hours'] > 0) {
+                $hours[(int) floor($row['speed_used'])] = ($hours[(int) floor($row['speed_used'])] ?? 0.0) + (float) $row['hours'];
+            }
+        }
+        if ($hours === []) {
+            return [];
+        }
+        $total = array_sum($hours);
+
+        return array_map(fn (int $from) => ['from' => $from, 'hours' => $hours[$from] ?? 0.0, 'share' => 100 * ($hours[$from] ?? 0.0) / $total],
+            range(min(array_keys($hours)), max(array_keys($hours))));
     }
 
     /** Kuantil dengan interpolasi linear (sama dengan bawaan numpy). */
