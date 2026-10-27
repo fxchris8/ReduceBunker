@@ -264,6 +264,9 @@ class VesselEvidenceTest extends TestCase
         $this->assertSame(['0', '1–5', '6–10', '11–15', '16–20', '41–45', '46–50'], array_column($ae['groups'], 'label'));
         $this->assertSame(['label' => '11–15', 'reports' => 2, 'single' => 1, 'double' => 1, 'parallel_hours' => 10.0], $ae['groups'][3]);
         $this->assertSame(['label' => '0', 'reports' => 1, 'single' => 1, 'double' => 0, 'parallel_hours' => null], $ae['groups'][0]);
+        // Satu titik per laporan untuk grafik dua jalur.
+        $this->assertCount(11, $ae['points']);
+        $this->assertSame(['date' => '2026-01-05', 'x' => 13, 'ae' => 2, 'parallel' => 10.0], $ae['points'][4]);
     }
 
     public function test_ae_by_reefer_says_parallel_from_zero_when_two_ae_run_even_without_reefers(): void

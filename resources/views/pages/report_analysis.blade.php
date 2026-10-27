@@ -10,8 +10,11 @@
         ? '<span class="text-gray-400">—</span>' : '<span class="font-semibold" data-rate="'.$key.'">'.e($fmt($value, $decimals)).'</span>');
     // BBM M/E per NM = MFO + HSD mesin utama ÷ jarak; rinciannya per jenis dua desimal, dibulatkan sendiri-sendiri. Jenis yang tidak dipakai = 0.
     $meNm = static fn (array $rates) => $rateNum($rates['per_nm']['me'], 'me-nm', 1);
-    $meSplit = static fn (array $block) => $block['me_mfo'] === null ? '' : 'MFO '.($block['me_mfo'] > 0 ? $fmt($block['me_mfo'], 2) : '0')
-        .' + HSD '.($block['me_hsd'] > 0 ? $fmt($block['me_hsd'], 2) : '0');
+    $meSplit = static fn (array $block, bool $hsdOnly = false) => $block['me_mfo'] === null ? '' : ($hsdOnly ? 'semua HSD' : 'MFO '.($block['me_mfo'] > 0 ? $fmt($block['me_mfo'], 2) : '0')
+        .' + HSD '.($block['me_hsd'] > 0 ? $fmt($block['me_hsd'], 2) : '0'));
+    // Kapal HSD: tidak ada MFO sama sekali di laporan sah pada tanggal ini, jadi angka MFO-nya selalu 0.
+    $hsdOnly = static fn (array $rates) => $rates['total']['reports'] > 0 && $rates['total']['mfo_l'] < 1 && $rates['total']['hsd_l'] > 0;
+    $noMfoCell = new \Illuminate\Support\HtmlString('<span class="text-gray-400" title="Kapal HSD: tidak memakai MFO">—</span>');
     // Rincian per mesin (MFO per 24 jam: M/E, A/E, boiler; HSD per hari: A/E, boiler, genset): bagian yang ada saja, dibulatkan
     // sendiri-sendiri; bila hanya satu mesin, ditulis "semua M/E" supaya tidak terbaca sebagai rincian yang terpotong.
     $engineParts = static function (array $litres) use ($fmt): string {
@@ -240,7 +243,7 @@
                                     <tr class="border-b border-gray-100 hover:bg-gray-50" data-issues="{{ implode(' ', $rowIssues) }}">
                                         <th scope="row" class="py-2 pr-3 font-normal">
                                             <a class="font-semibold text-red-700 hover:underline" href="{{ $vesselLink($row) }}">{{ $row['name'] }}</a>
-                                            <span class="block text-xs text-gray-600">{{ $row['id'] }}@unless($row['in_master']) · belum ada di daftar kapal @endunless</span>
+                                            <span class="block text-xs text-gray-600">{{ $row['id'] }}@unless($row['in_master']) · belum ada di daftar kapal @endunless @if($hsdOnly($row['rates']))· <span data-hsd-vessel>Kapal HSD</span>@endif</span>
                                         </th>
                                         <td class="py-2 pr-3"><div class="flex flex-wrap gap-1">
                                             @if($rowChange)<span data-change="{{ $rowChange['kind'] }}" title="Dibanding hari lain kapal ini pada kecepatan (atau jumlah reefer) yang sama." class="rounded {{ $rowChange['kind'] === 'boros' ? 'bg-amber-100 text-amber-800' : 'bg-teal-100 text-teal-800' }} px-1.5 py-0.5 text-xs font-semibold">{{ $rowChange['text'] }}</span>@endif
@@ -251,8 +254,8 @@
                                         <td class="py-2 pr-3"><div class="flex items-center gap-2.5"><span aria-hidden="true" class="relative h-1.5 w-24 shrink-0 rounded-full bg-slate-100"><span class="absolute inset-y-0 left-0 rounded-full bg-slate-500" style="width: {{ round(100 * $row['sea_days'] / $maxDays) }}%"></span></span><span class="w-9 text-right font-semibold tabular-nums">{{ $fmt($row['sea_days'], 0) }}</span></div></td>
                                         <td class="py-2 pr-3 text-right tabular-nums">{{ $fmt($row['passages'], 0) }}</td>
                                         <td class="py-2 pr-3 text-right tabular-nums">{{ $row['speed'] === null ? '—' : $fmt($row['speed']) }}</td>
-                                        <td class="py-2 pr-3 text-right tabular-nums">{{ $meNm($row['rates']) }}@if($meSplit($row['rates']['per_nm']) !== '')<span class="block whitespace-nowrap text-xs text-gray-600" data-me-split>{{ $meSplit($row['rates']['per_nm']) }}</span>@endif</td>
-                                        <td class="py-2 pr-3 text-right tabular-nums">{{ $rateNum($row['rates']['per_24h']['mfo'], 'mfo-24h') }}@if($engineParts($row['rates']['per_24h']['parts']) !== '')<span class="block whitespace-nowrap text-xs text-gray-600" data-mfo-split>{{ $engineParts($row['rates']['per_24h']['parts']) }}</span>@endif</td>
+                                        <td class="py-2 pr-3 text-right tabular-nums">{{ $meNm($row['rates']) }}@if($meSplit($row['rates']['per_nm'], $hsdOnly($row['rates'])) !== '')<span class="block whitespace-nowrap text-xs text-gray-600" data-me-split>{{ $meSplit($row['rates']['per_nm'], $hsdOnly($row['rates'])) }}</span>@endif</td>
+                                        <td class="py-2 pr-3 text-right tabular-nums">@if($hsdOnly($row['rates'])){{ $noMfoCell }}@else{{ $rateNum($row['rates']['per_24h']['mfo'], 'mfo-24h') }}@if($engineParts($row['rates']['per_24h']['parts']) !== '')<span class="block whitespace-nowrap text-xs text-gray-600" data-mfo-split>{{ $engineParts($row['rates']['per_24h']['parts']) }}</span>@endif @endif</td>
                                         <td class="py-2 text-right tabular-nums">{{ $rateNum($row['rates']['per_day']['hsd'], 'hsd-day') }}@if($engineParts($row['rates']['per_day']['parts']) !== '')<span class="block whitespace-nowrap text-xs text-gray-600" data-hsd-split>{{ $engineParts($row['rates']['per_day']['parts']) }}</span>@endif</td>
                                     </tr>
                                 @endforeach
@@ -313,6 +316,7 @@
             $carbonMonth = static fn (string $month) => \Carbon\Carbon::parse($month.'-01')->locale('id');
             $monthName = static fn (string $month) => $carbonMonth($month)->translatedFormat('M Y');
             $noMfo = $h['rates']['per_24h']['reports'] > 0 && $h['rates']['per_24h']['mfo_l'] < 1;
+            $hsdVessel = $hsdOnly($h['rates']);
             $colors = ['mfo' => '#2a78d6', 'hsd' => '#eb6834'];
             $washes = ['mfo' => 'rgba(42,120,214,0.10)', 'hsd' => 'rgba(235,104,52,0.11)'];
             $pValue = static fn (float $p) => $p < 0.001 ? '< 0,001' : '= '.number_format($p, 3, ',', '.');
@@ -333,7 +337,7 @@
             }.' pada '.round(100 * $pattern['share']).'% dari '.$pattern['days'].' laporan berlayar 20–25 jam. Naik-turunnya per bulan atau per rute mengikuti jam dan jarak yang ditulis kru.';
             $metrics = [
                 'me_nm' => ['label' => 'BBM M/E per NM', 'unit' => 'L/NM', 'decimals' => 1, 'fuel' => $meType, 'chart' => $ev['months']['me_nm'],
-                    'value' => $meNm($h['rates']), 'split' => $meSplit($h['rates']['per_nm']),
+                    'value' => $meNm($h['rates']), 'split' => $meSplit($h['rates']['per_nm'], $hsdVessel),
                     'help' => 'MFO dan HSD mesin utama ÷ jarak, dari laporan yang BBM dan jaraknya sah; di bawahnya rincian berapa MFO dan berapa HSD.'],
                 'mfo_24h' => ['label' => 'MFO per 24 jam layar', 'unit' => 'L', 'decimals' => 0, 'fuel' => 'mfo', 'chart' => $noMfo ? null : $ev['months']['mfo_24h'],
                     'value' => $rateNum($h['rates']['per_24h']['mfo'], 'mfo-24h'), 'split' => $engineParts($h['rates']['per_24h']['parts']),
@@ -342,6 +346,9 @@
                     'value' => $rateNum($h['rates']['per_day']['hsd'], 'hsd-day'), 'split' => $engineParts($h['rates']['per_day']['parts']),
                     'help' => 'HSD mesin bantu (A/E, boiler, genset) ÷ jumlah laporan (1 laporan = 1 hari): mesin-mesin itu menyala terus, jadi dihitung per hari, bukan per jam layar. HSD mesin utama sudah masuk BBM M/E per NM.'],
             ];
+            if ($hsdVessel) {
+                unset($metrics['mfo_24h']);
+            }
             // Skala grafik bulanan dipakai sama oleh grafik kecil di kartu dan grafik besar; batas bawah tidak di bawah nol.
             $plot = static function (array $chart) {
                 $values = array_values(array_filter(array_column($chart['points'], 'value'), fn ($value) => $value !== null));
@@ -444,6 +451,7 @@
                 <div class="flex flex-wrap items-center gap-x-3.5 gap-y-2">
                     <h2 id="vessel-title" class="text-[28px] font-bold leading-[34px] tracking-tight text-gray-900">{{ $vessels[$vesselId] ?? $vesselId }}</h2>
                     <span class="rounded border border-gray-300 px-2 py-0.5 text-xs font-semibold tracking-wider text-gray-700">{{ $vesselId }}</span>
+                    @if($hsdVessel)<span data-hsd-vessel title="Tidak ada MFO di laporan pada tanggal ini: mesin utama dan mesin bantu memakai HSD, jadi angka dan grafik MFO tidak ditampilkan." class="rounded bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-800">Kapal HSD</span>@endif
                     <span class="text-sm text-gray-600">{{ $day($start) }} – {{ $day($end) }}</span>
                 </div>
                 <ul aria-label="Kualitas data" class="flex flex-wrap gap-2 text-sm">
@@ -497,7 +505,7 @@
                         @foreach($latest as $report)
                             <dd class="pt-1 text-[15px] font-semibold leading-snug text-gray-900">{{ $report->session_type === 'sea' ? 'Di laut, '.$report->departure.' → '.$report->destination : 'Di pelabuhan'.($report->position ? ', '.$report->position : '') }}</dd>
                             <dd class="flex flex-wrap gap-x-3.5 gap-y-1 text-sm text-gray-700">
-                                @foreach(['mfo' => 'Sisa MFO', 'hsd' => 'HSD'] as $fuel => $label)
+                                @foreach(($hsdVessel && (float) $report->rob_mfo <= 0 ? ['hsd' => 'Sisa HSD'] : ['mfo' => 'Sisa MFO', 'hsd' => 'HSD']) as $fuel => $label)
                                     {{-- Titik ribuan atau m³ dibaca liter bila masuk akal; sisa jauh di bawah kebiasaan yang tetap tidak masuk akal ditulis tanpa "L". --}}
                                     <span class="inline-flex items-center gap-1.5 whitespace-nowrap"><span aria-hidden="true" class="h-2 w-2 rounded-sm" style="background: {{ $colors[$fuel] }}"></span>@if($report->{'rob_'.$fuel.'_odd'}){{ $label }} {{ $fmt($report->{'rob_'.$fuel}) }} <span class="rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-800" title="Jauh di bawah sisa {{ strtoupper($fuel) }} biasanya kapal ini (nilai tengah {{ $fmt($vessel['rob_usual'][$fuel], 0) }} L pada tanggal yang dipilih), dan dikali 1.000 pun tidak cocok: kemungkinan salah isi.">tidak wajar</span>@else{{ $label }} {{ $fmt($report->{'rob_'.$fuel}, 0) }} L @if($report->{'rob_'.$fuel.'_thousands'})<span class="rounded bg-blue-50 px-1.5 text-xs font-semibold text-blue-800" title="tertulis {{ $fmt($report->{'rob_'.$fuel.'_written'}) }} (titik ribuan atau m³); dikali 1.000 sesuai sisa {{ strtoupper($fuel) }} biasanya kapal ini ({{ $fmt($vessel['rob_usual'][$fuel], 0) }} L).">dibaca ×1.000</span>@endif @endif</span>
                                 @endforeach
@@ -515,7 +523,7 @@
                     <h2 id="bbm-title" class="text-base font-semibold text-gray-900">Konsumsi BBM</h2>
                     @if($h['rates']['total']['reports'] > 0)
                         <p class="flex flex-wrap items-baseline gap-x-3 text-sm text-gray-600" title="Jumlah BBM dari {{ $h['rates']['total']['reports'] }} laporan At Sea yang BBM-nya sah pada tanggal yang dipilih.">Total di laut
-                            @foreach(['mfo' => 'MFO', 'hsd' => 'HSD'] as $fuel => $fuelName)
+                            @foreach(($hsdVessel ? ['hsd' => 'HSD'] : ['mfo' => 'MFO', 'hsd' => 'HSD']) as $fuel => $fuelName)
                                 <span class="inline-flex items-baseline gap-1.5"><span aria-hidden="true" class="h-2 w-2 self-center rounded-sm" style="background: {{ $colors[$fuel] }}"></span>{{ $fuelName }} <strong class="font-semibold tabular-nums text-gray-900" data-total="{{ $fuel }}">{{ $fmt($h['rates']['total'][$fuel.'_l'], 0) }}</strong> L</span>
                             @endforeach
                         </p>
@@ -772,10 +780,6 @@
                                               class="absolute h-[3px] -translate-y-1/2 rounded bg-gray-900" style="left: {{ $rx($bin['from'] - 0.45) }}%; width: {{ round($rx($bin['to'] + 0.45) - $rx($bin['from'] - 0.45), 2) }}%; top: {{ $ry($bin['mean']) }}%"></span>
                                         <span aria-hidden="true" class="absolute -translate-x-1/2 -translate-y-[calc(100%+5px)] whitespace-nowrap rounded bg-white/90 px-1 text-xs font-semibold tabular-nums text-gray-900" style="left: {{ $rx(($bin['from'] + $bin['to']) / 2) }}%; top: {{ $ry($bin['mean']) }}%">{{ $fmt($bin['mean'], 0) }}</span>
                                     @endforeach
-                                    @if($aeReefer && $aeReefer['single']['max'] !== null && $aeReefer['single']['max'] <= $reeferX['hi'])
-                                        <span data-ae-limit title="Tanpa paralel paling banyak {{ $aeReefer['single']['max'] }} reefer" class="absolute inset-y-0 border-l border-dashed border-gray-500" style="left: {{ $rx($aeReefer['single']['max']) }}%"></span>
-                                        <span aria-hidden="true" class="absolute -top-5 -translate-x-1/2 whitespace-nowrap text-xs text-gray-600" style="left: {{ $rx($aeReefer['single']['max']) }}%">1 A/E maks {{ $aeReefer['single']['max'] }}</span>
-                                    @endif
                                     @foreach($reeferX['ticks'] as $tick)
                                         <span aria-hidden="true" class="absolute top-[calc(100%+8px)] -translate-x-1/2 text-xs tabular-nums text-gray-600" style="left: {{ $rx($tick) }}%">{{ $fmt($tick, 0) }}</span>
                                     @endforeach
@@ -792,31 +796,53 @@
                         <p class="self-center text-sm text-gray-600">{{ reset($reeferValues) === 0 ? 'Tidak membawa reefer pada periode ini, jadi pengaruh reefer pada HSD A/E belum bisa dilihat.' : 'Jumlah reefer sama di semua laporan ('.reset($reeferValues).'), jadi pengaruhnya pada HSD A/E belum bisa dilihat.' }}</p>
                     @endif
                 </div>
-                @if($aeReefer && count($aeReefer['groups']) >= 2)
-                    {{-- Semua laporan yang mengisi A/E, bukan hanya 20–25 jam: jumlah reefer dan A/E tidak tergantung jam layar. --}}
-                    <figure class="mt-6 border-t border-gray-100 pt-5" data-ae-strip aria-label="A/E yang jalan per kelompok jumlah reefer">
-                        <figcaption class="flex flex-wrap items-baseline gap-x-3">
-                            <span class="text-sm font-semibold text-gray-900">A/E per jumlah reefer</span>
-                            <span class="inline-flex items-center gap-1.5 text-xs text-gray-700"><span aria-hidden="true" class="h-2.5 w-2.5 rounded-sm" style="border: 1.5px solid {{ $colors['hsd'] }}"></span>1 A/E</span>
-                            <span class="inline-flex items-center gap-1.5 text-xs text-gray-700"><span aria-hidden="true" class="h-2.5 w-2.5 rounded-sm" style="background: {{ $colors['hsd'] }}"></span>2 A/E paralel</span>
-                            <span class="text-xs text-gray-600">semua laporan yang mengisi jumlah A/E; angka atas = persen laporan 1 A/E</span>
-                        </figcaption>
-                        <div class="mt-3 flex items-end gap-1.5">
-                            @foreach($aeReefer['groups'] as $group)
-                                @php $singleShare = $group['single'] / $group['reports'] * 100; @endphp
-                                <div class="min-w-0 flex-1 text-center {{ $group['label'] === $aeReefer['parallel_from'] && $group['label'] !== '0' ? 'border-l-2 border-dashed border-gray-500 pl-1' : '' }}" data-ae-group="{{ $group['label'] }}" data-single="{{ $group['single'] }}" data-double="{{ $group['double'] }}"
-                                     title="{{ $group['label'] }} reefer: {{ $group['reports'] }} laporan, {{ $group['single'] }} dengan 1 A/E, {{ $group['double'] }} dengan 2 A/E{{ $group['parallel_hours'] !== null ? ' (rata-rata '.$fmt($group['parallel_hours']).' jam paralel)' : '' }}">
-                                    <span class="block text-xs font-semibold tabular-nums text-gray-900">{{ $fmt($singleShare, 0) }}%</span>
-                                    <span aria-hidden="true" class="mt-1 flex h-16 flex-col overflow-hidden rounded-sm" style="border: 1.5px solid {{ $colors['hsd'] }}">
-                                        <span class="w-full flex-1"></span>
-                                        <span class="w-full" style="height: {{ round(100 - $singleShare, 2) }}%; background: {{ $colors['hsd'] }}"></span>
-                                    </span>
-                                    <span class="mt-1 block whitespace-nowrap text-xs tabular-nums text-gray-700">{{ $group['label'] }}</span>
-                                    <span class="block text-[11px] tabular-nums text-gray-500">{{ $group['reports'] }} lap{{ $group['parallel_hours'] !== null ? ' · '.$fmt($group['parallel_hours'], 0).' j' : '' }}</span>
+                @if($aeReefer && count(array_unique(array_column($aeReefer['points'], 'x'))) >= 2)
+                    @php
+                        // Semua laporan yang mengisi A/E, bukan hanya 20–25 jam: jumlah reefer dan A/E tidak tergantung jam layar.
+                        $laneX = \App\Services\ChartScale::ticks(0, max(array_column($aeReefer['points'], 'x')), 8);
+                        $lx = fn (float $value) => round(\App\Services\ChartScale::share($value, 0, $laneX['hi']), 2);
+                        $single = $aeReefer['single'];
+                        $doubles = array_filter($aeReefer['points'], fn ($point) => $point['ae'] >= 2);
+                        $doubleHours = array_values(array_filter(array_column($doubles, 'parallel'), fn ($value) => $value !== null));
+                        $lanes = [1 => ['name' => '1 A/E', 'note' => $single['reports'].' laporan'],
+                            2 => ['name' => '2 A/E paralel', 'note' => count($doubles).' laporan'.($doubleHours !== [] ? ' · rata-rata '.$fmt(array_sum($doubleHours) / count($doubleHours)).' jam paralel' : '')]];
+                    @endphp
+                    <figure class="mt-6 border-t border-gray-100 pt-5" data-ae-lanes aria-label="Jumlah reefer per laporan, menurut A/E yang jalan">
+                        <figcaption class="text-sm font-semibold text-gray-900">Jumlah reefer per laporan, menurut A/E yang jalan</figcaption>
+                        <p class="text-xs text-gray-600">Satu titik = satu laporan (semua laporan yang mengisi jumlah A/E).</p>
+                        <div class="mt-4 grid grid-cols-[11rem_minmax(0,1fr)] gap-x-4">
+                            @foreach($lanes as $lane => $laneInfo)
+                                <div class="flex flex-col justify-center {{ $lane === 1 ? 'pb-7' : '' }}">
+                                    <span class="text-sm font-semibold text-gray-900">{{ $laneInfo['name'] }}</span>
+                                    <span class="text-xs text-gray-600">{{ $laneInfo['note'] }}</span>
+                                </div>
+                                <div class="relative {{ $lane === 1 ? 'mb-7' : '' }} h-12 rounded bg-gray-50">
+                                    @foreach($aeReefer['points'] as $i => $point)
+                                        @if(($point['ae'] >= 2 ? 2 : 1) === $lane)
+                                            @php $jitter = $lane === 1 && $point['x'] === $single['max'] && $point['date'] === $single['max_date'] ? 0 : (($i * 7919) % 7 - 3) * 5; @endphp
+                                            <span data-ae-dot="{{ $lane }}" data-x="{{ $point['x'] }}" title="{{ $day($point['date']) }}: {{ $point['x'] }} reefer, {{ $runningName($point['ae']) }}{{ $point['ae'] >= 2 && $point['parallel'] !== null ? ' '.$fmt($point['parallel']).' jam' : '' }}"
+                                                  class="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full" style="left: {{ $lx($point['x']) }}%; top: calc(50% + {{ $jitter }}px); {{ $lane === 2 ? 'background: '.$colors['hsd'].'; opacity: .6' : 'border: 1.5px solid '.$colors['hsd'].'; background: #fff' }}"></span>
+                                        @endif
+                                    @endforeach
+                                    @if($lane === 1 && $single['max'] !== null)
+                                        @php $nearEnd = $lx($single['max']) > 75; @endphp
+                                        <span class="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-gray-900" style="left: {{ $lx($single['max']) }}%"></span>
+                                        <span data-ae-max class="absolute -top-5 whitespace-nowrap text-xs font-semibold text-gray-900 {{ $nearEnd ? '-translate-x-full' : '' }}" style="left: {{ $lx($single['max']) }}%">maks {{ $single['max'] }} · {{ $day($single['max_date']) }}</span>
+                                        @if($single['usual'] < $single['max'])
+                                            <span aria-hidden="true" class="absolute top-[calc(100%+6px)] h-1.5 border-x border-b border-gray-500" style="left: 0; width: {{ $lx($single['usual']) }}%"></span>
+                                            <span data-ae-usual class="absolute top-[calc(100%+12px)] whitespace-nowrap text-xs text-gray-600" style="left: 0">biasanya sampai {{ $single['usual'] }}</span>
+                                        @endif
+                                    @endif
                                 </div>
                             @endforeach
+                            <div></div>
+                            <div class="relative h-9">
+                                @foreach($laneX['ticks'] as $tick)
+                                    <span aria-hidden="true" class="absolute top-1 -translate-x-1/2 text-xs tabular-nums text-gray-600" style="left: {{ $lx($tick) }}%">{{ $fmt($tick, 0) }}</span>
+                                @endforeach
+                                <span aria-hidden="true" class="absolute left-1/2 top-5 -translate-x-1/2 whitespace-nowrap text-xs text-gray-600">Jumlah reefer</span>
+                            </div>
                         </div>
-                        <p class="mt-1 text-xs text-gray-600">Jumlah reefer{{ $aeReefer['parallel_from'] !== null && $aeReefer['parallel_from'] !== '0' ? '; garis putus = mulai biasanya paralel' : '' }}. "j" = rata-rata jam paralel pada laporan 2 A/E.</p>
                         <table class="sr-only">
                             <caption>A/E yang jalan per kelompok jumlah reefer</caption>
                             <thead><tr><th>Reefer</th><th>Laporan</th><th>1 A/E</th><th>2 A/E</th><th>Rata-rata jam paralel</th></tr></thead>
@@ -1097,7 +1123,7 @@
                     // Rute yang lebih sering tetapi tidak ikut diuji (biasanya pelayaran pendek) disebut namanya di bawah grafik.
                     $skipped = collect($vessel['routes'])->take($picked->keys()->last() + 1)->map($routeName)->reject(fn ($name) => $tested->has($name));
                     $chartRoutes = $picked->map(fn ($route) => ['name' => $routeName($route), 'passages' => $route['passages'], 'rate' => $route['rates']['per_nm']['me'],
-                            'split' => $meSplit($route['rates']['per_nm']), 'each' => $tested[$routeName($route)]['rates'],
+                            'split' => $meSplit($route['rates']['per_nm'], $hsdVessel), 'each' => $tested[$routeName($route)]['rates'],
                             'diff' => 100 * ($route['rates']['per_nm']['me'] / $vesselRate - 1)])
                         ->sortByDesc('rate')->values();
                     [$top, $bottom] = [$chartRoutes->first(), $chartRoutes->last()];
@@ -1191,13 +1217,13 @@
                                     <span class="min-w-0"><span class="block font-semibold text-gray-900">{{ $routeName($route) }}</span>
                                         <span class="block text-xs text-gray-600">{{ $fmt($route['passages'], 0) }} pelayaran{{ $route['complete_passages'] < $route['passages'] ? ' · '.$route['complete_passages'].' lengkap' : '' }} · {{ $fmt($route['sea_days'], 0) }} hari di laut</span></span>
                                 </span>
-                                <span class="text-right">{{ $meNm($route['rates']) }}@if($meSplit($route['rates']['per_nm']) !== '')<span class="block whitespace-nowrap text-xs text-gray-600" data-me-split>{{ $meSplit($route['rates']['per_nm']) }}</span>@endif</span>
-                                <span class="text-right">{{ $rateNum($route['rates']['per_24h']['mfo'], 'mfo-24h') }}@if($engineParts($route['rates']['per_24h']['parts']) !== '')<span class="block whitespace-nowrap text-xs text-gray-600" data-mfo-split>{{ $engineParts($route['rates']['per_24h']['parts']) }}</span>@endif</span>
+                                <span class="text-right">{{ $meNm($route['rates']) }}@if($meSplit($route['rates']['per_nm'], $hsdVessel) !== '')<span class="block whitespace-nowrap text-xs text-gray-600" data-me-split>{{ $meSplit($route['rates']['per_nm'], $hsdVessel) }}</span>@endif</span>
+                                <span class="text-right">@if($hsdVessel){{ $noMfoCell }}@else{{ $rateNum($route['rates']['per_24h']['mfo'], 'mfo-24h') }}@if($engineParts($route['rates']['per_24h']['parts']) !== '')<span class="block whitespace-nowrap text-xs text-gray-600" data-mfo-split>{{ $engineParts($route['rates']['per_24h']['parts']) }}</span>@endif @endif</span>
                                 <span class="text-right">{{ $rateNum($route['rates']['per_day']['hsd'], 'hsd-day') }}@if($engineParts($route['rates']['per_day']['parts']) !== '')<span class="block whitespace-nowrap text-xs text-gray-600" data-hsd-split>{{ $engineParts($route['rates']['per_day']['parts']) }}</span>@endif</span>
                                 <span class="text-right">{{ $whole($route['days_median']) }}</span>
                                 <span class="text-right">{{ $fmt($route['distance_median'], 0) }}</span>
                                 <span class="text-right">{{ $route['speed_median'] === null ? '—' : $fmt($route['speed_median']) }}@if($route['speed_min'] !== null && $route['speed_min'] !== $route['speed_max'])<span class="block text-xs text-gray-600">{{ $fmt($route['speed_min']) }}–{{ $fmt($route['speed_max']) }}</span>@endif</span>
-                                <span class="text-right" data-passage-fuel="mfo">{{ $fmt($route['fuel_mfo_median'], 0) }}</span>
+                                <span class="text-right" data-passage-fuel="mfo">@if($hsdVessel){{ $noMfoCell }}@else{{ $fmt($route['fuel_mfo_median'], 0) }}@endif</span>
                                 <span class="text-right" data-passage-fuel="hsd">{{ $fmt($route['fuel_hsd_median'], 0) }}</span>
                             </summary>
                             <div class="bg-gray-50 p-3">

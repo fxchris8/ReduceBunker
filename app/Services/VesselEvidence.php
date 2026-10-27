@@ -405,7 +405,8 @@ final class VesselEvidence
      * angka 95%-nya, dan kelompok reefer mulai kapan laporan kebanyakan (> 50%) 2 A/E sampai kelompok terakhir.
      *
      * @return ?array{single: array{max: ?int, max_date: ?string, usual: ?int, reports: int}, parallel_from: ?string,
-     *     groups: list<array{label: string, reports: int, single: int, double: int, parallel_hours: ?float}>}
+     *     groups: list<array{label: string, reports: int, single: int, double: int, parallel_hours: ?float}>,
+     *     points: list<array{date: string, x: int, ae: int, parallel: ?float}>}
      */
     public static function aeByReefer(array $rows): ?array
     {
@@ -441,7 +442,9 @@ final class VesselEvidence
         }
 
         return ['single' => ['max' => $max, 'max_date' => $maxDate, 'usual' => $reefers === [] ? null : (int) floor(self::quantile($reefers, 0.95)),
-            'reports' => count($single)], 'parallel_from' => $from, 'groups' => $groups];
+            'reports' => count($single)], 'parallel_from' => $from, 'groups' => $groups,
+            'points' => array_map(fn ($row) => ['date' => $row['date'], 'x' => (int) $row['reefers'], 'ae' => $row['ae_running'],
+                'parallel' => $row['ae_parallel_hours'] ?? null], $known)];
     }
 
     /**

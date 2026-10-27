@@ -127,6 +127,27 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertStringContainsString('2,1 L = (0 L MFO + 1.000 L HSD mesin utama) ÷ 480,0 NM dari 2 laporan sah, yaitu MFO 0 + HSD 2,08 L per NM.', $html);
     }
 
+    public function test_vessel_that_never_burns_mfo_is_labelled_and_shows_no_mfo_numbers(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        // Pola MAN: mesin utama dan mesin bantu memakai HSD, MFO selalu 0.
+        $this->day('FIX', '2026-06-01', ['me_mfo' => 0, 'ae_mfo' => 0, 'me_hsd' => 500, 'ae_hsd' => 300]);
+        $this->day('FIX', '2026-06-02', ['me_mfo' => 0, 'ae_mfo' => 0, 'me_hsd' => 500, 'ae_hsd' => 300]);
+
+        $vessel = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('data-hsd-vessel', false)->assertSee('data-me-split>semua HSD<', false)
+            ->assertDontSee('data-rate="mfo-24h"', false)->assertDontSee('MFO per 24 jam layar, rata-rata tiap bulan')
+            ->assertDontSee('data-total="mfo"', false)->assertDontSee('Sisa MFO')->getContent();
+        $this->assertStringContainsString('data-passage-fuel="mfo"><span class="text-gray-400" title="Kapal HSD: tidak memakai MFO">—</span>', $vessel);
+
+        $fleet = $this->actingAs($this->user())->get('/report-analysis?'.self::PERIOD)->assertOk()->getContent();
+        preg_match('#<tr[^>]*>(?:(?!</tr>).)*SPIL FIXTURE(?:(?!</tr>).)*</tr>#s', $fleet, $row);
+        $this->assertStringContainsString('Kapal HSD', $row[0]);
+        $this->assertStringContainsString('data-me-split>semua HSD<', $row[0]);
+        $this->assertStringNotContainsString('data-rate="mfo-24h"', $row[0]);
+    }
+
     public function test_main_engine_per_nm_adds_mfo_and_hsd_and_shows_how_much_of_each(): void
     {
         DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
@@ -657,12 +678,14 @@ class MaritimeAnalysisPageTest extends TestCase
 
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
             ->assertSeeText('Tanpa paralel (1 A/E) paling banyak 12 reefer (4 Jun 2026); biasanya sampai 11. Mulai 16–20 reefer kapal ini biasanya paralel.')
-            ->assertSee('A/E per jumlah reefer')->getContent();
+            ->assertSee('Jumlah reefer per laporan, menurut A/E yang jalan')->getContent();
 
-        // Satu batang per kelompok reefer yang ada laporannya; 11–15: 1 dari 2 laporan 1 A/E.
-        preg_match_all('#data-ae-group="([^"]+)" data-single="([0-9]+)" data-double="([0-9]+)"#', $html, $groups);
-        $this->assertSame([['0', '1–5', '6–10', '11–15', '16–20'], ['1', '1', '1', '1', '0'], ['0', '0', '0', '1', '2']], [$groups[1], $groups[2], $groups[3]]);
-        $this->assertMatchesRegularExpression('#data-ae-limit[^>]*title="Tanpa paralel paling banyak 12 reefer"#', $html);
+        // Dua jalur titik: satu titik per laporan; titik paling kanan di jalur 1 A/E diberi label, rentang 95% di bawahnya.
+        preg_match_all('#data-ae-dot="([12])" data-x="([0-9]+)"#', $html, $dots);
+        $this->assertSame([['1', '1', '1', '1', '2', '2', '2'], ['0', '4', '8', '12', '13', '18', '19']], [$dots[1], $dots[2]]);
+        $this->assertMatchesRegularExpression('#data-ae-max[^>]*>maks 12 · 4 Jun 2026<#', $html);
+        $this->assertMatchesRegularExpression('#data-ae-usual[^>]*>biasanya sampai 11<#', $html);
+        $this->assertStringNotContainsString('data-ae-limit', $html);
     }
 
     public function test_vessel_page_without_enough_data_says_so_instead_of_comparing(): void
