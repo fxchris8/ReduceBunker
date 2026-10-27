@@ -169,15 +169,18 @@ class VesselPassagesTest extends TestCase
         $this->assertNull($result['headline']['sea_hours']);
     }
 
-    public function test_vessel_speed_lists_the_complete_passage_speeds_it_is_the_middle_of(): void
+    public function test_vessel_speed_is_the_cruise_speed_of_full_day_reports_same_as_the_simulation(): void
     {
         $this->threeCompletePassages();
+        // Hari berangkat yang lambat tidak ikut kecepatan jelajah.
+        $this->sea('2026-06-25', 'JAKARTA', 'BALI', 5, ['steam_time' => 10, 'steam_dist' => 50]);
 
         $result = $this->vessel();
         $fleet = collect(app(VesselPassages::class)->fleet(Carbon::parse('2026-06-01'), Carbon::parse('2026-06-30')))->keyBy('id');
 
-        $this->assertSame([12.0, [10.0, 12.0, 14.0]], [$result['headline']['speed'], $result['headline']['speed_values']]);
-        $this->assertSame([10.0, 12.0, 14.0], $fleet['FIX']['speed_values']);
+        $this->assertSame([12.0, [10.0, 10.0, 12.0, 12.0, 14.0, 14.0]], [$result['headline']['speed'], $result['headline']['speed_values']]);
+        $this->assertSame(12.0, $fleet['FIX']['speed']);
+        $this->assertSame((new \App\Services\SpeedFuelSimulation)->normal($result['sea_rows'])['speed'], $result['headline']['speed']);
     }
 
     public function test_cumulative_reports_keep_their_speed_and_are_summed_per_day(): void
@@ -640,7 +643,7 @@ class VesselPassagesTest extends TestCase
             ->assertSee('Cara hitung')->assertSee('1,5 + 24,0 + 23,0 + 24,0')->assertSee('20,5 + 322,6 + 299,9 + 333,8')
             ->assertSee('(13,67 + 13,44 + 13,04 + 13,91) ÷ 4 = 13,52')->assertSee('976,8 ÷ 72,5 = 13,47')
             ->assertSee('Total hari di laut')->assertSee('Data pendukung (bukan At Sea)')->assertSee('1.041 NM')
-            ->assertSee('Jam dan jarak tiap pelayaran ada di tabel rute')
+            ->assertSee('Kecepatan tiap pelayaran ada di tabel rute')
             ->assertDontSee('Menurut laporan tiba');
     }
 
@@ -666,7 +669,8 @@ class VesselPassagesTest extends TestCase
 
         $result = $this->vessel();
 
-        $this->assertSame([12.0, 12.0, [10.0, 14.0]], [$result['routes'][0]['speed_median'], $result['headline']['speed'], $result['headline']['speed_values']]);
+        // Rute: nilai tengah pelayaran; kapal: kecepatan jelajah dari laporan berlayar 20–25 jam.
+        $this->assertSame([12.0, 12.0, [10.0, 10.0, 14.0, 14.0]], [$result['routes'][0]['speed_median'], $result['headline']['speed'], $result['headline']['speed_values']]);
     }
 
     public function test_fleet_rows_and_vessel_carry_the_fleet_from_the_database(): void
@@ -733,8 +737,8 @@ class VesselPassagesTest extends TestCase
         $this->sea('2026-06-02', 'AMBON', 'MARUNI', 0, ['steam_dist' => 264, 'distance_to_go' => 336]);
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
-            ->assertSee('belum tersedia karena belum ada pelayaran yang punya kecepatan sah')
-            ->assertDontSee('nilai tengah kecepatan 0 pelayaran');
+            ->assertSee('belum tersedia karena belum ada laporan berlayar 20–25 jam yang sah')
+            ->assertDontSee('nilai tengah speed 0 laporan');
     }
 
     public function test_each_passage_says_whether_it_feeds_the_route_middle_values(): void
@@ -759,8 +763,8 @@ class VesselPassagesTest extends TestCase
         $this->sea('2026-06-26', 'JAKARTA', 'PADANG', 10);
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
-            ->assertSee('nilai tengah dari 4 pelayaran')->assertSee('10,00 · 10,00 · 12,00 · 14,00')
-            ->assertSee('rata-rata dua angka tengah (10,00 dan 12,00)')
+            ->assertSee('nilai tengah dari 7 laporan berlayar 20–25 jam')->assertSee('10,00 · 10,00 · 10,00 · 12,00 · 12,00 · 14,00 · 14,00')
+            ->assertSee('angka ke-4 dari 7')
             ->assertSee('Tidak dijumlahkan: 25 Jun 2026 (Jam layar lebih dari 25 jam.)');
     }
 
@@ -769,9 +773,9 @@ class VesselPassagesTest extends TestCase
         $this->threeCompletePassages();
 
         $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-30')->assertOk()
-            ->assertSee('Nilai tengah kecepatan semua pelayaran kapal itu')->assertDontSee('Hari di pelabuhan');
+            ->assertSee('Kecepatan jelajah: nilai tengah speed laporan berlayar 20–25 jam')->assertDontSee('Hari di pelabuhan');
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
-            ->assertSee('nilai tengah dari 3 pelayaran')->assertSee('10,00 · 12,00 · 14,00')->assertSee('angka ke-2 dari 3');
+            ->assertSee('nilai tengah dari 6 laporan berlayar 20–25 jam')->assertSee('10,00 · 10,00 · 12,00 · 12,00 · 14,00 · 14,00');
     }
 
     private function user(): \App\Models\User

@@ -222,7 +222,7 @@
                                 <th class="py-2 pr-3">Catatan</th>
                                 <th class="py-2 pr-3">Hari di laut @include('pages.partials.maritime_info', ['label' => 'hari di laut', 'text' => 'Jumlah laporan siang di laut pada tanggal yang dipilih; 1 laporan = 1 hari. Batang membandingkan dengan kapal yang hari di lautnya terbanyak di daftar ini.'])</th>
                                 <th class="py-2 pr-3 text-right">Pelayaran</th>
-                                <th class="py-2 pr-3 text-right">Kecepatan (knot) @include('pages.partials.maritime_info', ['label' => 'kecepatan', 'text' => 'Nilai tengah kecepatan semua pelayaran kapal itu. Kecepatan satu pelayaran = rata-rata speed tertulis yang lolos pemeriksaan.'])</th>
+                                <th class="py-2 pr-3 text-right">Kecepatan (knot) @include('pages.partials.maritime_info', ['label' => 'kecepatan', 'text' => 'Kecepatan jelajah: nilai tengah speed laporan berlayar 20–25 jam yang sah, sama dengan kecepatan normal simulasi.'])</th>
                                 <th class="py-2 pr-3 text-right">BBM M/E per NM (L) @include('pages.partials.maritime_info', ['label' => 'BBM M/E per NM', 'text' => 'MFO dan HSD mesin utama ÷ jarak, dari laporan yang BBM dan jaraknya sah. Angka kecil di bawahnya = rinciannya: berapa L/NM MFO dan berapa L/NM HSD.'])</th>
                                 <th class="py-2 pr-3 text-right">MFO per 24 jam layar (L) @include('pages.partials.maritime_info', ['label' => 'MFO per 24 jam layar', 'text' => 'Semua MFO ÷ jam layar × 24, dari laporan yang BBM dan jamnya sah, di luar hari mesin utama memakai BBM lain. Angka kecil di bawahnya = rinciannya per mesin: M/E (mesin utama), A/E (mesin bantu), boiler.'])</th>
                                 <th class="py-2 text-right">HSD per hari (L) @include('pages.partials.maritime_info', ['label' => 'HSD per hari', 'text' => 'HSD mesin bantu ÷ jumlah laporan (1 laporan = 1 hari). A/E, boiler, dan genset menyala terus, jadi dihitung per hari, bukan per jam layar; HSD mesin utama sudah masuk BBM M/E per NM. Angka kecil di bawahnya = rinciannya per mesin: A/E, boiler, genset.'])</th>
@@ -426,11 +426,11 @@
                             <li><strong>Hari di laut {{ $fmt($h['sea_days'], 0) }}</strong> = jumlah laporan siang di laut pada tanggal yang dipilih; satu laporan dihitung satu hari.</li>
                             <li><strong>Jam berlayar</strong> = jumlah jam layar (steam time) pada laporan siang{{ $h['sea_hours'] !== null ? ': '.$fmt($h['sea_hours']).' jam dari '.$h['hours_used_rows'].' laporan.' : '. Belum bisa dijumlahkan karena '.($h['sea_days'] - $h['hours_used_rows']).' dari '.$h['sea_days'].' laporan tidak bisa dijumlahkan (jam lebih dari 25, kosong, negatif, atau jarak ÷ jam mustahil); alasannya ada di "Cara hitung" tiap pelayaran.' }}</li>
                             <li>@if($h['speed_values'] === [])
-                                    <strong>Kecepatan</strong> belum tersedia karena belum ada pelayaran yang punya kecepatan sah.
+                                    <strong>Kecepatan</strong> belum tersedia karena belum ada laporan berlayar 20–25 jam yang sah.
                                 @else
-                                    <strong>Kecepatan {{ $fmt($h['speed'], 2) }} knot</strong> = nilai tengah kecepatan {{ count($h['speed_values']) }} pelayaran: {{ $middle($h['speed_values']) }}{{ $h['passages'] > count($h['speed_values']) ? '; '.($h['passages'] - count($h['speed_values'])).' pelayaran lain belum punya kecepatan sah' : '' }}.
+                                    <strong>Kecepatan {{ $fmt($h['speed'], 2) }} knot</strong> = kecepatan jelajah, nilai tengah speed {{ count($h['speed_values']) }} laporan berlayar 20–25 jam yang sah: {{ $middle($h['speed_values']) }}.
                                 @endif
-                                Kecepatan tiap pelayaran = rata-rata speed yang ditulis kru pada laporan yang lolos pemeriksaan. Jam dan jarak tiap pelayaran ada di tabel rute di bawah: buka rutenya, lalu Cara hitung pada pelayaran itu.</li>
+                                Hari berangkat dan tiba (laporan pendek) tidak ikut, karena kapal masih manuver. Angka ini juga kecepatan normal di simulasi. Kecepatan tiap pelayaran ada di tabel rute di bawah.</li>
                             <li data-pattern-check><strong>Pola angka kru:</strong> @if($pattern)
                                     {{ $patternText }}
                                 @elseif($ev['full_days'] < \App\Services\VesselEvidence::MIN_FULL_DAYS)
@@ -486,7 +486,7 @@
                 <div class="flex flex-col gap-0.5 border-r border-gray-100 px-6 py-4">
                     <dt class="text-sm text-gray-600">Kecepatan</dt>
                     <dd class="text-2xl font-semibold leading-[30px] text-gray-900">{{ $h['speed'] === null ? '—' : $fmt($h['speed']) }} @if($h['speed'] !== null)<span class="text-sm font-medium text-gray-600">knot</span>@endif</dd>
-                    <dd class="text-sm text-gray-600">{{ $h['speed'] === null ? 'belum ada kecepatan sah' : 'nilai tengah dari '.count($h['speed_values']).' pelayaran' }}</dd>
+                    <dd class="text-sm text-gray-600">{{ $h['speed'] === null ? 'belum ada kecepatan sah' : 'nilai tengah dari '.count($h['speed_values']).' laporan berlayar 20–25 jam' }}</dd>
                 </div>
                 <div class="flex flex-col gap-0.5 px-6 py-4">
                     @if($latest === [])
