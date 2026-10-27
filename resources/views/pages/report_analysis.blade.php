@@ -762,7 +762,7 @@
                                 <div class="{{ $popoverPanel }} space-y-2">
                                     @if($reefer)<p>Grafik sebar: hanya HSD A/E (mesin bantu), tanpa boiler dan genset, dan hanya laporan berlayar 20–25 jam, karena laporan pendek (hari berangkat atau tiba) hanya memuat HSD sebagian hari. Tiap titik = satu laporan: jumlah reefer dan HSD A/E hari itu. Garis gelap = rata-rata tiap kelompok 5 reefer (0, 1–5, 6–10, …) = jumlah HSD A/E ÷ jumlah laporan kelompok itu. Titik penuh = 2 A/E jalan paralel, titik kosong = 1 A/E, menurut isian A/E di laporan.@if($reefer['slope'] !== null) Garis lurus HSD A/E terhadap jumlah reefer dari {{ $reefer['line_days'] }} laporan ({{ $reefer['reefer_days'] }} membawa reefer): {{ $fmt($reefer['slope'], 1) }} L per reefer per hari; uji permutasi (jumlah reefer diacak {{ \App\Services\VesselEvidence::PERMUTATIONS }} kali) p {{ $pValue($reefer['p']) }}, di bawah 0,05 dianggap nyata. Laporan dengan HSD A/E jauh di atas kebiasaan (di atas Q3 + 3 × IQR) tidak ikut garis lurus: {{ $reefer['excluded'] }} laporan; titik dan rata-ratanya tetap memakai semua laporan.@endif</p>@endif
                                     @if($aeReefer)<p>Reefer paling banyak: dari semua laporan di laut pada tanggal yang dipilih ({{ $day($start) }} – {{ $day($end) }}) yang mengisi jumlah A/E; 1 A/E = tanpa paralel, 2 A/E = paralel, berapa pun jam paralelnya. Tanggal lain bisa memberi angka lain. Bila beberapa hari sama banyaknya, yang ditulis tanggal terakhir.</p>
-                                        <p>Tabel BBM A/E: laporan berlayar 20–25 jam yang BBM-nya sah, dipisah menurut isian A/E. Rata-rata per hari = jumlah BBM A/E ÷ jumlah laporan (1 laporan = 1 hari); MFO dan HSD tidak dijumlah. Laporan dengan BBM A/E 0 L tidak dihitung, karena A/E yang jalan pasti memakai BBM: BBM-nya tidak tertulis di kolom A/E (sebagian kapal menulisnya di genset). Tambahan tiap 1 reefer = kemiringan garis lurus BBM A/E terhadap jumlah reefer (perlu sedikitnya {{ \App\Services\VesselEvidence::MIN_REEFER_DAYS }} laporan yang membawa reefer, dengan 5 jumlah reefer berbeda; uji permutasi p di bawah 0,05). Bukan BBM A/E dibagi jumlah reefer: A/E tetap memakai BBM walau tanpa reefer, jadi hasil bagi itu ikut turun-naik menurut jumlah reefer.</p>@endif
+                                        <p>Grafik 1 A/E dibanding 2 A/E: BBM A/E = semua BBM mesin bantu, yaitu pembangkit listrik kapal, termasuk listrik reefer; BBM khusus reefer tidak dicatat terpisah di laporan. Hanya laporan berlayar 20–25 jam yang BBM-nya sah, dipisah menurut isian A/E. Tiap titik = jumlah BBM A/E ÷ jumlah laporan pada kelompok reefer itu (1 laporan = 1 hari); MFO dan HSD tidak dijumlah. Laporan dengan BBM A/E 0 L tidak dihitung, karena A/E yang jalan pasti memakai BBM: BBM-nya tidak tertulis di kolom A/E (sebagian kapal menulisnya di genset). Tambahan tiap 1 reefer = (rata-rata laporan bawa reefer − rata-rata laporan tanpa reefer) ÷ rata-rata jumlah reefer yang dibawa, bila masing-masing ada sedikitnya {{ \App\Services\VesselEvidence::MIN_GROUP_REPORTS }} laporan.</p>@endif
                                 </div>
                             </details>
                         </div>
@@ -773,10 +773,9 @@
                         @if($aeReefer)
                             @php
                                 [$single, $double] = [$aeReefer['single'], $aeReefer['double']];
-                                $parallelText = match ($aeReefer['parallel_from']) { null => '', '0' => ' Kapal ini biasanya 2 A/E, juga tanpa reefer.', default => ' Mulai '.$aeReefer['parallel_from'].' reefer kapal ini biasanya paralel.' };
                                 $doubleText = $double['max'] === null ? '' : ' Saat paralel (2 A/E) paling banyak <strong class="font-semibold">'.$double['max'].' reefer</strong> ('.e($day($double['max_date'])).').';
                             @endphp
-                            <p class="text-sm text-gray-900" data-ae-answer>@if(! $single['max'] && ! $double['max'])Tidak membawa reefer pada tanggal ini.@elseif($single['max'] === null)Tidak pernah tanpa paralel: semua laporan 2 A/E.{!! $doubleText !!}@else Tanpa paralel (1 A/E) paling banyak <strong class="font-semibold">{{ $single['max'] }} reefer</strong> ({{ $day($single['max_date']) }}){{ $single['usual'] < $single['max'] ? '; biasanya sampai '.$single['usual'] : '' }}.{!! $doubleText !!}@endif{{ $parallelText }}</p>
+                            <p class="text-sm text-gray-900" data-ae-answer>@if(! $single['max'] && ! $double['max'])Tidak membawa reefer pada tanggal ini.@elseif($single['max'] === null)Tidak pernah tanpa paralel: semua laporan 2 A/E.{!! $doubleText !!}@else Tanpa paralel (1 A/E) paling banyak <strong class="font-semibold">{{ $single['max'] }} reefer</strong> ({{ $day($single['max_date']) }}).{!! $doubleText !!}@endif</p>
                         @endif
                         @if($reefer)
                             <div>
@@ -875,10 +874,6 @@
                                         @php $nearEnd = $lx($single['max']) > 75; @endphp
                                         <span class="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-gray-900" style="left: {{ $lx($single['max']) }}%"></span>
                                         <span data-ae-max class="absolute -top-5 whitespace-nowrap text-xs font-semibold text-gray-900 {{ $nearEnd ? '-translate-x-full' : '' }}" style="left: {{ $lx($single['max']) }}%">Paling banyak tanpa paralel: {{ $single['max'] }} reefer ({{ $day($single['max_date']) }})</span>
-                                        @if($single['usual'] < $single['max'])
-                                            <span aria-hidden="true" class="absolute top-[calc(100%+6px)] h-1.5 border-x border-b border-gray-500" style="left: 0; width: {{ $lx($single['usual']) }}%"></span>
-                                            <span data-ae-usual class="absolute top-[calc(100%+12px)] whitespace-nowrap text-xs text-gray-600" style="left: 0">biasanya sampai {{ $single['usual'] }}</span>
-                                        @endif
                                     @endif
                                     @if($lane === 2 && $laneMax['max'] !== null)
                                         @php $nearEnd = $lx($laneMax['max']) > 75; @endphp
@@ -902,44 +897,75 @@
                         </table>
                     </figure>
                 @endif
-                @if($aeReefer && $aeReefer['fuel'][1]['reports'] + $aeReefer['fuel'][2]['reports'] + $aeReefer['fuel'][1]['zero'] + $aeReefer['fuel'][2]['zero'] > 0)
+                @if($aeReefer && $aeReefer['fuel'][1]['reports'] + $aeReefer['fuel'][2]['reports'] > 0)
                     @php
                         $aeFuel = $aeReefer['fuel'];
-                        $fuelNames = array_filter(['hsd' => 'HSD', 'mfo' => 'MFO'], fn ($key) => $aeFuel[1][$key] !== null || $aeFuel[2][$key] !== null, ARRAY_FILTER_USE_KEY);
                         $zeroReports = $aeFuel[1]['zero'] + $aeFuel[2]['zero'];
-                        // Tambahan BBM A/E tiap 1 reefer: angka hanya bila garisnya nyata naik; selain itu kata yang menyebut sebabnya.
-                        $perReefer = static fn (?array $line) => match (true) {
-                            $line === null => ['—', null],
-                            $line['slope'] === null => ['kurang data', 'Perlu sedikitnya '.\App\Services\VesselEvidence::MIN_REEFER_DAYS.' laporan berlayar 20–25 jam yang membawa reefer, dengan 5 jumlah reefer berbeda; ada '.$line['reefer_days'].'.'],
-                            $line['p'] < 0.05 && $line['slope'] > 0 => ['+'.$fmt($line['slope'], 0).' L', 'Naik '.$fmt($line['slope'], 1).' L per hari untuk tiap tambahan 1 reefer (garis lurus dari '.$line['reefer_days'].' laporan yang membawa reefer; uji permutasi p '.$pValue($line['p']).').'],
-                            default => ['tidak terlihat naik', 'Garis lurus '.($line['slope'] >= 0 ? '+' : '−').$fmt(abs($line['slope']), 1).' L per reefer, tetapi naik-turunnya masih bisa kebetulan (uji permutasi p '.$pValue($line['p']).'; nyata bila di bawah 0,05).'],
-                        };
-                        $cell = 'py-2 pl-3 text-right';
+                        $configNames = [1 => '1 A/E', 2 => '2 A/E paralel'];
+                        $signedLitres = static fn (float $value) => (round($value) > 0 ? '+' : (round($value) < 0 ? '−' : '')).$fmt(abs($value), 0).' L';
                     @endphp
-                    <div class="mt-6 border-t border-gray-100 pt-5" data-ae-fuel>
-                        <h3 class="text-sm font-semibold text-gray-900">BBM A/E per hari: 1 A/E dibanding 2 A/E paralel</h3>
-                        <p class="text-xs text-gray-600">Laporan berlayar 20–25 jam, {{ $day($start) }} – {{ $day($end) }}.@if($zeroReports > 0) {{ $zeroReports }} laporan dengan BBM A/E 0 L tidak dihitung: BBM A/E-nya tidak tertulis di kolom A/E.@endif</p>
-                        <table class="mt-2 w-full max-w-2xl text-left text-sm tabular-nums">
-                            <thead class="border-b border-gray-300 text-xs font-semibold text-gray-600"><tr><th class="py-2"><span class="sr-only">Angka</span></th><th class="{{ $cell }}">1 A/E</th><th class="{{ $cell }}">2 A/E paralel</th></tr></thead>
-                            <tbody>
-                                <tr class="border-b border-gray-100"><td class="py-2">Laporan dipakai @include('pages.partials.maritime_info', ['label' => 'laporan dipakai', 'text' => 'Laporan berlayar 20–25 jam yang BBM-nya sah, dipisah menurut isian jumlah A/E di laporan: 1 = tanpa paralel, 2 = paralel (berapa pun jam paralelnya).'])</td>
-                                    @foreach([1, 2] as $engines)<td class="{{ $cell }}" data-ae-reports="{{ $engines }}">{{ $aeFuel[$engines]['reports'] }}</td>@endforeach</tr>
-                                @foreach($fuelNames as $key => $name)
-                                    <tr class="border-b border-gray-100"><td class="py-2">{{ $name }} A/E per hari, rata-rata</td>
-                                        @foreach([1, 2] as $engines)<td class="{{ $cell }} font-semibold text-gray-900" data-ae-mean="{{ $key }}-{{ $engines }}">{{ $aeFuel[$engines][$key] === null ? '—' : $fmt($aeFuel[$engines][$key], 0).' L' }}</td>@endforeach</tr>
+                    @foreach(['hsd' => 'HSD', 'mfo' => 'MFO'] as $fuelKey => $fuelName)
+                        @continue($aeFuel[1]['by_reefer'][$fuelKey] === null && $aeFuel[2]['by_reefer'][$fuelKey] === null)
+                        @php
+                            $series = array_filter([1 => $aeFuel[1]['by_reefer'][$fuelKey], 2 => $aeFuel[2]['by_reefer'][$fuelKey]]);
+                            // Kelompok 0, 1–5, 6–10, … berjarak sama, termasuk kelompok kosong, supaya celahnya terlihat; garis putus di kelompok kosong.
+                            $lastFrom = max(array_merge(...array_map(fn ($line) => array_column($line['groups'], 'from'), $series)));
+                            $slots = $lastFrom === 0 ? [0] : [0, ...range(1, $lastFrom, 5)];
+                            $slotX = fn (int $from) => round((array_search($from, $slots, true) + 0.5) / count($slots) * 100, 2);
+                            $labelEvery = (int) ceil(count($slots) / 12);
+                            $means = array_merge(...array_map(fn ($line) => array_column($line['groups'], 'mean'), $series));
+                            $gy = \App\Services\ChartScale::ticks(min($means), max($means));
+                            $fy = fn (float $value) => round(100 - \App\Services\ChartScale::share($value, $gy['lo'], $gy['hi']), 2);
+                            $fuelColor = $colors[$fuelKey];
+                        @endphp
+                        <figure class="mt-6 border-t border-gray-100 pt-5" data-ae-fuel="{{ $fuelKey }}" aria-label="{{ $fuelName }} A/E per hari menurut jumlah reefer, 1 A/E dibanding 2 A/E paralel">
+                            <figcaption class="text-sm font-semibold text-gray-900">{{ $fuelName }} A/E per hari menurut jumlah reefer: 1 A/E dibanding 2 A/E paralel</figcaption>
+                            <p class="text-xs text-gray-600">BBM A/E = seluruh listrik kapal, termasuk reefer. Tiap titik = rata-rata laporan berlayar 20–25 jam pada kelompok reefer itu, {{ $day($start) }} – {{ $day($end) }}.@if($zeroReports > 0) {{ $zeroReports }} laporan dengan BBM A/E 0 L tidak dihitung.@endif</p>
+                            <ul aria-label="Keterangan grafik A/E" class="mt-2 flex flex-wrap gap-x-6 gap-y-1.5 text-xs text-gray-700">
+                                @foreach($series as $engines => $line)
+                                    <li class="inline-flex items-center gap-1.5" data-ae-legend="{{ $fuelKey }}-{{ $engines }}"><span aria-hidden="true" class="h-2.5 w-2.5 rounded-full" style="{{ $engines === 2 ? 'background: '.$fuelColor : 'border: 2px solid '.$fuelColor.'; background: #fff' }}"></span><span><strong class="font-semibold text-gray-900">{{ $configNames[$engines] }}</strong>: {{ $aeFuel[$engines]['reports'] }} laporan, rata-rata {{ $fmt($aeFuel[$engines][$fuelKey], 0) }} L per hari{!! $line['per_reefer'] === null ? '' : ' · <strong class="font-semibold text-gray-900">'.e($signedLitres($line['per_reefer'])).'</strong> tiap 1 reefer' !!}</span></li>
                                 @endforeach
-                                <tr class="border-b border-gray-100"><td class="py-2">Reefer rata-rata</td>
-                                    @foreach([1, 2] as $engines)<td class="{{ $cell }}">{{ $aeFuel[$engines]['reefers'] === null ? '—' : $fmt($aeFuel[$engines]['reefers'], 1) }}</td>@endforeach</tr>
-                                @foreach($fuelNames as $key => $name)
-                                    <tr class="border-b border-gray-100"><td class="py-2">Tambahan {{ $name }} A/E tiap 1 reefer (L per hari) @include('pages.partials.maritime_info', ['label' => 'tambahan per reefer', 'text' => 'Berapa liter '.$name.' A/E per hari bertambah untuk tiap 1 reefer tambahan: kemiringan garis lurus '.$name.' A/E terhadap jumlah reefer. Bukan '.$name.' A/E dibagi jumlah reefer: A/E tetap memakai BBM walau tanpa reefer, jadi hasil bagi itu ikut turun-naik menurut jumlah reefer.'])</td>
-                                        @foreach([1, 2] as $engines)
-                                            @php [$text, $title] = $perReefer($aeFuel[$engines]['per_reefer'][$key]); @endphp
-                                            <td class="{{ $cell }}" data-ae-per-reefer="{{ $key }}-{{ $engines }}"@if($title) title="{{ $title }}"@endif>{{ $text }}</td>
-                                        @endforeach</tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
+                            </ul>
+                            <p aria-hidden="true" data-axis="aefuel-{{ $fuelKey }}-y" class="mt-2 text-xs text-gray-600">{{ $fuelName }} A/E (L per hari)</p>
+                            <div class="relative h-[260px] max-w-4xl">
+                                <div class="absolute bottom-14 left-14 right-4 top-6">
+                                    @foreach($gy['ticks'] as $tick)
+                                        <span aria-hidden="true" class="absolute inset-x-0 h-px bg-gray-100" style="top: {{ $fy($tick) }}%"></span>
+                                        <span aria-hidden="true" class="absolute right-[calc(100%+10px)] -translate-y-1/2 text-xs tabular-nums text-gray-600" style="top: {{ $fy($tick) }}%">{{ $fmt($tick, 0) }}</span>
+                                    @endforeach
+                                    @foreach($series as $engines => $line)
+                                        @php
+                                            $byFrom = array_column($line['groups'], null, 'from');
+                                            $path = [];
+                                            foreach ($slots as $from) {
+                                                $path[] = isset($byFrom[$from]) ? [$slotX($from), $fy($byFrom[$from]['mean'])] : null;
+                                            }
+                                        @endphp
+                                        <svg aria-hidden="true" viewBox="0 0 1000 1000" preserveAspectRatio="none" class="absolute inset-0 h-full w-full overflow-visible"><path d="{{ \App\Services\ChartScale::path($path) }}" fill="none" stroke="{{ $fuelColor }}" stroke-width="2" @if($engines === 1) stroke-opacity=".5" @endif stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+                                        @php $otherFrom = array_column($series[3 - $engines]['groups'] ?? [], null, 'from'); @endphp
+                                        @foreach($line['groups'] as $group)
+                                            @php $labelAbove = ! isset($otherFrom[$group['from']]) || $group['mean'] >= $otherFrom[$group['from']]['mean']; @endphp
+                                            <span data-ae-group="{{ $fuelKey }}-{{ $engines }}-{{ $group['label'] }}" data-mean="{{ round($group['mean']) }}" data-reports="{{ $group['reports'] }}"
+                                                  title="{{ $group['label'] }} reefer, {{ $configNames[$engines] }}: rata-rata {{ $fmt($group['mean'], 0) }} L per hari dari {{ $group['reports'] }} laporan"
+                                                  class="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full" style="left: {{ $slotX($group['from']) }}%; top: {{ $fy($group['mean']) }}%; {{ $engines === 2 ? 'background: '.$fuelColor : 'border: 2px solid '.$fuelColor.'; background: #fff' }}"></span>
+                                            <span aria-hidden="true" class="absolute -translate-x-1/2 whitespace-nowrap rounded bg-white/90 px-0.5 text-[11px] font-semibold tabular-nums text-gray-900 {{ $labelAbove ? '-translate-y-[calc(100%+7px)]' : 'translate-y-[7px]' }}" style="left: {{ $slotX($group['from']) }}%; top: {{ $fy($group['mean']) }}%">{{ $fmt($group['mean'], 0) }}</span>
+                                        @endforeach
+                                    @endforeach
+                                    @foreach($slots as $i => $from)
+                                        @if($i % $labelEvery === 0)
+                                            <span aria-hidden="true" class="absolute top-[calc(100%+8px)] -translate-x-1/2 whitespace-nowrap text-xs tabular-nums text-gray-600" style="left: {{ $slotX($from) }}%">{{ $from === 0 ? '0' : $from.'–'.($from + 4) }}</span>
+                                        @endif
+                                    @endforeach
+                                    <span aria-hidden="true" data-axis="aefuel-{{ $fuelKey }}-x" class="absolute left-1/2 top-[calc(100%+28px)] -translate-x-1/2 whitespace-nowrap text-xs text-gray-600">Jumlah reefer per laporan</span>
+                                </div>
+                            </div>
+                            <table class="sr-only">
+                                <caption>{{ $fuelName }} A/E per hari tiap kelompok jumlah reefer, 1 A/E dan 2 A/E paralel</caption>
+                                <thead><tr><th>Reefer</th>@foreach($series as $engines => $line)<th>{{ $configNames[$engines] }} (L per hari)</th><th>Laporan</th>@endforeach</tr></thead>
+                                <tbody>@foreach($slots as $from)<tr><td>{{ $from === 0 ? '0' : $from.'–'.($from + 4) }}</td>@foreach($series as $engines => $line)@php $group = array_column($line['groups'], null, 'from')[$from] ?? null; @endphp<td>{{ $group ? $fmt($group['mean'], 0) : '—' }}</td><td>{{ $group['reports'] ?? 0 }}</td>@endforeach</tr>@endforeach</tbody>
+                            </table>
+                        </figure>
+                    @endforeach
                 @endif
             </section>
         @endif

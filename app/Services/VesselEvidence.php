@@ -25,6 +25,9 @@ final class VesselEvidence
 
     public const MIN_REEFER_DAYS = 20;
 
+    /** Tambahan BBM A/E tiap 1 reefer dihitung bila laporan tanpa reefer dan laporan bawa reefer masing-masing sedikitnya sebanyak ini. */
+    public const MIN_GROUP_REPORTS = 5;
+
     public const PERMUTATIONS = 999;
 
     /** Pelayaran lebih pendek dari ini (jam layar sah) tidak ikut beda antar-rute: BBM-nya banyak manuver, jadi L/NM tidak mewakili. */
@@ -44,7 +47,7 @@ final class VesselEvidence
             // Hari yang diperiksa pola angkanya; di bawah MIN_FULL_DAYS halaman menyebut "belum cukup", bukan "tidak ada pola".
             'full_days' => count(array_filter($rows, fn ($row) => self::fullDay($row) && FuelRates::mainly($row, $fuel))),
             'months' => $months, 'meanings' => self::meanings($rows, $months),
-            'routes' => self::routes($vessel['routes'], $seed), 'reefer' => self::reefer($rows, $seed), 'ae_reefer' => self::aeByReefer($rows, $seed), 'speed' => self::speed($rows),
+            'routes' => self::routes($vessel['routes'], $seed), 'reefer' => self::reefer($rows, $seed), 'ae_reefer' => self::aeByReefer($rows), 'speed' => self::speed($rows),
             'speed_share' => self::speedShare($rows)];
     }
 
@@ -359,7 +362,21 @@ final class VesselEvidence
         if (array_sum($hsd) <= 0) {
             return null;
         }
-        $line = self::reeferLine($all, 'fuel_ae_hsd', $seed);
+        [$q1, $q3] = [self::quantile($hsd, 0.25), self::quantile($hsd, 0.75)];
+        $days = array_values(array_filter($all, fn ($row) => $row['fuel_ae_hsd'] <= $q3 + 3 * ($q3 - $q1)));
+        $x = array_map(fn ($row) => (int) $row['reefers'], $days);
+        $y = array_map(fn ($row) => (float) $row['fuel_ae_hsd'], $days);
+        $reeferDays = count(array_filter($x, fn ($value) => $value > 0));
+        [$slope, $p] = [null, null];
+        if ($reeferDays >= self::MIN_REEFER_DAYS && count(array_unique($x)) >= 5) {
+            $slope = self::line($x, $y)[0];
+            $randomizer = new Randomizer(new Mt19937($seed));
+            $hits = 0;
+            for ($i = 0; $i < self::PERMUTATIONS; $i++) {
+                $hits += self::line($randomizer->shuffleArray($x), $y)[0] >= $slope ? 1 : 0;
+            }
+            $p = ($hits + 1) / (self::PERMUTATIONS + 1);
+        }
         $bins = [];
         foreach ($all as $i => $row) {
             $bins[$row['reefers'] === 0 ? 0 : intdiv($row['reefers'] - 1, 5) * 5 + 1][] = $hsd[$i];
@@ -376,8 +393,8 @@ final class VesselEvidence
             'ae' => $row['ae_running'] ?? null, 'parallel' => $row['ae_parallel_hours'] ?? null], $all),
             'bins' => array_map(fn (int $from, array $values) => ['label' => $from === 0 ? '0' : $from.'–'.($from + 4), 'from' => $from,
                 'to' => $from === 0 ? 0 : $from + 4, 'days' => count($values), 'mean' => array_sum($values) / count($values)], array_keys($bins), $bins),
-            'slope' => $line['slope'], 'p' => $line['p'], 'days' => count($all), 'line_days' => $line['line_days'], 'reefer_days' => $line['reefer_days'],
-            'excluded' => count($all) - $line['line_days'], 'mean' => array_sum($hsd) / count($hsd),
+            'slope' => $slope, 'p' => $p, 'days' => count($all), 'line_days' => count($days), 'reefer_days' => $reeferDays,
+            'excluded' => count($all) - count($days), 'mean' => array_sum($hsd) / count($hsd),
             'ae' => array_map(function ($key, array $hours) {
                 $parallel = array_values(array_filter($hours, fn ($value) => $value !== null));
 
@@ -388,24 +405,22 @@ final class VesselEvidence
 
     /**
      * A/E menurut jumlah reefer, dari semua laporan dalam periode yang mengisi "ae": reefer terbanyak tanpa paralel (ae = 1) dan saat
-     * paralel (ae ≥ 2), angka 95%-nya untuk 1 A/E, dan kelompok reefer mulai kapan laporan kebanyakan (> 50%) 2 A/E sampai kelompok terakhir.
-     * BBM A/E per konfigurasi dari laporan berlayar 20–25 jam (sama dengan grafik reefer): MFO dan HSD terpisah, laporan dengan BBM A/E 0 L
-     * (tidak tercatat di kolom A/E) tidak dihitung; tambahan per reefer = kemiringan garis lurus, bukan BBM ÷ reefer, karena A/E tetap
-     * makan BBM tanpa reefer.
+     * paralel (ae ≥ 2), dengan tanggal terakhirnya. BBM A/E per konfigurasi dari laporan berlayar 20–25 jam (sama dengan grafik reefer):
+     * MFO dan HSD terpisah, laporan dengan BBM A/E 0 L (tidak tercatat di kolom A/E) tidak dihitung, dan rata-ratanya dipisah tanpa reefer
+     * dan saat bawa reefer.
      *
-     * @return ?array{single: array{max: ?int, max_date: ?string, usual: ?int, reports: int}, double: array{max: ?int, max_date: ?string, reports: int},
-     *     parallel_from: ?string, groups: list<array{label: string, reports: int, single: int, double: int, parallel_hours: ?float}>,
+     * @return ?array{single: array{max: ?int, max_date: ?string, reports: int}, double: array{max: ?int, max_date: ?string, reports: int},
+     *     groups: list<array{label: string, reports: int, single: int, double: int, parallel_hours: ?float}>,
      *     points: list<array{date: string, x: int, ae: int, parallel: ?float}>,
-     *     fuel: array<1|2, array{reports: int, zero: int, hsd: ?float, mfo: ?float, reefers: ?float, per_reefer: array{hsd: ?array, mfo: ?array}}>}
+     *     fuel: array<1|2, array{reports: int, zero: int, hsd: ?float, mfo: ?float, by_reefer: array{hsd: ?array, mfo: ?array}}>}
      */
-    public static function aeByReefer(array $rows, int $seed = 0): ?array
+    public static function aeByReefer(array $rows): ?array
     {
         $known = array_values(array_filter($rows, fn ($row) => $row['in_period'] && ($row['ae_running'] ?? null) !== null));
         if ($known === []) {
             return null;
         }
         $single = array_values(array_filter($known, fn ($row) => $row['ae_running'] === 1));
-        $reefers = array_map(fn ($row) => (int) $row['reefers'], $single);
         [$max, $maxDate] = self::mostReefers($single);
         $grouped = [];
         foreach ($known as $row) {
@@ -419,14 +434,6 @@ final class VesselEvidence
             $groups[] = ['label' => $from === 0 ? '0' : $from.'–'.($from + 4), 'reports' => count($list), 'single' => count($list) - count($double),
                 'double' => count($double), 'parallel_hours' => $hours === [] ? null : array_sum($hours) / count($hours)];
         }
-        $from = null;
-        foreach (array_reverse($groups) as $group) {
-            if ($group['reports'] >= $group['double'] * 2) {
-                break;
-            }
-            $from = $group['label'];
-        }
-
         $double = array_values(array_filter($known, fn ($row) => $row['ae_running'] >= 2));
         [$doubleMax, $doubleDate] = self::mostReefers($double);
         $fuel = [];
@@ -434,15 +441,13 @@ final class VesselEvidence
             $days = array_values(array_filter($known, fn ($row) => ($row['ae_running'] >= 2 ? 2 : 1) === $engines && self::fullDay($row) && ($row['hsd_ok'] ?? true)));
             $burning = array_values(array_filter($days, fn ($row) => ($row['fuel_ae_hsd'] ?? 0) + ($row['fuel_ae_mfo'] ?? 0) > 0));
             $mean = fn (string $key) => $burning === [] || array_sum(array_column($burning, $key)) <= 0 ? null : array_sum(array_column($burning, $key)) / count($burning);
-            $fuel[$engines] = ['reports' => count($burning), 'zero' => count($days) - count($burning), 'hsd' => $mean('fuel_ae_hsd'), 'mfo' => $mean('fuel_ae_mfo'),
-                'reefers' => $burning === [] ? null : array_sum(array_column($burning, 'reefers')) / count($burning)];
-            $fuel[$engines]['per_reefer'] = ['hsd' => $fuel[$engines]['hsd'] === null ? null : array_diff_key(self::reeferLine($burning, 'fuel_ae_hsd', $seed), ['line_days' => 0]),
-                'mfo' => $fuel[$engines]['mfo'] === null ? null : array_diff_key(self::reeferLine($burning, 'fuel_ae_mfo', $seed), ['line_days' => 0])];
+            $fuel[$engines] = ['reports' => count($burning), 'zero' => count($days) - count($burning), 'hsd' => $mean('fuel_ae_hsd'), 'mfo' => $mean('fuel_ae_mfo')];
+            $fuel[$engines]['by_reefer'] = ['hsd' => $fuel[$engines]['hsd'] === null ? null : self::byReefer($burning, 'fuel_ae_hsd'),
+                'mfo' => $fuel[$engines]['mfo'] === null ? null : self::byReefer($burning, 'fuel_ae_mfo')];
         }
 
-        return ['single' => ['max' => $max, 'max_date' => $maxDate, 'usual' => $reefers === [] ? null : (int) floor(self::quantile($reefers, 0.95)),
-            'reports' => count($single)], 'double' => ['max' => $doubleMax, 'max_date' => $doubleDate, 'reports' => count($double)],
-            'parallel_from' => $from, 'groups' => $groups,
+        return ['single' => ['max' => $max, 'max_date' => $maxDate, 'reports' => count($single)],
+            'double' => ['max' => $doubleMax, 'max_date' => $doubleDate, 'reports' => count($double)], 'groups' => $groups,
             'points' => array_map(fn ($row) => ['date' => $row['date'], 'x' => (int) $row['reefers'], 'ae' => $row['ae_running'],
                 'parallel' => $row['ae_parallel_hours'] ?? null], $known), 'fuel' => $fuel];
     }
@@ -460,31 +465,29 @@ final class VesselEvidence
     }
 
     /**
-     * Kemiringan BBM terhadap jumlah reefer (L per reefer per hari) dengan uji permutasi; laporan jauh di atas kebiasaan (> Q3 + 3 × IQR)
-     * tidak ikut garis. Dihitung bila sedikitnya MIN_REEFER_DAYS laporan membawa reefer dengan 5 jumlah reefer berbeda.
+     * BBM A/E per hari tanpa reefer, saat bawa reefer, dan per kelompok 5 reefer (0, 1–5, 6–10, …) untuk grafik. Tambahan tiap 1 reefer
+     * = (rata-rata bawa reefer − rata-rata tanpa reefer) ÷ rata-rata jumlah reefer yang dibawa, bila kedua kelompok punya sedikitnya
+     * MIN_GROUP_REPORTS laporan.
      *
-     * @return array{slope: ?float, p: ?float, reefer_days: int, line_days: int}
+     * @return array{without: ?float, without_reports: int, with: ?float, with_reports: int, reefers: ?float, per_reefer: ?float,
+     *     groups: list<array{label: string, from: int, reports: int, mean: float}>}
      */
-    private static function reeferLine(array $rows, string $key, int $seed): array
+    private static function byReefer(array $rows, string $key): array
     {
-        $values = array_map(fn ($row) => (float) ($row[$key] ?? 0), $rows);
-        [$q1, $q3] = [self::quantile($values, 0.25), self::quantile($values, 0.75)];
-        $days = array_values(array_filter($rows, fn ($row) => (float) ($row[$key] ?? 0) <= $q3 + 3 * ($q3 - $q1)));
-        $x = array_map(fn ($row) => (int) $row['reefers'], $days);
-        $y = array_map(fn ($row) => (float) ($row[$key] ?? 0), $days);
-        $reeferDays = count(array_filter($x, fn ($value) => $value > 0));
-        [$slope, $p] = [null, null];
-        if ($reeferDays >= self::MIN_REEFER_DAYS && count(array_unique($x)) >= 5) {
-            $slope = self::line($x, $y)[0];
-            $randomizer = new Randomizer(new Mt19937($seed));
-            $hits = 0;
-            for ($i = 0; $i < self::PERMUTATIONS; $i++) {
-                $hits += self::line($randomizer->shuffleArray($x), $y)[0] >= $slope ? 1 : 0;
-            }
-            $p = ($hits + 1) / (self::PERMUTATIONS + 1);
+        [$with, $without] = [array_filter($rows, fn ($row) => $row['reefers'] > 0), array_filter($rows, fn ($row) => $row['reefers'] === 0)];
+        $mean = fn (array $list, string $field) => $list === [] ? null : array_sum(array_column($list, $field)) / count($list);
+        $result = ['without' => $mean($without, $key), 'without_reports' => count($without), 'with' => $mean($with, $key), 'with_reports' => count($with),
+            'reefers' => $mean($with, 'reefers')];
+        $groups = [];
+        foreach ($rows as $row) {
+            $groups[$row['reefers'] === 0 ? 0 : intdiv($row['reefers'] - 1, 5) * 5 + 1][] = (float) $row[$key];
         }
+        ksort($groups);
 
-        return ['slope' => $slope, 'p' => $p, 'reefer_days' => $reeferDays, 'line_days' => count($days)];
+        return $result + ['per_reefer' => min(count($with), count($without)) >= self::MIN_GROUP_REPORTS
+            ? ($result['with'] - $result['without']) / $result['reefers'] : null,
+            'groups' => array_map(fn (int $from, array $values) => ['label' => $from === 0 ? '0' : $from.'–'.($from + 4), 'from' => $from,
+                'reports' => count($values), 'mean' => array_sum($values) / count($values)], array_keys($groups), $groups)];
     }
 
     /**
