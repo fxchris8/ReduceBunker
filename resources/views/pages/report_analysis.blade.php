@@ -700,6 +700,7 @@
 
         @php
             $reefer = $ev['reefer'];
+            $aeReefer = $ev['ae_reefer'];
             $reeferProven = $reefer !== null && $reefer['p'] !== null && $reefer['p'] < 0.05 && $reefer['slope'] > 0;
         @endphp
         @if($reefer !== null)
@@ -721,8 +722,15 @@
                             <p class="flex flex-wrap items-baseline gap-x-2"><span class="text-4xl font-semibold tracking-tight text-gray-900" data-reefer-slope>+{{ $fmt($reefer['slope'], 0) }} L</span><span class="text-sm text-gray-700">HSD A/E per hari untuk tiap reefer</span></p>
                         @endif
                         <p class="text-sm text-gray-700">HSD A/E rata-rata <strong class="font-semibold text-gray-900">{{ $fmt($reefer['mean'], 0) }} L</strong> per hari dari {{ $reefer['days'] }} laporan berlayar 20–25 jam.</p>
+                        @if($aeReefer)
+                            @php
+                                $single = $aeReefer['single'];
+                                $parallelText = match ($aeReefer['parallel_from']) { null => '', '0' => ' Kapal ini biasanya 2 A/E, juga tanpa reefer.', default => ' Mulai '.$aeReefer['parallel_from'].' reefer kapal ini biasanya paralel.' };
+                            @endphp
+                            <p class="text-sm text-gray-900" data-ae-answer>@if($single['max'] === null)Tidak pernah tanpa paralel: semua laporan 2 A/E.@else Tanpa paralel (1 A/E) paling banyak <strong class="font-semibold">{{ $single['max'] }} reefer</strong> ({{ $day($single['max_date']) }}){{ $single['usual'] < $single['max'] ? '; biasanya sampai '.$single['usual'] : '' }}.@endif{{ $parallelText }}</p>
+                        @endif
                         <div>
-                            <p class="text-xs font-semibold text-gray-600">A/E yang jalan</p>
+                            <p class="text-xs font-semibold text-gray-600">A/E yang jalan (semua laporan)</p>
                             <ul class="mt-1 space-y-0.5 text-sm text-gray-800">
                                 @foreach($reefer['ae'] as $engines)
                                     <li data-ae-running="{{ $engines['running'] ?? 'none' }}">{{ $runningName($engines['running']) }}: {{ $engines['reports'] }} laporan{{ $engines['parallel_hours'] !== null ? ', rata-rata '.$fmt($engines['parallel_hours']).' jam paralel' : '' }}</li>
@@ -764,6 +772,10 @@
                                               class="absolute h-[3px] -translate-y-1/2 rounded bg-gray-900" style="left: {{ $rx($bin['from'] - 0.45) }}%; width: {{ round($rx($bin['to'] + 0.45) - $rx($bin['from'] - 0.45), 2) }}%; top: {{ $ry($bin['mean']) }}%"></span>
                                         <span aria-hidden="true" class="absolute -translate-x-1/2 -translate-y-[calc(100%+5px)] whitespace-nowrap rounded bg-white/90 px-1 text-xs font-semibold tabular-nums text-gray-900" style="left: {{ $rx(($bin['from'] + $bin['to']) / 2) }}%; top: {{ $ry($bin['mean']) }}%">{{ $fmt($bin['mean'], 0) }}</span>
                                     @endforeach
+                                    @if($aeReefer && $aeReefer['single']['max'] !== null && $aeReefer['single']['max'] <= $reeferX['hi'])
+                                        <span data-ae-limit title="Tanpa paralel paling banyak {{ $aeReefer['single']['max'] }} reefer" class="absolute inset-y-0 border-l border-dashed border-gray-500" style="left: {{ $rx($aeReefer['single']['max']) }}%"></span>
+                                        <span aria-hidden="true" class="absolute -top-5 -translate-x-1/2 whitespace-nowrap text-xs text-gray-600" style="left: {{ $rx($aeReefer['single']['max']) }}%">1 A/E maks {{ $aeReefer['single']['max'] }}</span>
+                                    @endif
                                     @foreach($reeferX['ticks'] as $tick)
                                         <span aria-hidden="true" class="absolute top-[calc(100%+8px)] -translate-x-1/2 text-xs tabular-nums text-gray-600" style="left: {{ $rx($tick) }}%">{{ $fmt($tick, 0) }}</span>
                                     @endforeach
@@ -780,6 +792,38 @@
                         <p class="self-center text-sm text-gray-600">{{ reset($reeferValues) === 0 ? 'Tidak membawa reefer pada periode ini, jadi pengaruh reefer pada HSD A/E belum bisa dilihat.' : 'Jumlah reefer sama di semua laporan ('.reset($reeferValues).'), jadi pengaruhnya pada HSD A/E belum bisa dilihat.' }}</p>
                     @endif
                 </div>
+                @if($aeReefer && count($aeReefer['groups']) >= 2)
+                    {{-- Semua laporan yang mengisi A/E, bukan hanya 20–25 jam: jumlah reefer dan A/E tidak tergantung jam layar. --}}
+                    <figure class="mt-6 border-t border-gray-100 pt-5" data-ae-strip aria-label="A/E yang jalan per kelompok jumlah reefer">
+                        <figcaption class="flex flex-wrap items-baseline gap-x-3">
+                            <span class="text-sm font-semibold text-gray-900">A/E per jumlah reefer</span>
+                            <span class="inline-flex items-center gap-1.5 text-xs text-gray-700"><span aria-hidden="true" class="h-2.5 w-2.5 rounded-sm" style="border: 1.5px solid {{ $colors['hsd'] }}"></span>1 A/E</span>
+                            <span class="inline-flex items-center gap-1.5 text-xs text-gray-700"><span aria-hidden="true" class="h-2.5 w-2.5 rounded-sm" style="background: {{ $colors['hsd'] }}"></span>2 A/E paralel</span>
+                            <span class="text-xs text-gray-600">semua laporan yang mengisi jumlah A/E; angka atas = persen laporan 1 A/E</span>
+                        </figcaption>
+                        <div class="mt-3 flex items-end gap-1.5">
+                            @foreach($aeReefer['groups'] as $group)
+                                @php $singleShare = $group['single'] / $group['reports'] * 100; @endphp
+                                <div class="min-w-0 flex-1 text-center {{ $group['label'] === $aeReefer['parallel_from'] && $group['label'] !== '0' ? 'border-l-2 border-dashed border-gray-500 pl-1' : '' }}" data-ae-group="{{ $group['label'] }}" data-single="{{ $group['single'] }}" data-double="{{ $group['double'] }}"
+                                     title="{{ $group['label'] }} reefer: {{ $group['reports'] }} laporan, {{ $group['single'] }} dengan 1 A/E, {{ $group['double'] }} dengan 2 A/E{{ $group['parallel_hours'] !== null ? ' (rata-rata '.$fmt($group['parallel_hours']).' jam paralel)' : '' }}">
+                                    <span class="block text-xs font-semibold tabular-nums text-gray-900">{{ $fmt($singleShare, 0) }}%</span>
+                                    <span aria-hidden="true" class="mt-1 flex h-16 flex-col overflow-hidden rounded-sm" style="border: 1.5px solid {{ $colors['hsd'] }}">
+                                        <span class="w-full flex-1"></span>
+                                        <span class="w-full" style="height: {{ round(100 - $singleShare, 2) }}%; background: {{ $colors['hsd'] }}"></span>
+                                    </span>
+                                    <span class="mt-1 block whitespace-nowrap text-xs tabular-nums text-gray-700">{{ $group['label'] }}</span>
+                                    <span class="block text-[11px] tabular-nums text-gray-500">{{ $group['reports'] }} lap{{ $group['parallel_hours'] !== null ? ' · '.$fmt($group['parallel_hours'], 0).' j' : '' }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                        <p class="mt-1 text-xs text-gray-600">Jumlah reefer{{ $aeReefer['parallel_from'] !== null && $aeReefer['parallel_from'] !== '0' ? '; garis putus = mulai biasanya paralel' : '' }}. "j" = rata-rata jam paralel pada laporan 2 A/E.</p>
+                        <table class="sr-only">
+                            <caption>A/E yang jalan per kelompok jumlah reefer</caption>
+                            <thead><tr><th>Reefer</th><th>Laporan</th><th>1 A/E</th><th>2 A/E</th><th>Rata-rata jam paralel</th></tr></thead>
+                            <tbody>@foreach($aeReefer['groups'] as $group)<tr><td>{{ $group['label'] }}</td><td>{{ $group['reports'] }}</td><td>{{ $group['single'] }}</td><td>{{ $group['double'] }}</td><td>{{ $group['parallel_hours'] === null ? '—' : $fmt($group['parallel_hours']) }}</td></tr>@endforeach</tbody>
+                        </table>
+                    </figure>
+                @endif
             </section>
         @endif
 

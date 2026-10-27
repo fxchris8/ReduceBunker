@@ -644,6 +644,27 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSee('2 A/E paralel: 3 laporan, rata-rata 7,0 jam paralel')->assertSee('1 A/E: 2 laporan');
     }
 
+    public function test_reefer_section_answers_the_most_reefers_without_parallel_and_where_parallel_starts(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        $payload = fn (int $ae, float $parallel) => ['steam_time' => 24, 'steam_dist' => 240, 'ship_speed' => 10, 'me_mfo' => 500, 'me_hsd' => 0,
+            'ae' => $ae, 'ae_pararel_duration' => $parallel];
+        foreach ([[0, 1, 0], [4, 1, 0], [8, 1, 0], [12, 1, 0], [13, 2, 10], [18, 2, 24], [19, 2, 22]] as $i => [$reefers, $ae, $parallel]) {
+            $this->day('FIX', sprintf('2026-06-%02d', $i + 1), ['total_rf' => $reefers, 'ae_hsd' => 200 + 10 * $reefers, 'distance_to_go' => 2000 - 240 * $i,
+                'raw_payload' => $payload($ae, $parallel)]);
+        }
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSeeText('Tanpa paralel (1 A/E) paling banyak 12 reefer (4 Jun 2026); biasanya sampai 11. Mulai 16–20 reefer kapal ini biasanya paralel.')
+            ->assertSee('A/E per jumlah reefer')->getContent();
+
+        // Satu batang per kelompok reefer yang ada laporannya; 11–15: 1 dari 2 laporan 1 A/E.
+        preg_match_all('#data-ae-group="([^"]+)" data-single="([0-9]+)" data-double="([0-9]+)"#', $html, $groups);
+        $this->assertSame([['0', '1–5', '6–10', '11–15', '16–20'], ['1', '1', '1', '1', '0'], ['0', '0', '0', '1', '2']], [$groups[1], $groups[2], $groups[3]]);
+        $this->assertMatchesRegularExpression('#data-ae-limit[^>]*title="Tanpa paralel paling banyak 12 reefer"#', $html);
+    }
+
     public function test_vessel_page_without_enough_data_says_so_instead_of_comparing(): void
     {
         $this->twoFleets();
