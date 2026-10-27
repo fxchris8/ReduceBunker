@@ -631,7 +631,7 @@ class MaritimeAnalysisPageTest extends TestCase
 
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
             ->assertSee('data-reefer', false)->assertSee('data-reefer-slope>+40 L<', false)->assertSee('HSD A/E per hari untuk tiap reefer')
-            ->assertSee('HSD A/E per hari menurut jumlah reefer (L)')->getContent();
+            ->assertSee('HSD A/E per hari berlayar penuh menurut jumlah reefer (L)')->getContent();
 
         // Titik grafik HSD menyebut reefer yang dibawa bulan itu: Januari 0–4 reefer, Juni 1–5 reefer.
         preg_match('#data-month-chart="hsd_day".*?(?=data-view="tabel")#s', $html, $hsd);
@@ -670,7 +670,7 @@ class MaritimeAnalysisPageTest extends TestCase
         // Tanpa reefer, sebaran tidak bisa menunjukkan pengaruh reefer; yang tetap berguna: HSD A/E per hari dan A/E yang jalan.
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
             ->assertSee('data-reefer', false)->assertDontSee('data-reefer-chart', false)->assertSee('Tidak membawa reefer pada periode ini')
-            ->assertSeeText('HSD A/E rata-rata 240 L per hari dari 5 laporan berlayar 20–25 jam.')
+            ->assertSeeText('HSD A/E rata-rata 240 L per hari berlayar penuh, dari 5 laporan berlayar 20–25 jam.')
             ->assertSee('2 A/E paralel: 3 laporan, rata-rata 7,0 jam paralel')->assertSee('1 A/E: 2 laporan')
             // Tanpa reefer sama sekali: bukan "paling banyak 0 reefer".
             ->assertSeeText('Tidak membawa reefer pada tanggal ini.')->assertDontSee('paling banyak <strong class="font-semibold">0 reefer', false)->assertDontSee('biasanya 2 A/E');
@@ -706,7 +706,8 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->oneAeInJanuaryTwoAeInMarch();
 
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
-            ->assertSee('HSD A/E per hari: 1 A/E dibanding 2 A/E paralel')
+            ->assertSee('HSD A/E per hari berlayar penuh (20–25 jam): 1 A/E dibanding 2 A/E paralel')
+            ->assertSee('data-hsd-day-scope>(semua laporan di laut)<', false)
             ->assertSeeText('Tanpa paralel (1 A/E) paling banyak 5 reefer (30 Jan 2026). Saat paralel (2 A/E) paling banyak 10 reefer (30 Mar 2026).')->getContent();
 
         // Rata-rata per hari: 1 A/E (500 + 20 × reefer, 0–5 reefer) = 550 L; 2 A/E paralel 24 jam = 950 L.

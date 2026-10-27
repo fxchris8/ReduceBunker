@@ -595,7 +595,7 @@
                     @endphp
                     <button type="button" data-tile="{{ $key }}" aria-pressed="{{ $key === $selected ? 'true' : 'false' }}" title="{{ $metric['help'] }}"
                             class="flex flex-col gap-2 rounded border border-gray-200 px-4 pb-3 pt-3.5 text-left text-gray-900">
-                        <span class="flex items-center gap-2 text-sm font-medium text-gray-700"><span aria-hidden="true" class="h-[3px] w-3 rounded" style="background: {{ $colors[$metric['fuel']] }}"></span>{{ $metric['label'] }}</span>
+                        <span class="flex items-center gap-2 text-sm font-medium text-gray-700"><span aria-hidden="true" class="h-[3px] w-3 rounded" style="background: {{ $colors[$metric['fuel']] }}"></span>{{ $metric['label'] }}@if($key === 'hsd_day')<span class="font-normal text-gray-500" data-hsd-day-scope>(semua laporan di laut)</span>@endif</span>
                         <span class="flex items-baseline gap-1.5"><span class="text-[28px] leading-8 tracking-tight">{{ $metric['value'] }}</span><span class="text-sm text-gray-600">{{ $metric['unit'] }}</span></span>
                         @if(! empty($metric['split']))<span class="-mt-1 text-xs text-gray-600" {{ ['me_nm' => 'data-me-split', 'mfo_24h' => 'data-mfo-split', 'hsd_day' => 'data-hsd-split'][$key] }}>{{ $metric['split'] }}</span>@endif
                         @if($geo)
@@ -769,7 +769,7 @@
                         @if($reeferProven)
                             <p class="flex flex-wrap items-baseline gap-x-2"><span class="text-4xl font-semibold tracking-tight text-gray-900" data-reefer-slope>+{{ $fmt($reefer['slope'], 0) }} L</span><span class="text-sm text-gray-700">HSD A/E per hari untuk tiap reefer</span></p>
                         @endif
-                        @if($reefer)<p class="text-sm text-gray-700">HSD A/E rata-rata <strong class="font-semibold text-gray-900">{{ $fmt($reefer['mean'], 0) }} L</strong> per hari dari {{ $reefer['days'] }} laporan berlayar 20–25 jam.</p>@endif
+                        @if($reefer)<p class="text-sm text-gray-700">HSD A/E rata-rata <strong class="font-semibold text-gray-900">{{ $fmt($reefer['mean'], 0) }} L</strong> per hari berlayar penuh, dari {{ $reefer['days'] }} laporan berlayar 20–25 jam.</p>@endif
                         @if($aeReefer)
                             @php
                                 [$single, $double] = [$aeReefer['single'], $aeReefer['double']];
@@ -806,7 +806,7 @@
                             $hsdColor = $colors['hsd'];
                         @endphp
                         <figure class="min-w-0" data-reefer-chart aria-label="Sebaran HSD A/E per hari menurut jumlah reefer, satu titik per laporan">
-                            <figcaption class="text-sm font-semibold text-gray-900">HSD A/E per hari menurut jumlah reefer (L)</figcaption>
+                            <figcaption class="text-sm font-semibold text-gray-900">HSD A/E per hari berlayar penuh menurut jumlah reefer (L)</figcaption>
                             <ul aria-label="Keterangan grafik reefer" class="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-700">
                                 @foreach($reefer['ae'] as $engines)
                                     <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2 w-2 rounded-full" style="{{ $engines['running'] === null ? 'border: 1.5px solid #9ca3af' : ($engines['running'] >= 2 ? 'background: '.$hsdColor : 'border: 1.5px solid '.$hsdColor) }}"></span>{{ $runningName($engines['running']) }}</li>
@@ -914,7 +914,7 @@
                         $extra = $aeFuel['extra'];
                     @endphp
                     <figure class="mt-6 border-t border-gray-100 pt-5" data-ae-fuel aria-label="HSD A/E per hari, 1 A/E dibanding 2 A/E paralel">
-                        <figcaption class="text-sm font-semibold text-gray-900">HSD A/E per hari: 1 A/E dibanding 2 A/E paralel</figcaption>
+                        <figcaption class="text-sm font-semibold text-gray-900">HSD A/E per hari berlayar penuh (20–25 jam): 1 A/E dibanding 2 A/E paralel</figcaption>
                         <p class="text-xs text-gray-600">Rata-rata laporan berlayar 20–25 jam, {{ $day($start) }} – {{ $day($end) }}. HSD A/E = listrik seluruh kapal, termasuk reefer.</p>
                         <div class="mt-4 max-w-4xl space-y-3">
                             @foreach($bars as $engines => $bar)
