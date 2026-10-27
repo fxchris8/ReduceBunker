@@ -96,7 +96,7 @@ final class SpeedFuelSimulation
     }
 
     /** Laporan berlayar penuh yang sah: dasar titik normal. */
-    private function steady(array $rows): array
+    public function steady(array $rows): array
     {
         return array_values(array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && ($row['hsd_ok'] ?? true) && empty($row['me_switched']) && $row['hours_ok']
             && $row['distance_ok'] && $row['nm'] > 0 && $row['speed_used'] !== null

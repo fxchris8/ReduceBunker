@@ -54,7 +54,7 @@ class VesselPassages
         $seaRows = array_values(array_filter($assessment['rows_by_id'], fn ($row) => $row['in_period']));
 
         return [
-            'headline' => [...$this->headline($passages, $this->portDays($start, $end, $vesselId)[$vesselId] ?? 0), 'both_days' => $bothDays],
+            'headline' => [...$this->headline($passages, $this->portDays($start, $end, $vesselId)[$vesselId] ?? 0, $seaRows), 'both_days' => $bothDays],
             // Fokus At Sea: rute hanya dari laporan di laut; perjalanan tanpa laporan siang dicatat terpisah.
             'routes' => $this->routes($items->where('source_type', 'sea')->values()->all()),
             'short_trips' => $items->where('source_type', 'arrival_only')->values()->all(),
@@ -83,8 +83,8 @@ class VesselPassages
             if (collect($passages['items'])->where('source_type', 'sea')->isEmpty()) {
                 continue;
             }
-            $headline = $this->headline($passages, $portDays[$vesselId] ?? 0);
             $inPeriod = $rows->where('in_period', true)->values()->all();
+            $headline = $this->headline($passages, $portDays[$vesselId] ?? 0, $inPeriod);
             $charts = VesselEvidence::months($this->months($inPeriod), $headline['rates']);
             $fleet[] = ['id' => $vesselId, 'name' => $names[$vesselId] ?? $vesselId, 'in_master' => isset($names[$vesselId]),
                 'fleet' => $fleets[$vesselId] ?? null, ...$headline,
@@ -256,25 +256,25 @@ class VesselPassages
             'fuel_arrival' => $arrival ? round((float) $arrival->total_mfo + (float) $arrival->total_hsd, 1) : null];
     }
 
-    private function headline(array $passages, int $portDays): array
+    private function headline(array $passages, int $portDays, array $rows): array
     {
         $items = collect($passages['items']);
         $sea = $items->where('source_type', 'sea');
         $complete = $sea->where('median_eligible', true);
-        // Laju memakai semua angka sah (usul mentor): kecepatan dari semua pelayaran yang punya kecepatan, termasuk yang terpotong.
-        $speeds = $sea->pluck('speed')->filter(fn ($speed) => $speed !== null)->sort()->values();
+        // Kecepatan jelajah: laporan berlayar 20–25 jam, sama dengan kecepatan normal simulasi.
+        $speeds = collect(app(SpeedFuelSimulation::class)->steady($rows))->pluck('speed_used')->map(fn ($speed) => (float) $speed)->sort()->values();
 
         return ['routes' => $sea->map(fn ($item) => $item['origin'].'|'.$item['destination'])->unique()->count(),
             'passages' => $sea->count(), 'complete_passages' => $complete->count(),
             'short_trips' => $items->where('source_type', 'arrival_only')->count(),
-            'speed_values' => $speeds->map(fn ($speed) => (float) $speed)->all(),
+            'speed_values' => $speeds->all(),
             'sea_days' => (int) $sea->sum('days'), 'port_days' => $portDays,
             'sea_hours' => $sea->isEmpty() || $sea->contains(fn ($item) => $item['hours'] === null)
                 ? null : round((float) $sea->sum('hours'), 1),
             'sea_hours_known' => round((float) $sea->sum('hours_known'), 1),
             'hours_used_rows' => (int) $sea->sum('hours_used_rows'),
             'sea_nm_known' => round((float) $sea->sum('distance_known'), 1), 'distance_used_rows' => (int) $sea->sum('distance_used_rows'),
-            'speed' => $this->median($speeds),
+            'speed' => $speeds->median(),
             'rates' => FuelRates::of($sea->flatMap(fn ($item) => $item['rows'])),
             'excluded_rows' => (int) $sea->sum('excluded_rows'), 'noted_rows' => (int) $sea->sum('noted_rows'),
             'incomplete' => $sea->where('incomplete', true)->count(),

@@ -44,7 +44,7 @@ final class VesselEvidence
             // Hari yang diperiksa pola angkanya; di bawah MIN_FULL_DAYS halaman menyebut "belum cukup", bukan "tidak ada pola".
             'full_days' => count(array_filter($rows, fn ($row) => self::fullDay($row) && FuelRates::mainly($row, $fuel))),
             'months' => $months, 'meanings' => self::meanings($rows, $months),
-            'routes' => self::routes($vessel['routes'], $seed), 'reefer' => self::reefer($rows, $seed), 'speed' => self::speed($rows),
+            'routes' => self::routes($vessel['routes'], $seed), 'reefer' => self::reefer($rows, $seed), 'ae_reefer' => self::aeByReefer($rows), 'speed' => self::speed($rows),
             'speed_share' => self::speedShare($rows)];
     }
 
@@ -379,8 +379,9 @@ final class VesselEvidence
             $bins[$row['reefers'] === 0 ? 0 : intdiv($row['reefers'] - 1, 5) * 5 + 1][] = $hsd[$i];
         }
         ksort($bins);
+        // A/E yang jalan dari semua laporan dalam periode, sama dengan strip A/E per jumlah reefer.
         $running = [];
-        foreach ($all as $row) {
+        foreach (array_filter($rows, fn ($row) => $row['in_period']) as $row) {
             $running[$row['ae_running'] ?? 'none'][] = $row['ae_parallel_hours'] ?? null;
         }
         uksort($running, fn ($a, $b) => ($a === 'none') <=> ($b === 'none') ?: $b <=> $a);
@@ -397,6 +398,53 @@ final class VesselEvidence
                 return ['running' => $key === 'none' ? null : (int) $key, 'reports' => count($hours),
                     'parallel_hours' => $key !== 'none' && $key >= 2 && $parallel !== [] ? array_sum($parallel) / count($parallel) : null];
             }, array_keys($running), $running)];
+    }
+
+    /**
+     * A/E menurut jumlah reefer, dari semua laporan dalam periode yang mengisi "ae": reefer terbanyak tanpa paralel (ae = 1),
+     * angka 95%-nya, dan kelompok reefer mulai kapan laporan kebanyakan (> 50%) 2 A/E sampai kelompok terakhir.
+     *
+     * @return ?array{single: array{max: ?int, max_date: ?string, usual: ?int, reports: int}, parallel_from: ?string,
+     *     groups: list<array{label: string, reports: int, single: int, double: int, parallel_hours: ?float}>,
+     *     points: list<array{date: string, x: int, ae: int, parallel: ?float}>}
+     */
+    public static function aeByReefer(array $rows): ?array
+    {
+        $known = array_values(array_filter($rows, fn ($row) => $row['in_period'] && ($row['ae_running'] ?? null) !== null));
+        if ($known === []) {
+            return null;
+        }
+        $single = array_values(array_filter($known, fn ($row) => $row['ae_running'] === 1));
+        $reefers = array_map(fn ($row) => (int) $row['reefers'], $single);
+        $max = $reefers === [] ? null : max($reefers);
+        $maxDate = null;
+        foreach ($single as $row) {
+            $maxDate = (int) $row['reefers'] === $max ? $row['date'] : $maxDate;
+        }
+        $grouped = [];
+        foreach ($known as $row) {
+            $grouped[$row['reefers'] === 0 ? 0 : intdiv($row['reefers'] - 1, 5) * 5 + 1][] = $row;
+        }
+        ksort($grouped);
+        $groups = [];
+        foreach ($grouped as $from => $list) {
+            $double = array_values(array_filter($list, fn ($row) => $row['ae_running'] >= 2));
+            $hours = array_values(array_filter(array_column($double, 'ae_parallel_hours'), fn ($value) => $value !== null));
+            $groups[] = ['label' => $from === 0 ? '0' : $from.'–'.($from + 4), 'reports' => count($list), 'single' => count($list) - count($double),
+                'double' => count($double), 'parallel_hours' => $hours === [] ? null : array_sum($hours) / count($hours)];
+        }
+        $from = null;
+        foreach (array_reverse($groups) as $group) {
+            if ($group['reports'] >= $group['double'] * 2) {
+                break;
+            }
+            $from = $group['label'];
+        }
+
+        return ['single' => ['max' => $max, 'max_date' => $maxDate, 'usual' => $reefers === [] ? null : (int) floor(self::quantile($reefers, 0.95)),
+            'reports' => count($single)], 'parallel_from' => $from, 'groups' => $groups,
+            'points' => array_map(fn ($row) => ['date' => $row['date'], 'x' => (int) $row['reefers'], 'ae' => $row['ae_running'],
+                'parallel' => $row['ae_parallel_hours'] ?? null], $known)];
     }
 
     /**
