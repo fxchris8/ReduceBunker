@@ -28,6 +28,14 @@ class SpeedFuelSimulationTest extends TestCase
         $this->assertSame([5, 40.0, 0.0], [$normal['reports'], $normal['me_mfo'], $normal['me_hsd']]);
     }
 
+    public function test_normal_speed_is_the_median_and_the_mean_is_given_beside_it(): void
+    {
+        // Satu hari sangat lambat menarik rata-rata (9,0) tetapi tidak nilai tengah (10,0).
+        $normal = (new SpeedFuelSimulation)->normal(array_map(fn (float $speed) => $this->row($speed), [5.0, 10.0, 10.0, 10.0, 10.0]));
+
+        $this->assertSame([10.0, 9.0], [$normal['speed'], $normal['speed_mean']]);
+    }
+
     public function test_normal_point_leaves_out_reports_whose_hsd_is_not_valid(): void
     {
         $normal = (new SpeedFuelSimulation)->normal([...$this->week(), $this->row(10.0, ['fuel_hsd' => 24011, 'hsd_ok' => false])]);
