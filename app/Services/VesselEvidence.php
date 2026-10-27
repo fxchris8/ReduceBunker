@@ -28,6 +28,14 @@ final class VesselEvidence
     /** Tambahan BBM A/E tiap 1 reefer dihitung bila laporan tanpa reefer dan laporan bawa reefer masing-masing sedikitnya sebanyak ini. */
     public const MIN_GROUP_REPORTS = 5;
 
+    /** 2 A/E dibanding 1 A/E: hanya hari paralel sedikitnya sekian jam. Paralel lebih singkat memakai BBM A/E hampir sama dengan 1 A/E
+     * (data Okt 2025–Okt 2026: paralel ≤ 4 jam 1,05 kali, 4–20 jam 1,11 kali, ≥ 20 jam 1,78 kali rata-rata 1 A/E kapal itu). */
+    public const FULL_PARALLEL_HOURS = 20;
+
+    /** Tambahan BBM A/E tiap 1 reefer yang masuk akal (L per hari): reefer menarik ±3–10 kW dan A/E memakai ±0,27 L per kWh. Di luar ini
+     * data BBM A/E kapal itu tidak menangkap beban reefer, jadi angkanya tidak ditulis. */
+    public const PER_REEFER_RANGE = [10, 100];
+
     public const PERMUTATIONS = 999;
 
     /** Pelayaran lebih pendek dari ini (jam layar sah) tidak ikut beda antar-rute: BBM-nya banyak manuver, jadi L/NM tidak mewakili. */
@@ -255,7 +263,7 @@ final class VesselEvidence
     private static function hsdMeaning(array $rows, string $month, string $side): array
     {
         // HSD per hari = HSD mesin bantu, jadi semua hari ber-HSD sah ikut, termasuk hari mesin utama ganti BBM.
-        $days = array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && ($row['hsd_ok'] ?? true));
+        $days = array_filter($rows, fn ($row) => $row['in_period'] && $row['fuel_ok'] && ($row['hsd_ok'] ?? true) && ($row['reefer_ok'] ?? true));
         $inside = array_filter($days, fn ($row) => str_starts_with($row['date'], $month));
         $others = array_diff_key($days, $inside);
         if ($inside === [] || $others === []) {
@@ -357,7 +365,7 @@ final class VesselEvidence
      */
     public static function reefer(array $rows, int $seed): ?array
     {
-        $all = array_values(array_filter($rows, fn ($row) => self::fullDay($row) && ($row['hsd_ok'] ?? true)));
+        $all = array_values(array_filter($rows, fn ($row) => self::fullDay($row) && ($row['hsd_ok'] ?? true) && ($row['reefer_ok'] ?? true)));
         $hsd = array_map(fn ($row) => (float) ($row['fuel_ae_hsd'] ?? 0), $all);
         if (array_sum($hsd) <= 0) {
             return null;
@@ -404,22 +412,24 @@ final class VesselEvidence
     }
 
     /**
-     * A/E menurut jumlah reefer, dari semua laporan dalam periode yang mengisi "ae": reefer terbanyak tanpa paralel (ae = 1) dan saat
-     * paralel (ae ≥ 2), dengan tanggal terakhirnya. BBM A/E per konfigurasi dari laporan berlayar 20–25 jam (sama dengan grafik reefer):
-     * MFO dan HSD terpisah, laporan dengan BBM A/E 0 L (tidak tercatat di kolom A/E) tidak dihitung, dan rata-ratanya dipisah tanpa reefer
-     * dan saat bawa reefer.
+     * A/E menurut jumlah reefer, dari semua laporan dalam periode yang mengisi "ae" (tanpa laporan yang jumlah reefernya salah ketik):
+     * reefer terbanyak tanpa paralel (ae = 1) dan saat paralel (ae ≥ 2), dengan tanggal terakhirnya. BBM A/E 1 A/E dibanding 2 A/E dari
+     * laporan berlayar 20–25 jam (sama dengan grafik reefer): MFO + HSD A/E (satu mesin, kadang berganti BBM), 2 A/E = paralel sedikitnya
+     * FULL_PARALLEL_HOURS jam; laporan dengan BBM A/E 0 L (tidak tercatat di kolom A/E) dan hari genset menyala tidak dihitung.
      *
      * @return ?array{single: array{max: ?int, max_date: ?string, reports: int}, double: array{max: ?int, max_date: ?string, reports: int},
      *     groups: list<array{label: string, reports: int, single: int, double: int, parallel_hours: ?float}>,
-     *     points: list<array{date: string, x: int, ae: int, parallel: ?float}>,
-     *     fuel: array<1|2, array{reports: int, zero: int, hsd: ?float, mfo: ?float, by_reefer: array{hsd: ?array, mfo: ?array}}>}
+     *     points: list<array{date: string, x: int, ae: int, parallel: ?float}>, typos: list<array{date: string, reefers: int}>,
+     *     fuel: array{by: array<1|2, array{reports: int, mean: ?float, by_reefer: ?array}>, partial: int, genset: int, zero: int, mfo_l: float, hsd_l: float}}
      */
     public static function aeByReefer(array $rows): ?array
     {
-        $known = array_values(array_filter($rows, fn ($row) => $row['in_period'] && ($row['ae_running'] ?? null) !== null));
+        $known = array_values(array_filter($rows, fn ($row) => $row['in_period'] && ($row['ae_running'] ?? null) !== null && ($row['reefer_ok'] ?? true)));
         if ($known === []) {
             return null;
         }
+        $typos = array_values(array_map(fn ($row) => ['date' => $row['date'], 'reefers' => (int) $row['reefers']],
+            array_filter($rows, fn ($row) => $row['in_period'] && ! ($row['reefer_ok'] ?? true))));
         $single = array_values(array_filter($known, fn ($row) => $row['ae_running'] === 1));
         [$max, $maxDate] = self::mostReefers($single);
         $grouped = [];
@@ -436,20 +446,30 @@ final class VesselEvidence
         }
         $double = array_values(array_filter($known, fn ($row) => $row['ae_running'] >= 2));
         [$doubleMax, $doubleDate] = self::mostReefers($double);
-        $fuel = [];
-        foreach ([1, 2] as $engines) {
-            $days = array_values(array_filter($known, fn ($row) => ($row['ae_running'] >= 2 ? 2 : 1) === $engines && self::fullDay($row) && ($row['hsd_ok'] ?? true)));
-            $burning = array_values(array_filter($days, fn ($row) => ($row['fuel_ae_hsd'] ?? 0) + ($row['fuel_ae_mfo'] ?? 0) > 0));
-            $mean = fn (string $key) => $burning === [] || array_sum(array_column($burning, $key)) <= 0 ? null : array_sum(array_column($burning, $key)) / count($burning);
-            $fuel[$engines] = ['reports' => count($burning), 'zero' => count($days) - count($burning), 'hsd' => $mean('fuel_ae_hsd'), 'mfo' => $mean('fuel_ae_mfo')];
-            $fuel[$engines]['by_reefer'] = ['hsd' => $fuel[$engines]['hsd'] === null ? null : self::byReefer($burning, 'fuel_ae_hsd'),
-                'mfo' => $fuel[$engines]['mfo'] === null ? null : self::byReefer($burning, 'fuel_ae_mfo')];
+        $days = array_values(array_filter($known, fn ($row) => self::fullDay($row) && ($row['hsd_ok'] ?? true)));
+        $burning = array_values(array_filter(array_map(fn ($row) => $row + ['fuel_ae' => ($row['fuel_ae_hsd'] ?? 0) + ($row['fuel_ae_mfo'] ?? 0)], $days),
+            fn ($row) => $row['fuel_ae'] > 0));
+        // Hari genset menyala: sebagian listrik (sering reefer) dari genset, jadi BBM A/E tidak mewakili A/E saja (pola APE 11–13 Mar 2026: A/E 0–195 L, genset ±4.000 L).
+        $genset = count(array_filter($burning, fn ($row) => ($row['fuel_genset_hsd'] ?? 0) > 0));
+        $burning = array_values(array_filter($burning, fn ($row) => ($row['fuel_genset_hsd'] ?? 0) <= 0));
+        $engines = fn (array $row) => match (true) {
+            $row['ae_running'] === 1 => 1,
+            $row['ae_running'] >= 2 && ($row['ae_parallel_hours'] ?? 0) >= self::FULL_PARALLEL_HOURS => 2,
+            default => null,
+        };
+        $by = [];
+        foreach ([1, 2] as $count) {
+            $list = array_values(array_filter($burning, fn ($row) => $engines($row) === $count));
+            $by[$count] = ['reports' => count($list), 'mean' => $list === [] ? null : array_sum(array_column($list, 'fuel_ae')) / count($list),
+                'by_reefer' => $list === [] ? null : self::byReefer($list, 'fuel_ae')];
         }
+        $fuel = ['by' => $by, 'partial' => count(array_filter($burning, fn ($row) => $engines($row) === null)), 'genset' => $genset, 'zero' => count($days) - count($burning) - $genset,
+            'mfo_l' => (float) array_sum(array_column($burning, 'fuel_ae_mfo')), 'hsd_l' => (float) array_sum(array_column($burning, 'fuel_ae_hsd'))];
 
         return ['single' => ['max' => $max, 'max_date' => $maxDate, 'reports' => count($single)],
             'double' => ['max' => $doubleMax, 'max_date' => $doubleDate, 'reports' => count($double)], 'groups' => $groups,
             'points' => array_map(fn ($row) => ['date' => $row['date'], 'x' => (int) $row['reefers'], 'ae' => $row['ae_running'],
-                'parallel' => $row['ae_parallel_hours'] ?? null], $known), 'fuel' => $fuel];
+                'parallel' => $row['ae_parallel_hours'] ?? null], $known), 'typos' => $typos, 'fuel' => $fuel];
     }
 
     /** @return array{0: ?int, 1: ?string} reefer terbanyak dan tanggal terakhirnya */
@@ -470,7 +490,7 @@ final class VesselEvidence
      * MIN_GROUP_REPORTS laporan.
      *
      * @return array{without: ?float, without_reports: int, with: ?float, with_reports: int, reefers: ?float, per_reefer: ?float,
-     *     groups: list<array{label: string, from: int, reports: int, mean: float}>}
+     *     fixed: ?array{per_day: float, reports: int, of: int}, groups: list<array{label: string, from: int, reports: int, mean: float}>}
      */
     private static function byReefer(array $rows, string $key): array
     {
@@ -483,9 +503,14 @@ final class VesselEvidence
             $groups[$row['reefers'] === 0 ? 0 : intdiv($row['reefers'] - 1, 5) * 5 + 1][] = (float) $row[$key];
         }
         ksort($groups);
+        // Angka tetap: separuh atau lebih laporan 24 jam (sedikitnya 10) menulis BBM A/E persis sama (pola OSA 702 L = 29,25 L per jam × 24,
+        // dengan atau tanpa reefer). BBM yang diukur hampir tidak pernah sama persis tiap hari; dengan angka tetap pengaruh reefer tidak terbaca.
+        $daily = array_values(array_map(fn ($row) => round($row[$key]), array_filter($rows, fn ($row) => abs($row['hours'] - 24) < 0.01)));
+        [$value, $share] = count($daily) >= 10 ? self::mode($daily) : [null, 0.0];
 
         return $result + ['per_reefer' => min(count($with), count($without)) >= self::MIN_GROUP_REPORTS
             ? ($result['with'] - $result['without']) / $result['reefers'] : null,
+            'fixed' => $share >= self::FIXED_SHARE ? ['per_day' => $value, 'reports' => count(array_keys($daily, $value)), 'of' => count($daily)] : null,
             'groups' => array_map(fn (int $from, array $values) => ['label' => $from === 0 ? '0' : $from.'–'.($from + 4), 'from' => $from,
                 'reports' => count($values), 'mean' => array_sum($values) / count($values)], array_keys($groups), $groups)];
     }

@@ -713,15 +713,14 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSee('1 laporan dengan BBM A/E 0 L tidak dihitung')->getContent();
 
         // Titik = rata-rata tiap kelompok reefer. 1 A/E: 0 → 500 L, 1–5 → 560 L. 2 A/E: 0 → 900, 2 dan 4 → 930, 6–10 → 980 L.
-        preg_match_all('#data-ae-group="(hsd-[12]-[0-9–]+)" data-mean="([0-9]+)" data-reports="([0-9]+)"#u', $html, $points);
-        $this->assertSame(['hsd-1-0', 'hsd-1-1–5', 'hsd-2-0', 'hsd-2-1–5', 'hsd-2-6–10'], $points[1]);
+        preg_match_all('#data-ae-group="([12]-[0-9–]+)" data-mean="([0-9]+)" data-reports="([0-9]+)"#u', $html, $points);
+        $this->assertSame(['1-0', '1-1–5', '2-0', '2-1–5', '2-6–10'], $points[1]);
         $this->assertSame(['500', '560', '900', '930', '980'], $points[2]);
         $this->assertSame(['5', '25', '5', '10', '15'], $points[3]);
-        // Keterangan: laporan, rata-rata, dan tambahan tiap reefer = (bawa reefer − tanpa reefer) ÷ rata-rata reefer: (560 − 500) ÷ 3 = 20, (960 − 900) ÷ 6 = 10.
-        $this->assertMatchesRegularExpression('#data-ae-legend="hsd-1">.*?1 A/E</strong>: 30 laporan, rata-rata 550 L per hari · <strong[^>]*>\+20 L</strong> tiap 1 reefer#s', $html);
-        $this->assertMatchesRegularExpression('#data-ae-legend="hsd-2">.*?2 A/E paralel</strong>: 30 laporan, rata-rata 950 L per hari · <strong[^>]*>\+10 L</strong> tiap 1 reefer#s', $html);
-        // A/E tidak memakai MFO: tidak ada grafik MFO. Tidak ada kata pengganti angka.
-        $this->assertStringNotContainsString('data-ae-fuel="mfo"', $html);
+        // Keterangan: laporan dipakai dari semua laporan (sama dengan grafik titik di atas), rata-rata, dan tambahan tiap reefer
+        // = (bawa reefer − tanpa reefer) ÷ rata-rata reefer: (560 − 500) ÷ 3 = 20, (960 − 900) ÷ 6 = 10.
+        $this->assertMatchesRegularExpression('#data-ae-legend="1">.*?1 A/E</strong>: 30 dari 31 laporan, rata-rata 550 L per hari · <strong[^>]*>\+20 L</strong> tiap 1 reefer#s', $html);
+        $this->assertMatchesRegularExpression('#data-ae-legend="2">.*?2 A/E paralel ≥ 20 jam</strong>: 30 dari 30 laporan, rata-rata 950 L per hari · <strong[^>]*>\+10 L</strong> tiap 1 reefer#s', $html);
         $this->assertStringNotContainsString('kurang data', $html);
         $this->assertStringNotContainsString('tidak terlihat naik', $html);
         // Jalur 2 A/E juga menandai reefer terbanyaknya.
@@ -739,10 +738,52 @@ class MaritimeAnalysisPageTest extends TestCase
         }
 
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
-            ->assertSee('data-ae-group="hsd-1-0" data-mean="300" data-reports="2"', false)
-            ->assertSee('data-ae-group="hsd-1-6–10" data-mean="370" data-reports="2"', false)
-            ->assertDontSee('kurang data')->assertDontSee('data-ae-legend="hsd-2"', false)->getContent();
-        $this->assertMatchesRegularExpression('#data-ae-legend="hsd-1">.*?1 A/E</strong>: 6 laporan, rata-rata 333 L per hari</span>#s', $html);
+            ->assertSee('data-ae-group="1-0" data-mean="300" data-reports="2"', false)
+            ->assertSee('data-ae-group="1-6–10" data-mean="370" data-reports="2"', false)
+            ->assertDontSee('kurang data')->assertDontSee('data-ae-legend="2"', false)->getContent();
+        $this->assertMatchesRegularExpression('#data-ae-legend="1">.*?1 A/E</strong>: 6 dari 6 laporan, rata-rata 333 L per hari</span>#s', $html);
+    }
+
+    public function test_ae_chart_states_fixed_daily_numbers_and_leaves_out_reefer_typos_and_partial_parallel_days(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        // Pola OSA: HSD A/E 702 L di 15 dari 25 laporan 24 jam, dengan atau tanpa reefer (0–3).
+        foreach (range(1, 25) as $day) {
+            $this->day('FIX', sprintf('2026-06-%02d', $day), ['total_rf' => $day % 4, 'ae_hsd' => $day <= 15 ? 702 : 650 + 7 * $day, 'ae_mfo' => 0,
+                'raw_payload' => ['ae' => 1, 'ae_pararel_duration' => 0] + self::SAILED]);
+        }
+        // Pola PAH: satu laporan 166 reefer, laporan lain paling banyak 3.
+        $this->day('FIX', '2026-06-26', ['total_rf' => 166, 'ae_hsd' => 702, 'ae_mfo' => 0, 'raw_payload' => ['ae' => 1, 'ae_pararel_duration' => 0] + self::SAILED]);
+        // 2 A/E tetapi paralel hanya 3 jam, tanpa reefer.
+        $this->day('FIX', '2026-06-27', ['total_rf' => 0, 'ae_hsd' => 720, 'ae_mfo' => 0, 'raw_payload' => ['ae' => 2, 'ae_pararel_duration' => 3] + self::SAILED]);
+        // Genset menyala: listrik tidak hanya dari A/E, jadi tidak ikut grafik.
+        $this->day('FIX', '2026-06-28', ['total_rf' => 2, 'ae_hsd' => 300, 'ae_mfo' => 0, 'genset_consum_hsd' => 900, 'raw_payload' => ['ae' => 1, 'ae_pararel_duration' => 0] + self::SAILED]);
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            // Fakta, bukan "paling banyak 0 reefer"; 166 reefer tidak menjadi yang terbanyak.
+            ->assertSeeText('Tanpa paralel (1 A/E) paling banyak 3 reefer (23 Jun 2026). Saat paralel (2 A/E) tidak pernah membawa reefer.')
+            ->assertSeeText('Jumlah reefer janggal tidak dipakai: 166 reefer (26 Jun 2026), jauh di atas semua laporan lain kapal ini.')
+            ->assertSee('1 laporan 2 A/E yang paralel kurang dari 20 jam tidak digambar.')
+            ->assertSee('1 laporan dengan genset menyala tidak digambar: listriknya tidak hanya dari A/E.')
+            ->assertDontSee('data-ae-max2', false)->assertDontSee('data-ae-legend="2"', false)->getContent();
+        // Angka tetap ditulis sebagai fakta; tidak ada angka "tiap 1 reefer" dari data seperti ini. Rata-rata (15 × 702 + 7.935) ÷ 25 = 739 L.
+        $this->assertMatchesRegularExpression('#data-ae-legend="1">.*?1 A/E</strong>: 25 dari 26 laporan, rata-rata 739 L per hari · ditulis sama 702 L di 15 dari 25 laporan 24 jam</span>#s', $html);
+    }
+
+    public function test_ae_chart_does_not_write_a_per_reefer_number_outside_what_a_reefer_can_burn(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        // Pola ASR/PBI: bawa 3 reefer hanya +6 L per hari (+2 L per reefer), jauh di bawah yang dibutuhkan satu reefer (±20–70 L per hari).
+        foreach (range(1, 20) as $day) {
+            $this->day('FIX', sprintf('2026-06-%02d', $day), ['total_rf' => $day > 10 ? 3 : 0, 'ae_hsd' => ($day > 10 ? 706 : 700) + $day % 10, 'ae_mfo' => 0,
+                'raw_payload' => ['ae' => 1, 'ae_pararel_duration' => 0] + self::SAILED]);
+        }
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('#data-ae-legend="1">.*?1 A/E</strong>: 20 dari 20 laporan, rata-rata 708 L per hari</span>#s', $html);
     }
 
     public function test_charts_name_both_axes_with_their_units(): void
@@ -756,7 +797,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $expected = ['me_nm-y' => 'L/NM', 'me_nm-x' => 'Bulan', 'mfo_24h-y' => 'L per 24 jam', 'mfo_24h-x' => 'Bulan', 'hsd_day-y' => 'L per hari', 'hsd_day-x' => 'Bulan',
             'reefer-y' => 'HSD A/E (L per hari)', 'reefer-x' => 'Jumlah reefer per laporan', 'lanes-x' => 'Jumlah reefer per laporan',
             'speed-y' => 'Persen jam layar', 'speed-x' => 'Kecepatan (knot, dibulatkan ke knot terdekat)',
-            'aefuel-hsd-y' => 'HSD A/E (L per hari)', 'aefuel-hsd-x' => 'Jumlah reefer per laporan'];
+            'aefuel-y' => 'L per hari', 'aefuel-x' => 'Jumlah reefer per laporan'];
         $this->assertEquals($expected, array_intersect_key(array_combine($axes[1], $axes[2]), $expected));
     }
 
