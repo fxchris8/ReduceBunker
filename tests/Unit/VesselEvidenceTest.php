@@ -343,6 +343,17 @@ class VesselEvidenceTest extends TestCase
         $this->assertSame('kecepatan', $meaning['kind']);
     }
 
+    public function test_mfo_month_meaning_does_not_divide_by_zero_when_other_days_burn_no_mfo(): void
+    {
+        // Kapal yang M/E-nya pakai HSD: MFO hari lain 0, lalu satu bulan ada MFO.
+        $rows = array_merge($this->months(25.0, ['fuel_me_mfo' => 0.0, 'fuel_mfo' => 0.0, 'fuel_me_hsd' => 6000.0]),
+            $this->month('2026-08', 25.0, ['fuel_me_mfo' => 0.0, 'fuel_mfo' => 500.0, 'fuel_me_hsd' => 6000.0]));
+
+        $meaning = VesselEvidence::meanings($rows, $this->chart('mfo_24h', '2026-08', 'atas'))['mfo_24h']['2026-08'];
+
+        $this->assertSame('sedikit', $meaning['kind']);
+    }
+
     public function test_hsd_per_day_meaning_compares_auxiliary_hsd_on_every_day_including_fuel_switch_days(): void
     {
         // HSD per hari hanya mesin bantu, jadi hari mesin utama ganti ke HSD tetap ikut. Agustus mesin bantu 1.950 − 600 = 1.350 L, biasanya 900 L.

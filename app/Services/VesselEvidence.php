@@ -232,7 +232,7 @@ final class VesselEvidence
         $ratios = [];
         foreach ($inside as $day) {
             $near = array_map($value, array_filter($others, fn ($other) => abs($speed($other) - $speed($day)) <= 0.5));
-            if (count($near) >= 3) {
+            if (count($near) >= 3 && self::median($near) > 0) {
                 $ratios[] = $value($day) / self::median($near) - 1;
             }
         }
