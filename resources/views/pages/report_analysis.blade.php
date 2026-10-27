@@ -55,6 +55,27 @@
     $popoverPanel = 'absolute right-0 z-30 mt-1 w-[min(36rem,90vw)] rounded border border-gray-200 bg-white p-4 text-sm font-normal leading-relaxed text-gray-700 shadow-lg';
 @endphp
 <div id="maritime-analysis" class="mx-auto max-w-7xl space-y-5 text-gray-800">
+    @if(session('success'))
+        <div class="rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-800 flex items-center justify-between" role="alert">
+            <div class="flex items-center gap-2">
+                <svg class="h-5 w-5 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
+                </svg>
+                <span>{{ session('success') }}</span>
+            </div>
+            <a href="{{ route('fuel-baseline.index') }}" class="font-semibold text-emerald-800 underline hover:text-emerald-900 ml-4 whitespace-nowrap">
+                Lihat di Baseline Management &rarr;
+            </a>
+        </div>
+    @endif
+    @if(session('error'))
+        <div class="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800 flex items-center gap-2" role="alert">
+            <svg class="h-5 w-5 text-red-600 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.586l1.293 1.293a1 1 0 001.414-1.414L11.586 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"/>
+            </svg>
+            <span>{{ session('error') }}</span>
+        </div>
+    @endif
     <header class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-300 pb-4">
         <div>
             <h1 class="text-2xl font-bold text-gray-900">Analisis Laporan Maritim</h1>
@@ -529,14 +550,27 @@
                               title="Mesin utama terutama memakai {{ $otherFuel }} pada {{ $switchDays }}. BBM laporan itu masuk total di laut dan BBM M/E per NM, tetapi tidak ikut MFO per 24 jam, supaya ganti BBM tidak terbaca sebagai hemat.">Mesin utama pakai {{ $otherFuel }} di {{ $h['rates']['total']['switched'] }} laporan</span>
                     @endif
                 </div>
-                <details class="relative" data-calc="fuel">
-                    <summary class="{{ $popoverSummary }}">Cara hitung</summary>
-                    <ul class="{{ $popoverPanel }} space-y-2">
-                        @include('pages.partials.maritime_rate_calc', ['rates' => $h['rates'], 'meType' => $meType])
-                        <li><strong>Kisaran normal</strong> = rata-rata periode (angka di kartu) ± 2,66 × rata-rata selisih antarbulan (process behaviour chart). Bulan di luar kisaran, atau 8 bulan berturut-turut di satu sisi rata-rata, menandakan perubahan nyata; naik-turun di dalam kisaran adalah variasi biasa. Semua bulan yang punya laporan sah dihitung, walaupun hanya 1 laporan; kisaran butuh sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan.</li>
-                        <li><strong>Arti bulan di luar kisaran</strong>: tiap laporan berlayar 20–25 jam bulan itu dibanding hari kapal ini di bulan lain dengan kecepatan sama (±0,5 knot, sedikitnya 3 hari pembanding). Beda di bawah 5% = wajar karena kecepatannya; selebihnya lebih boros atau hemat. Kapal yang menulis BBM M/E dengan angka tetap dihitung dengan cara yang sama; polanya disebut di Cara hitung bagian atas (Pola angka kru). HSD per hari: bagian mesin bantu (tanpa HSD mesin utama) dibanding hari dengan jumlah reefer sama.</li>
-                    </ul>
-                </details>
+                <div class="flex items-center gap-2.5">
+                    @can('admin-access')
+                        <button type="button" onclick="openApplyBaselineModal()"
+                                class="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 transition"
+                                title="Terapkan hasil analisis kecepatan dan konsumsi BBM ke Static Baseline kapal ini">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+                                <path d="M7.707 10.293a1 1 0 10-1.414 1.414l3 3a1 1 0 001.414 0l3-3a1 1 0 00-1.414-1.414L11 11.586V6a1 1 0 10-2 0v5.586l-1.293-1.293z" />
+                                <path d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z" />
+                            </svg>
+                            Terapkan ke Baseline Management
+                        </button>
+                    @endcan
+                    <details class="relative" data-calc="fuel">
+                        <summary class="{{ $popoverSummary }}">Cara hitung</summary>
+                        <ul class="{{ $popoverPanel }} space-y-2">
+                            @include('pages.partials.maritime_rate_calc', ['rates' => $h['rates'], 'meType' => $meType])
+                            <li><strong>Kisaran normal</strong> = rata-rata periode (angka di kartu) ± 2,66 × rata-rata selisih antarbulan (process behaviour chart). Bulan di luar kisaran, atau 8 bulan berturut-turut di satu sisi rata-rata, menandakan perubahan nyata; naik-turun di dalam kisaran adalah variasi biasa. Semua bulan yang punya laporan sah dihitung, walaupun hanya 1 laporan; kisaran butuh sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan.</li>
+                            <li><strong>Arti bulan di luar kisaran</strong>: tiap laporan berlayar 20–25 jam bulan itu dibanding hari kapal ini di bulan lain dengan kecepatan sama (±0,5 knot, sedikitnya 3 hari pembanding). Beda di bawah 5% = wajar karena kecepatannya; selebihnya lebih boros atau hemat. Kapal yang menulis BBM M/E dengan angka tetap dihitung dengan cara yang sama; polanya disebut di Cara hitung bagian atas (Pola angka kru). HSD per hari: bagian mesin bantu (tanpa HSD mesin utama) dibanding hari dengan jumlah reefer sama.</li>
+                        </ul>
+                    </details>
+                </div>
             </div>
             <div class="grid grid-cols-[repeat(auto-fit,minmax(min(260px,100%),1fr))] gap-3 px-6 pt-3.5">
                 @foreach($metrics as $key => $metric)
@@ -1307,7 +1341,167 @@
                     more.addEventListener('click', function () { show(more.getAttribute('aria-expanded') !== 'true'); });
                 }
             })();
+
+            function openApplyBaselineModal() {
+                var modal = document.getElementById('applyBaselineModal');
+                if (modal) {
+                    modal.classList.remove('hidden');
+                }
+            }
+            function closeApplyBaselineModal() {
+                var modal = document.getElementById('applyBaselineModal');
+                if (modal) {
+                    modal.classList.add('hidden');
+                }
+            }
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') {
+                    closeApplyBaselineModal();
+                }
+            });
         </script>
+
+        @can('admin-access')
+            <div id="applyBaselineModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+                <div class="flex min-h-screen items-center justify-center p-4 text-center sm:p-0">
+                    <div class="fixed inset-0 bg-gray-900/50 transition-opacity" onclick="closeApplyBaselineModal()"></div>
+
+                    <div class="relative transform overflow-hidden rounded-lg bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-xl">
+                        <form method="POST" action="{{ route('report.analysis.apply-baseline') }}">
+                            @csrf
+                            <input type="hidden" name="vessel_id" value="{{ $vesselId }}">
+                            <input type="hidden" name="start_date" value="{{ $start }}">
+                            <input type="hidden" name="end_date" value="{{ $end }}">
+
+                            <div class="bg-white px-6 pt-5 pb-4">
+                                <div class="flex items-start justify-between border-b border-gray-200 pb-3">
+                                    <div>
+                                        <h3 class="text-lg font-semibold text-gray-900" id="modal-title">
+                                            Terapkan ke Baseline Management
+                                        </h3>
+                                        <p class="text-xs text-gray-500 mt-0.5">
+                                            Kapal: <span class="font-semibold text-gray-700">{{ $vesselId }} ({{ $vessels[$vesselId]->vessel_name ?? $vesselId }})</span> · Periode {{ $start }} s/d {{ $end }}
+                                        </p>
+                                    </div>
+                                    <button type="button" onclick="closeApplyBaselineModal()" class="text-gray-400 hover:text-gray-600 rounded-md p-1 focus:outline-none">
+                                        <span class="sr-only">Tutup</span>
+                                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                                        </svg>
+                                    </button>
+                                </div>
+
+                                <div class="mt-4">
+                                    <p class="text-xs text-gray-600 mb-3">
+                                        Nilai <strong>Static Baseline</strong> di bawah dihitung dari hasil analisis At Sea laporan kapal. Anda dapat memeriksa atau menyesuaikan angka sebelum disimpan ke database:
+                                    </p>
+
+                                    <div class="overflow-hidden rounded-lg border border-gray-200">
+                                        <table class="min-w-full divide-y divide-gray-200 text-sm">
+                                            <thead class="bg-gray-50 text-xs font-semibold uppercase text-gray-600">
+                                                <tr>
+                                                    <th class="px-4 py-2.5 text-left">Parameter</th>
+                                                    <th class="px-4 py-2.5 text-center text-gray-500">Saat Ini</th>
+                                                    <th class="px-2 py-2.5 text-center"></th>
+                                                    <th class="px-4 py-2.5 text-center text-blue-700 bg-blue-50/50">Nilai Baru</th>
+                                                    <th class="px-4 py-2.5 text-right text-gray-500">Satuan</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="divide-y divide-gray-100 bg-white">
+                                                <tr>
+                                                    <td class="px-4 py-2.5 font-medium text-gray-900">ME (Main Engine)</td>
+                                                    <td class="px-4 py-2.5 text-center text-gray-500 tabular-nums">{{ $currentBaseline?->static_bl_me ?? '—' }}</td>
+                                                    <td class="px-2 py-2.5 text-center text-gray-400">➔</td>
+                                                    <td class="px-3 py-2.5 text-center bg-blue-50/50">
+                                                        <input type="number" name="static_bl_me" value="{{ $recommendedBaseline['mePerHour'] ?? '' }}" min="0"
+                                                               class="w-24 text-center font-bold text-blue-700 bg-white border border-blue-300 rounded px-2 py-1 text-sm focus:ring-1 focus:ring-blue-500" required>
+                                                    </td>
+                                                    <td class="px-4 py-2.5 text-right text-xs text-gray-500">L/hours</td>
+                                                </tr>
+                                                <tr>
+                                                    <td class="px-4 py-2.5 font-medium text-gray-900">AE (Auxiliary Engine)</td>
+                                                    <td class="px-4 py-2.5 text-center text-gray-500 tabular-nums">{{ $currentBaseline?->static_bl_ae ?? '—' }}</td>
+                                                    <td class="px-2 py-2.5 text-center text-gray-400">➔</td>
+                                                    <td class="px-3 py-2.5 text-center bg-blue-50/50">
+                                                        <input type="number" name="static_bl_ae" value="{{ $recommendedBaseline['aePerHour'] ?? '' }}" min="0"
+                                                               class="w-24 text-center font-bold text-blue-700 bg-white border border-blue-300 rounded px-2 py-1 text-sm focus:ring-1 focus:ring-blue-500" required>
+                                                    </td>
+                                                    <td class="px-4 py-2.5 text-right text-xs text-gray-500">L/hours</td>
+                                                </tr>
+                                                <tr>
+                                                    <td class="px-4 py-2.5 font-medium text-gray-900">BL L/Nm</td>
+                                                    <td class="px-4 py-2.5 text-center text-gray-500 tabular-nums">{{ $currentBaseline?->bl_l_nm ?? '—' }}</td>
+                                                    <td class="px-2 py-2.5 text-center text-gray-400">➔</td>
+                                                    <td class="px-3 py-2.5 text-center bg-blue-50/50">
+                                                        <input type="number" name="bl_l_nm" value="{{ $recommendedBaseline['blNm'] ?? '' }}" min="0"
+                                                               class="w-24 text-center font-bold text-blue-700 bg-white border border-blue-300 rounded px-2 py-1 text-sm focus:ring-1 focus:ring-blue-500" required>
+                                                    </td>
+                                                    <td class="px-4 py-2.5 text-right text-xs text-gray-500">L/Nm</td>
+                                                </tr>
+                                                <tr>
+                                                    <td class="px-4 py-2.5 font-medium text-gray-900">Speed (Kecepatan)</td>
+                                                    <td class="px-4 py-2.5 text-center text-gray-500 tabular-nums">{{ $currentBaseline?->speed ?? '—' }}</td>
+                                                    <td class="px-2 py-2.5 text-center text-gray-400">➔</td>
+                                                    <td class="px-3 py-2.5 text-center bg-blue-50/50">
+                                                        <input type="number" name="speed" value="{{ $recommendedBaseline['speed'] ?? '' }}" min="0"
+                                                               class="w-24 text-center font-bold text-blue-700 bg-white border border-blue-300 rounded px-2 py-1 text-sm focus:ring-1 focus:ring-blue-500" required>
+                                                    </td>
+                                                    <td class="px-4 py-2.5 text-right text-xs text-gray-500">Knot</td>
+                                                </tr>
+                                                <tr>
+                                                    <td class="px-4 py-2.5 font-medium text-gray-900">Tipe BBM ME</td>
+                                                    <td class="px-4 py-2.5 text-center text-gray-500">{{ $currentBaseline?->me_fuel_type ?? '-' }}</td>
+                                                    <td class="px-2 py-2.5 text-center text-gray-400">➔</td>
+                                                    <td class="px-3 py-2.5 text-center bg-blue-50/50">
+                                                        <select name="me_fuel_type" class="w-24 text-center font-bold text-blue-700 bg-white border border-blue-300 rounded px-2 py-1 text-sm focus:ring-1 focus:ring-blue-500">
+                                                            <option value="MFO" {{ ($recommendedBaseline['meFuelType'] ?? 'MFO') === 'MFO' ? 'selected' : '' }}>MFO</option>
+                                                            <option value="HSD" {{ ($recommendedBaseline['meFuelType'] ?? '') === 'HSD' ? 'selected' : '' }}>HSD</option>
+                                                        </select>
+                                                    </td>
+                                                    <td class="px-4 py-2.5 text-right text-xs text-gray-500">-</td>
+                                                </tr>
+                                                <tr>
+                                                    <td class="px-4 py-2.5 font-medium text-gray-900">Tipe BBM AE</td>
+                                                    <td class="px-4 py-2.5 text-center text-gray-500">{{ $currentBaseline?->ae_fuel_type ?? '-' }}</td>
+                                                    <td class="px-2 py-2.5 text-center text-gray-400">➔</td>
+                                                    <td class="px-3 py-2.5 text-center bg-blue-50/50">
+                                                        <select name="ae_fuel_type" class="w-24 text-center font-bold text-blue-700 bg-white border border-blue-300 rounded px-2 py-1 text-sm focus:ring-1 focus:ring-blue-500">
+                                                            <option value="HSD" {{ ($recommendedBaseline['aeFuelType'] ?? 'HSD') === 'HSD' ? 'selected' : '' }}>HSD</option>
+                                                            <option value="MFO" {{ ($recommendedBaseline['aeFuelType'] ?? '') === 'MFO' ? 'selected' : '' }}>MFO</option>
+                                                        </select>
+                                                    </td>
+                                                    <td class="px-4 py-2.5 text-right text-xs text-gray-500">-</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+
+                                    @if($currentBaseline === null)
+                                        <div class="mt-3 rounded-md bg-amber-50 p-2.5 text-xs text-amber-800 border border-amber-200">
+                                            <strong>Catatan:</strong> Kapal ini belum terdaftar di Baseline Management. Data baru akan dibuatkan dengan pengaturan default (Density: {{ ($recommendedBaseline['meFuelType'] ?? 'MFO') === 'MFO' ? '950' : '850' }}, Multiplier: 2).
+                                        </div>
+                                    @endif
+                                </div>
+                            </div>
+
+                            <div class="bg-gray-50 px-6 py-3 flex items-center justify-end gap-3 rounded-b-lg border-t border-gray-200">
+                                <button type="button" onclick="closeApplyBaselineModal()"
+                                        class="rounded-md border border-gray-300 bg-white px-4 py-2 text-xs font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none">
+                                    Batal
+                                </button>
+                                <button type="submit"
+                                        class="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 focus:outline-none">
+                                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                                    </svg>
+                                    Konfirmasi & Terapkan
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        @endcan
     @endif
 </div>
 @include('pages.partials.maritime_page_styles')

@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\SyncMaritimeReports;
+use App\Models\FuelBaseline;
 use App\Services\AtSeaAssessment;
+use App\Services\BaselineFromMaritimeAnalysis;
 use App\Services\BunkerApiStatus;
 use App\Services\DailyAnomalyScan;
 use App\Services\MaritimeAnomalyExport;
@@ -47,11 +49,15 @@ class ReportAnalysisController extends Controller
         $simRoute = collect($simRoutes)->first(fn ($route) => $route['origin'].'|'.$route['destination'] === ($sim['sim_route'] ?? null), $simRoutes[0] ?? null);
         // Tombol fleet: fleet yang punya kapal ber-At Sea pada periode, ditambah fleet yang sedang dipilih.
         $present = array_map(fn ($row) => $row['fleet'] ?? 'tanpa', $fleet);
+        $currentBaseline = $vesselId ? FuelBaseline::where('vessel_id', $vesselId)->first() : null;
+        $recommendedBaseline = $vessel !== null ? app(BaselineFromMaritimeAnalysis::class)->extractMetrics($vessel['headline'], $vessel['sea_rows'] ?? []) : null;
 
         return view('pages.report_analysis', [
             'start' => $start->toDateString(), 'end' => $end->toDateString(),
             'vessels' => $vessels, 'vesselId' => $vesselId,
             'vessel' => $vessel, 'sim' => $sim,
+            'currentBaseline' => $currentBaseline,
+            'recommendedBaseline' => $recommendedBaseline,
             'simulation' => $vessel !== null && isset($sim['sim_speed']) ? app(SpeedFuelSimulation::class)->simulate($vessel['sea_rows'], (float) $sim['sim_speed']) : null,
             'simNormal' => $simNormal, 'simRoutes' => $simRoutes, 'simRoute' => $simRoute,
             'evidence' => $vessel === null ? null : VesselEvidence::of($vessel),
@@ -60,6 +66,45 @@ class ReportAnalysisController extends Controller
                 fn ($code) => in_array($code, $present, true) || $code === $fleetFilter)),
             'fleetFilter' => $fleetFilter,
         ]);
+    }
+
+    public function applyBaseline(Request $request, BaselineFromMaritimeAnalysis $service)
+    {
+        $validated = $request->validate([
+            'vessel_id' => ['required', 'string', 'max:20', 'exists:vessels,vessel_id'],
+            'start_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'end_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'static_bl_me' => ['nullable', 'integer', 'min:0'],
+            'static_bl_ae' => ['nullable', 'integer', 'min:0'],
+            'bl_l_nm' => ['nullable', 'integer', 'min:0'],
+            'speed' => ['nullable', 'integer', 'min:0'],
+            'me_fuel_type' => ['nullable', 'string', 'in:MFO,HSD'],
+            'ae_fuel_type' => ['nullable', 'string', 'in:MFO,HSD'],
+        ]);
+
+        $end = Carbon::parse($validated['end_date'] ?? today('Asia/Jakarta')->toDateString(), 'Asia/Jakarta')->endOfDay();
+        $start = Carbon::parse($validated['start_date'] ?? $end->copy()->subYear()->addDay()->toDateString(), 'Asia/Jakarta')->startOfDay();
+        $vesselId = $validated['vessel_id'];
+
+        $customValues = null;
+        if (isset($validated['static_bl_me']) || isset($validated['static_bl_ae']) || isset($validated['bl_l_nm']) || isset($validated['speed'])) {
+            $customValues = [
+                'mePerHour' => $validated['static_bl_me'] ?? null,
+                'aePerHour' => $validated['static_bl_ae'] ?? null,
+                'blNm' => $validated['bl_l_nm'] ?? null,
+                'speed' => $validated['speed'] ?? null,
+                'meFuelType' => $validated['me_fuel_type'] ?? null,
+                'aeFuelType' => $validated['ae_fuel_type'] ?? null,
+            ];
+        }
+
+        $baseline = $service->applyForVessel($vesselId, $start, $end, $customValues);
+
+        return redirect()->route('report.analysis', array_filter([
+            'vessel_id' => $vesselId,
+            'start_date' => $request->filled('start_date') ? $start->toDateString() : null,
+            'end_date' => $request->filled('end_date') ? $end->toDateString() : null,
+        ]))->with('success', "Static baseline kapal {$vesselId} berhasil diperbarui: ME {$baseline->static_bl_me} L/h, AE {$baseline->static_bl_ae} L/h, BL {$baseline->bl_l_nm} L/Nm, Speed {$baseline->speed} Knot.");
     }
 
     public function checks(Request $request, MaritimeReportService $service)
