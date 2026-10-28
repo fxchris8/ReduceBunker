@@ -293,14 +293,6 @@
                                                     $anomalies = $row['_anomalies']['value'] ?? [];
                                                     $hasAnomalies = count($anomalies) > 0;
                                                     $anomaliesJson = htmlspecialchars(json_encode($anomalies), ENT_QUOTES, 'UTF-8');
-                                                    $escJs = fn($s) => str_replace(
-                                                        ['\\', "'", "\r\n", "\r", "\n"],
-                                                        ['\\\\', "\\'", '\\n', '\\n', '\\n'],
-                                                        (string) $s
-                                                    );
-                                                    $remarksEsc    = $escJs($row['REMARKS']['value'] ?? '-');
-                                                    $deckWorkEsc   = $escJs($row['DECK DAILY WORK']['value'] ?? '-');
-                                                    $engineWorkEsc = $escJs($row['ENGINE DAILY WORK']['value'] ?? '-');
                                                 @endphp
                                                 <div class="flex items-center justify-center gap-2">
                                                     <button type="button"
@@ -327,9 +319,9 @@
                                                         {{ $row['LOAD A/E 3 (KW)']['value'] ?? 0 }},
                                                         {{ $row['LOAD A/E 4 (KW)']['value'] ?? 0 }},
                                                         {{ $row['AE PARAREL DURATION']['value'] ?? 0 }},
-                                                        "{{ $remarksEsc }}",
-                                                        "{{ $deckWorkEsc }}",
-                                                        "{{ $engineWorkEsc }}",
+                                                        "{{ $row['REMARKS']['value'] ?? '-' }}",
+                                                        "{{ $row['DECK DAILY WORK']['value'] ?? '-' }}",
+                                                        "{{ $row['ENGINE DAILY WORK']['value'] ?? '-' }}",
                                                         {{ $row['BL AE PARALLEL 2']['value'] ?? 0 }},
                                                         "{{ $row['tanggal']['value'] ?? '' }}",
                                                         "",
@@ -380,7 +372,14 @@
 
                     @if(!$isDinamis && !empty($port_sea_data ?? null))
                         @php
+                            $excludedHeaders_port_sea = [
+                                'Vessel ID', '_row_class', '_anomalies',
+                                'REMARKS', 'DECK DAILY WORK', 'ENGINE DAILY WORK',
+                                'remarks', 'deck daily work', 'engine daily work'
+                            ];
                             $compactHeaders_port_sea = array_values(array_unique(array_merge($compactHeaders_port, $compactHeaders_sea)));
+                            $portByVessel = collect($report14 ?? [])->keyBy(fn($r) => $r['Vessel ID']['value'] ?? '');
+                            $seaByVessel  = collect($report16 ?? [])->keyBy(fn($r) => $r['Vessel ID']['value'] ?? '');
                         @endphp
 
                         <div x-data="{ compact: false, search: '' }">
@@ -399,7 +398,7 @@
                                                 Vessel ID
                                             </th>
                                             @foreach($port_sea_header as $header)
-                                                @if($header !== 'Vessel ID')
+                                                @if(!in_array($header, $excludedHeaders_port_sea))
                                                     @php $isCompact = in_array($header, $compactHeaders_port_sea); @endphp
                                                     <th x-show="!compact || $el.dataset.compact === 'true'"
                                                         data-compact="{{ $isCompact ? 'true' : 'false' }}"
@@ -413,17 +412,33 @@
                                     </thead>
                                     <tbody class="divide-y divide-gray-200 bg-white text-gray-700">
                                         @foreach($port_sea_data as $index => $row)
-                                            @php $rowClass = $row['_row_class']['value'] ?? ''; @endphp
-                                            <tr x-show="search === '' || '{{ strtolower(addslashes($row['Vessel ID']['port'] ?? '')) }}'.includes(search.toLowerCase())" class="text-center hover:bg-gray-50 transition-colors {{ $rowClass ?: 'bg-white' }}">
-                                                <td class="whitespace-nowrap px-4 py-3 font-semibold text-gray-900 border-b border-r border-gray-200 sticky left-0 z-20 {{ $rowClass ?: 'bg-white' }} shadow-[1px_0_0_0_#e5e7eb]">
-                                                    {{ $row['Vessel ID']['port'] ?? '' }}
+                                            @php
+                                                $vesselPortId = $row['Vessel ID']['port'] ?? '';
+                                                $vesselSeaId  = $row['Vessel ID']['sea'] ?? '';
+                                                $pRow = $portByVessel->get($vesselPortId);
+                                                $sRow = $seaByVessel->get($vesselSeaId);
+
+                                                $portRowClass = $pRow['_row_class']['value'] ?? ($row['_row_class']['value'] ?? '');
+                                                $seaRowClass  = $sRow['_row_class']['value'] ?? ($row['_row_class']['value'] ?? '');
+
+                                                $anomaliesPort = $pRow['_anomalies']['value'] ?? ($row['_anomalies']['port']['value'] ?? []);
+                                                $hasAnomaliesPort = count($anomaliesPort) > 0;
+                                                $anomaliesJsonPort = htmlspecialchars(json_encode($anomaliesPort), ENT_QUOTES, 'UTF-8');
+
+                                                $anomaliesSea = $sRow['_anomalies']['value'] ?? ($row['_anomalies']['sea']['value'] ?? []);
+                                                $hasAnomaliesSea = count($anomaliesSea) > 0;
+                                                $anomaliesJsonSea = htmlspecialchars(json_encode($anomaliesSea), ENT_QUOTES, 'UTF-8');
+                                            @endphp
+                                            <tr x-show="search === '' || '{{ strtolower(addslashes($vesselPortId)) }}'.includes(search.toLowerCase())" class="text-center hover:bg-gray-50 transition-colors {{ $portRowClass ?: 'bg-white' }}">
+                                                <td class="whitespace-nowrap px-4 py-3 font-semibold text-gray-900 border-b border-r border-gray-200 sticky left-0 z-20 {{ $portRowClass ?: 'bg-white' }} shadow-[1px_0_0_0_#e5e7eb]">
+                                                    {{ $vesselPortId }}
                                                 </td>
                                                 @foreach ($row as $colIndex => $cell)
-                                                    @if($colIndex !== 'Vessel ID')
+                                                    @if(!in_array($colIndex, $excludedHeaders_port_sea))
                                                         @php $isCompact = in_array($colIndex, $compactHeaders_port_sea); @endphp
                                                         <td x-show="!compact || $el.dataset.compact === 'true'"
                                                             data-compact="{{ $isCompact ? 'true' : 'false' }}"
-                                                            class="whitespace-nowrap px-4 py-3 text-center border-b border-gray-200 {{ $rowClass ?: 'bg-white' }}">
+                                                            class="whitespace-nowrap px-4 py-3 text-center border-b border-gray-200 {{ $portRowClass ?: ($pRow[$colIndex]['class'] ?? '') }}">
                                                             @php
                                                                 $valPort = $cell['port'];
                                                                 $isNumPort = is_numeric($valPort);
@@ -433,16 +448,11 @@
                                                         </td>
                                                     @endif
                                                 @endforeach
-                                                <td class="whitespace-nowrap px-4 py-3 text-center border-b border-gray-200 {{ $rowClass ?: 'bg-white' }}">
-                                                    @php
-                                                        $anomaliesPort = $row['_anomalies']['port']['value'] ?? [];
-                                                        $hasAnomaliesPort = count($anomaliesPort) > 0;
-                                                        $anomaliesJsonPort = htmlspecialchars(json_encode($anomaliesPort), ENT_QUOTES, 'UTF-8');
-                                                    @endphp
+                                                <td class="whitespace-nowrap px-4 py-3 text-center border-b border-gray-200 {{ $portRowClass ?: 'bg-white' }}">
                                                     <div class="flex items-center justify-center gap-2">
                                                         <button type="button"
                                                             onclick='showDetailModal(
-                                                                "{{ ($row['Vessel ID']['port'] ?? '') }} (Port)",
+                                                                "{{ $vesselPortId }} (Port)",
                                                                 "Port & Sea",
                                                                 0,
                                                                 {{ $row['M/E HSD']['port'] ?? 0 }},
@@ -470,7 +480,7 @@
                                                         </button>
                                                         @if($hasAnomaliesPort)
                                                         <button type="button"
-                                                            onclick="showInfoModal('{{ ($row['Vessel ID']['port'] ?? '') }} (Port)', {!! $anomaliesJsonPort !!})"
+                                                            onclick="showInfoModal('{{ $vesselPortId }} (Port)', {!! $anomaliesJsonPort !!})"
                                                             class="text-blue-500 hover:text-blue-600 p-1 rounded hover:bg-blue-50 transition"
                                                             title="Info Blok Warna">
                                                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -482,16 +492,16 @@
                                                     </div>
                                                 </td>
                                             </tr>
-                                            <tr x-show="search === '' || '{{ strtolower(addslashes($row['Vessel ID']['sea'] ?? '')) }}'.includes(search.toLowerCase())" class="text-center {{ $rowClass ?: 'bg-white' }}">
-                                                <td class="px-4 py-2 text-center border border-black sticky left-0 z-20 {{ $rowClass ?: 'bg-white' }} shadow-[1px_0_0_0_#000]">
-                                                    {{ $row['Vessel ID']['sea'] ?? '' }}
+                                            <tr x-show="search === '' || '{{ strtolower(addslashes($vesselSeaId)) }}'.includes(search.toLowerCase())" class="text-center hover:bg-gray-50 transition-colors {{ $seaRowClass ?: 'bg-white' }}">
+                                                <td class="whitespace-nowrap px-4 py-3 font-semibold text-gray-900 border-b border-r border-gray-200 sticky left-0 z-20 {{ $seaRowClass ?: 'bg-white' }} shadow-[1px_0_0_0_#e5e7eb]">
+                                                    {{ $vesselSeaId }}
                                                 </td>
                                                 @foreach ($row as $colIndex => $cell)
-                                                    @if($colIndex !== 'Vessel ID')
+                                                    @if(!in_array($colIndex, $excludedHeaders_port_sea))
                                                         @php $isCompact = in_array($colIndex, $compactHeaders_port_sea); @endphp
                                                         <td x-show="!compact || $el.dataset.compact === 'true'"
                                                             data-compact="{{ $isCompact ? 'true' : 'false' }}"
-                                                            class="px-4 py-2 text-center border border-black {{ $rowClass ?: 'bg-white' }}">
+                                                            class="whitespace-nowrap px-4 py-3 text-center border-b border-gray-200 {{ $seaRowClass ?: ($sRow[$colIndex]['class'] ?? '') }}">
                                                             @php
                                                                 $valSea = $cell['sea'];
                                                                 $isNumSea = is_numeric($valSea);
@@ -501,16 +511,11 @@
                                                         </td>
                                                     @endif
                                                 @endforeach
-                                                <td class="px-4 py-2 text-center border border-black {{ $rowClass ?: 'bg-white' }}">
-                                                    @php
-                                                        $anomaliesSea = $row['_anomalies']['sea']['value'] ?? [];
-                                                        $hasAnomaliesSea = count($anomaliesSea) > 0;
-                                                        $anomaliesJsonSea = htmlspecialchars(json_encode($anomaliesSea), ENT_QUOTES, 'UTF-8');
-                                                    @endphp
+                                                <td class="whitespace-nowrap px-4 py-3 text-center border-b border-gray-200 {{ $seaRowClass ?: 'bg-white' }}">
                                                     <div class="flex items-center justify-center gap-2">
                                                         <button type="button"
                                                             onclick='showDetailModal(
-                                                                "{{ ($row['Vessel ID']['sea'] ?? '') }} (Sea)",
+                                                                "{{ $vesselSeaId }} (Sea)",
                                                                 "Port & Sea",
                                                                 {{ $row['M/E MFO']['sea'] ?? 0 }},
                                                                 {{ $row['M/E HSD']['sea'] ?? 0 }},
@@ -521,11 +526,12 @@
                                                                 {{ $row['REEFER 40"']['sea'] ?? 0 }},
                                                                 {{ $row['BL MFO']['sea'] ?? 0 }},
                                                                 {{ $row['BL HSD']['sea'] ?? 0 }},
-                                                                {{ $row['BLs REFFER']['sea'] ?? 0 }},
+                                                                {{ $row['BL REFFER']['sea'] ?? 0 }},
                                                                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                                                 "", "", "", 0,
                                                                 "", "", "", "",
                                                                 0, 0, 0, 0, 0, 0, 0,
+                                                                0,
                                                                 {!! $anomaliesJsonSea !!}
                                                             )'
                                                             class="text-yellow-500 hover:text-yellow-600 p-1 rounded hover:bg-yellow-50 transition"
@@ -537,7 +543,7 @@
                                                         </button>
                                                         @if($hasAnomaliesSea)
                                                         <button type="button"
-                                                            onclick="showInfoModal('{{ ($row['Vessel ID']['sea'] ?? '') }} (Sea)', {!! $anomaliesJsonSea !!})"
+                                                            onclick="showInfoModal('{{ $vesselSeaId }} (Sea)', {!! $anomaliesJsonSea !!})"
                                                             class="text-blue-500 hover:text-blue-600 p-1 rounded hover:bg-blue-50 transition"
                                                             title="Info Blok Warna">
                                                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
