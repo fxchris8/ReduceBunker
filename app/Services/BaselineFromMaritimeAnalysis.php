@@ -14,7 +14,7 @@ class BaselineFromMaritimeAnalysis
      *
      * @param  array<string, mixed>  $headline
      * @param  iterable<array<string, mixed>>  $rows
-     * @return array{speed: ?int, blNm: ?int, mePerHour: ?int, aePerHour: ?int, meFuelType: string, aeFuelType: string}
+     * @return array{speed: ?int, blNm: ?int, mePerHour: ?int, aePerHour: ?int, meFuelType: string, aeFuelType: string, blAe1Reefer: ?int, aeParallel2: ?int}
      */
     public function extractMetrics(array $headline, iterable $rows = []): array
     {
@@ -78,7 +78,26 @@ class BaselineFromMaritimeAnalysis
         $meFuelType = strtoupper(FuelRates::meFuel($rates));
         $aeFuelType = ($aeDayMfo > $aeDayHsd) ? 'MFO' : 'HSD';
 
-        return compact('speed', 'blNm', 'mePerHour', 'aePerHour', 'meFuelType', 'aeFuelType');
+        // 6. Beban reefer maksimum untuk 1 AE dan 2 AE paralel
+        $blAe1Reefer = null;
+        $aeParallel2 = null;
+        if (! empty($rowList)) {
+            $knownAe = array_values(array_filter($rowList, fn ($r) => ($r['in_period'] ?? true) && ($r['ae_running'] ?? null) !== null));
+            $singleList = array_values(array_filter($knownAe, fn ($r) => (int) $r['ae_running'] === 1));
+            $doubleList = array_values(array_filter($knownAe, fn ($r) => (int) $r['ae_running'] >= 2));
+
+            $singleReefers = array_map(fn ($r) => (int) ($r['reefers'] ?? 0), $singleList);
+            $doubleReefers = array_map(fn ($r) => (int) ($r['reefers'] ?? 0), $doubleList);
+
+            if ($singleReefers !== []) {
+                $blAe1Reefer = max($singleReefers);
+            }
+            if ($doubleReefers !== []) {
+                $aeParallel2 = max($doubleReefers);
+            }
+        }
+
+        return compact('speed', 'blNm', 'mePerHour', 'aePerHour', 'meFuelType', 'aeFuelType', 'blAe1Reefer', 'aeParallel2');
     }
 
     /**
@@ -117,6 +136,14 @@ class BaselineFromMaritimeAnalysis
         $meType = $metrics['meFuelType'] ?? ($existing?->me_fuel_type ?? 'MFO');
         $aeType = $metrics['aeFuelType'] ?? ($existing?->ae_fuel_type ?? 'HSD');
 
+        $blAe1Reefer = array_key_exists('bl_ae_1_reffer', $metrics)
+            ? ($metrics['bl_ae_1_reffer'] !== null && $metrics['bl_ae_1_reffer'] !== '' ? (int) $metrics['bl_ae_1_reffer'] : null)
+            : (array_key_exists('blAe1Reefer', $metrics) && $metrics['blAe1Reefer'] !== null ? (int) $metrics['blAe1Reefer'] : $existing?->bl_ae_1_reffer);
+
+        $aeParallel2 = array_key_exists('ae_parallel_2', $metrics)
+            ? ($metrics['ae_parallel_2'] !== null && $metrics['ae_parallel_2'] !== '' ? (int) $metrics['ae_parallel_2'] : null)
+            : (array_key_exists('aeParallel2', $metrics) && $metrics['aeParallel2'] !== null ? (int) $metrics['aeParallel2'] : $existing?->ae_parallel_2);
+
         $data = [
             'static_bl_me' => $staticMe,
             'static_bl_ae' => $staticAe,
@@ -124,6 +151,8 @@ class BaselineFromMaritimeAnalysis
             'speed' => $speed,
             'me_fuel_type' => $meType,
             'ae_fuel_type' => $aeType,
+            'bl_ae_1_reffer' => $blAe1Reefer,
+            'ae_parallel_2' => $aeParallel2,
         ];
 
         if ($existing === null) {

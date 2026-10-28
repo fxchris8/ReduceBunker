@@ -401,10 +401,11 @@ final class VesselEvidence
     }
 
     /**
-     * A/E menurut jumlah reefer, dari semua laporan dalam periode yang mengisi "ae": reefer terbanyak tanpa paralel (ae = 1),
-     * angka 95%-nya, dan kelompok reefer mulai kapan laporan kebanyakan (> 50%) 2 A/E sampai kelompok terakhir.
+     * A/E menurut jumlah reefer, dari semua laporan dalam periode yang mengisi "ae": reefer terbanyak tanpa paralel (ae = 1)
+     * dan saat 2 A/E paralel (ae >= 2), angka 95%-nya, dan kelompok reefer mulai kapan laporan kebanyakan (> 50%) 2 A/E sampai kelompok terakhir.
      *
-     * @return ?array{single: array{max: ?int, max_date: ?string, usual: ?int, reports: int}, parallel_from: ?string,
+     * @return ?array{single: array{max: ?int, max_date: ?string, usual: ?int, reports: int},
+     *     double: array{max: ?int, max_date: ?string, usual: ?int, reports: int}, parallel_from: ?string,
      *     groups: list<array{label: string, reports: int, single: int, double: int, parallel_hours: ?float}>,
      *     points: list<array{date: string, x: int, ae: int, parallel: ?float}>}
      */
@@ -420,6 +421,13 @@ final class VesselEvidence
         $maxDate = null;
         foreach ($single as $row) {
             $maxDate = (int) $row['reefers'] === $max ? $row['date'] : $maxDate;
+        }
+        $doubles = array_values(array_filter($known, fn ($row) => $row['ae_running'] >= 2));
+        $doubleReefers = array_map(fn ($row) => (int) $row['reefers'], $doubles);
+        $doubleMax = $doubleReefers === [] ? null : max($doubleReefers);
+        $doubleMaxDate = null;
+        foreach ($doubles as $row) {
+            $doubleMaxDate = (int) $row['reefers'] === $doubleMax ? $row['date'] : $doubleMaxDate;
         }
         $grouped = [];
         foreach ($known as $row) {
@@ -442,7 +450,10 @@ final class VesselEvidence
         }
 
         return ['single' => ['max' => $max, 'max_date' => $maxDate, 'usual' => $reefers === [] ? null : (int) floor(self::quantile($reefers, 0.95)),
-            'reports' => count($single)], 'parallel_from' => $from, 'groups' => $groups,
+            'reports' => count($single)],
+            'double' => ['max' => $doubleMax, 'max_date' => $doubleMaxDate, 'usual' => $doubleReefers === [] ? null : (int) floor(self::quantile($doubleReefers, 0.95)),
+                'reports' => count($doubles)],
+            'parallel_from' => $from, 'groups' => $groups,
             'points' => array_map(fn ($row) => ['date' => $row['date'], 'x' => (int) $row['reefers'], 'ae' => $row['ae_running'],
                 'parallel' => $row['ae_parallel_hours'] ?? null], $known)];
     }

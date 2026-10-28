@@ -80,6 +80,8 @@ class ReportAnalysisController extends Controller
             'speed' => ['nullable', 'integer', 'min:0'],
             'me_fuel_type' => ['nullable', 'string', 'in:MFO,HSD'],
             'ae_fuel_type' => ['nullable', 'string', 'in:MFO,HSD'],
+            'bl_ae_1_reffer' => ['nullable', 'integer', 'min:0'],
+            'ae_parallel_2' => ['nullable', 'integer', 'min:0'],
         ]);
 
         $end = Carbon::parse($validated['end_date'] ?? today('Asia/Jakarta')->toDateString(), 'Asia/Jakarta')->endOfDay();
@@ -87,7 +89,7 @@ class ReportAnalysisController extends Controller
         $vesselId = $validated['vessel_id'];
 
         $customValues = null;
-        if (isset($validated['static_bl_me']) || isset($validated['static_bl_ae']) || isset($validated['bl_l_nm']) || isset($validated['speed'])) {
+        if (isset($validated['static_bl_me']) || isset($validated['static_bl_ae']) || isset($validated['bl_l_nm']) || isset($validated['speed']) || array_key_exists('bl_ae_1_reffer', $validated) || array_key_exists('ae_parallel_2', $validated)) {
             $customValues = [
                 'mePerHour' => $validated['static_bl_me'] ?? null,
                 'aePerHour' => $validated['static_bl_ae'] ?? null,
@@ -95,16 +97,23 @@ class ReportAnalysisController extends Controller
                 'speed' => $validated['speed'] ?? null,
                 'meFuelType' => $validated['me_fuel_type'] ?? null,
                 'aeFuelType' => $validated['ae_fuel_type'] ?? null,
+                'bl_ae_1_reffer' => $validated['bl_ae_1_reffer'] ?? null,
+                'ae_parallel_2' => $validated['ae_parallel_2'] ?? null,
             ];
         }
 
         $baseline = $service->applyForVessel($vesselId, $start, $end, $customValues);
 
+        $reeferMsg = '';
+        if ($baseline->bl_ae_1_reffer !== null || $baseline->ae_parallel_2 !== null) {
+            $reeferMsg = ', AE 1 Reefer: '.($baseline->bl_ae_1_reffer ?? '—').', AE 2 Reefer: '.($baseline->ae_parallel_2 ?? '—');
+        }
+
         return redirect()->route('report.analysis', array_filter([
             'vessel_id' => $vesselId,
             'start_date' => $request->filled('start_date') ? $start->toDateString() : null,
             'end_date' => $request->filled('end_date') ? $end->toDateString() : null,
-        ]))->with('success', "Static baseline kapal {$vesselId} berhasil diperbarui: ME {$baseline->static_bl_me} L/h, AE {$baseline->static_bl_ae} L/h, BL {$baseline->bl_l_nm} L/Nm, Speed {$baseline->speed} Knot.");
+        ]))->with('success', "Static baseline kapal {$vesselId} berhasil diperbarui: ME {$baseline->static_bl_me} L/h, AE {$baseline->static_bl_ae} L/h, BL {$baseline->bl_l_nm} L/Nm, Speed {$baseline->speed} Knot{$reeferMsg}.");
     }
 
     public function checks(Request $request, MaritimeReportService $service)

@@ -767,9 +767,10 @@
                         @if($aeReefer)
                             @php
                                 $single = $aeReefer['single'];
+                                $doubleInfo = $aeReefer['double'] ?? null;
                                 $parallelText = match ($aeReefer['parallel_from']) { null => '', '0' => ' Kapal ini biasanya 2 A/E, juga tanpa reefer.', default => ' Mulai '.$aeReefer['parallel_from'].' reefer kapal ini biasanya paralel.' };
                             @endphp
-                            <p class="text-sm text-gray-900" data-ae-answer>@if($single['max'] === null)Tidak pernah tanpa paralel: semua laporan 2 A/E.@else Tanpa paralel (1 A/E) paling banyak <strong class="font-semibold">{{ $single['max'] }} reefer</strong> ({{ $day($single['max_date']) }}){{ $single['usual'] < $single['max'] ? '; biasanya sampai '.$single['usual'] : '' }}.@endif{{ $parallelText }}</p>
+                            <p class="text-sm text-gray-900" data-ae-answer>@if($single['max'] === null)Tidak pernah tanpa paralel: semua laporan 2 A/E.@else Tanpa paralel (1 A/E) paling banyak <strong class="font-semibold">{{ $single['max'] }} reefer</strong> ({{ $day($single['max_date']) }}){{ $single['usual'] < $single['max'] ? '; biasanya sampai '.$single['usual'] : '' }}.@endif @if($doubleInfo && $doubleInfo['max'] !== null) 2 A/E paralel paling banyak <strong class="font-semibold">{{ $doubleInfo['max'] }} reefer</strong> ({{ $day($doubleInfo['max_date']) }}).@endif{{ $parallelText }}</p>
                         @endif
                         <div>
                             <p class="text-xs font-semibold text-gray-600">A/E yang jalan (semua laporan)</p>
@@ -836,6 +837,7 @@
                         $laneX = \App\Services\ChartScale::ticks(0, max(array_column($aeReefer['points'], 'x')), 8);
                         $lx = fn (float $value) => round(\App\Services\ChartScale::share($value, 0, $laneX['hi']), 2);
                         $single = $aeReefer['single'];
+                        $doubleInfo = $aeReefer['double'] ?? null;
                         $doubles = array_filter($aeReefer['points'], fn ($point) => $point['ae'] >= 2);
                         $doubleHours = array_values(array_filter(array_column($doubles, 'parallel'), fn ($value) => $value !== null));
                         $lanes = [1 => ['name' => '1 A/E', 'note' => $single['reports'].' laporan'],
@@ -846,14 +848,18 @@
                         <p class="text-xs text-gray-600">Satu titik = satu laporan (semua laporan yang mengisi jumlah A/E).</p>
                         <div class="mt-4 grid grid-cols-[11rem_minmax(0,1fr)] gap-x-4">
                             @foreach($lanes as $lane => $laneInfo)
-                                <div class="flex flex-col justify-center {{ $lane === 1 ? 'pb-7' : '' }}">
+                                <div class="flex flex-col justify-center pb-7">
                                     <span class="text-sm font-semibold text-gray-900">{{ $laneInfo['name'] }}</span>
                                     <span class="text-xs text-gray-600">{{ $laneInfo['note'] }}</span>
                                 </div>
-                                <div class="relative {{ $lane === 1 ? 'mb-7' : '' }} h-12 rounded bg-gray-50">
+                                <div class="relative mb-7 h-12 rounded bg-gray-50">
                                     @foreach($aeReefer['points'] as $i => $point)
                                         @if(($point['ae'] >= 2 ? 2 : 1) === $lane)
-                                            @php $jitter = $lane === 1 && $point['x'] === $single['max'] && $point['date'] === $single['max_date'] ? 0 : (($i * 7919) % 7 - 3) * 5; @endphp
+                                            @php
+                                                $isMax = ($lane === 1 && $point['x'] === $single['max'] && $point['date'] === $single['max_date'])
+                                                    || ($lane === 2 && $doubleInfo && $point['x'] === $doubleInfo['max'] && $point['date'] === $doubleInfo['max_date']);
+                                                $jitter = $isMax ? 0 : (($i * 7919) % 7 - 3) * 5;
+                                            @endphp
                                             <span data-ae-dot="{{ $lane }}" data-x="{{ $point['x'] }}" title="{{ $day($point['date']) }}: {{ $point['x'] }} reefer, {{ $runningName($point['ae']) }}{{ $point['ae'] >= 2 && $point['parallel'] !== null ? ' '.$fmt($point['parallel']).' jam' : '' }}"
                                                   class="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full" style="left: {{ $lx($point['x']) }}%; top: calc(50% + {{ $jitter }}px); {{ $lane === 2 ? 'background: '.$colors['hsd'].'; opacity: .6' : 'border: 1.5px solid '.$colors['hsd'].'; background: #fff' }}"></span>
                                         @endif
@@ -865,6 +871,15 @@
                                         @if($single['usual'] < $single['max'])
                                             <span aria-hidden="true" class="absolute top-[calc(100%+6px)] h-1.5 border-x border-b border-gray-500" style="left: 0; width: {{ $lx($single['usual']) }}%"></span>
                                             <span data-ae-usual class="absolute top-[calc(100%+12px)] whitespace-nowrap text-xs text-gray-600" style="left: 0">biasanya sampai {{ $single['usual'] }}</span>
+                                        @endif
+                                    @endif
+                                    @if($lane === 2 && ($doubleInfo['max'] ?? null) !== null)
+                                        @php $nearEnd2 = $lx($doubleInfo['max']) > 75; @endphp
+                                        <span class="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-gray-900" style="left: {{ $lx($doubleInfo['max']) }}%"></span>
+                                        <span data-ae-max-2 class="absolute -top-5 whitespace-nowrap text-xs font-semibold text-gray-900 {{ $nearEnd2 ? '-translate-x-full' : '' }}" style="left: {{ $lx($doubleInfo['max']) }}%">maks {{ $doubleInfo['max'] }} · {{ $day($doubleInfo['max_date']) }}</span>
+                                        @if(($doubleInfo['usual'] ?? 0) < $doubleInfo['max'])
+                                            <span aria-hidden="true" class="absolute top-[calc(100%+6px)] h-1.5 border-x border-b border-gray-500" style="left: 0; width: {{ $lx($doubleInfo['usual']) }}%"></span>
+                                            <span data-ae-usual-2 class="absolute top-[calc(100%+12px)] whitespace-nowrap text-xs text-gray-600" style="left: 0">biasanya sampai {{ $doubleInfo['usual'] }}</span>
                                         @endif
                                     @endif
                                 </div>
@@ -1519,6 +1534,26 @@
                                                     <td class="px-4 py-2.5 text-right text-xs text-gray-500">Knot</td>
                                                 </tr>
                                                 <tr>
+                                                    <td class="px-4 py-2.5 font-medium text-gray-900">AE 1 Reefer (Max 1 AE)</td>
+                                                    <td class="px-4 py-2.5 text-center text-gray-500 tabular-nums">{{ $currentBaseline?->bl_ae_1_reffer ?? '—' }}</td>
+                                                    <td class="px-2 py-2.5 text-center text-gray-400">➔</td>
+                                                    <td class="px-3 py-2.5 text-center bg-blue-50/50">
+                                                        <input type="number" name="bl_ae_1_reffer" value="{{ $recommendedBaseline['blAe1Reefer'] ?? '' }}" min="0" placeholder="—"
+                                                               class="w-24 text-center font-bold text-blue-700 bg-white border border-blue-300 rounded px-2 py-1 text-sm focus:ring-1 focus:ring-blue-500">
+                                                    </td>
+                                                    <td class="px-4 py-2.5 text-right text-xs text-gray-500">Reefer</td>
+                                                </tr>
+                                                <tr>
+                                                    <td class="px-4 py-2.5 font-medium text-gray-900">AE 2 Reefer (Parallel)</td>
+                                                    <td class="px-4 py-2.5 text-center text-gray-500 tabular-nums">{{ $currentBaseline?->ae_parallel_2 ?? '—' }}</td>
+                                                    <td class="px-2 py-2.5 text-center text-gray-400">➔</td>
+                                                    <td class="px-3 py-2.5 text-center bg-blue-50/50">
+                                                        <input type="number" name="ae_parallel_2" value="{{ $recommendedBaseline['aeParallel2'] ?? '' }}" min="0" placeholder="—"
+                                                               class="w-24 text-center font-bold text-blue-700 bg-white border border-blue-300 rounded px-2 py-1 text-sm focus:ring-1 focus:ring-blue-500">
+                                                    </td>
+                                                    <td class="px-4 py-2.5 text-right text-xs text-gray-500">Reefer</td>
+                                                </tr>
+                                                <tr>
                                                     <td class="px-4 py-2.5 font-medium text-gray-900">Tipe BBM ME</td>
                                                     <td class="px-4 py-2.5 text-center text-gray-500">{{ $currentBaseline?->me_fuel_type ?? '-' }}</td>
                                                     <td class="px-2 py-2.5 text-center text-gray-400">➔</td>
@@ -1548,7 +1583,7 @@
 
                                     @if($currentBaseline === null)
                                         <div class="mt-3 rounded-md bg-amber-50 p-2.5 text-xs text-amber-800 border border-amber-200">
-                                            <strong>Catatan:</strong> Kapal ini belum terdaftar di Baseline Management. Data baru akan dibuatkan dengan pengaturan default (Density: {{ ($recommendedBaseline['meFuelType'] ?? 'MFO') === 'MFO' ? '950' : '850' }}, Multiplier: 2).
+                                            <strong>Catatan:</strong> Kapal ini belum terdaftar di Baseline Management. Data baru akan dibuatkan dengan pengaturan default (Density: {{ ($recommendedBaseline['meFuelType'] ?? 'MFO') === 'MFO' ? '991' : '850' }}, Multiplier: 2).
                                         </div>
                                     @endif
                                 </div>
