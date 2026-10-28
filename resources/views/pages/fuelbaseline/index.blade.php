@@ -216,74 +216,74 @@
             </form>
 
             <div class="overflow-x-auto overflow-y-auto max-h-[80vh]" id="tableWrapper">
-                <table class="w-full text-sm text-center border border-gray-200 rounded">
-                    <thead class="bg-gray-100 text-gray-700 sticky top-0 z-10">
+                <table id="baselineTable" class="border-separate border-spacing-0 border-t border-l border-gray-300 w-full text-sm text-center rounded">
+                    <thead class="bg-gray-100 text-gray-700 sticky top-0 z-20">
                         <tr>
-                            <th rowspan="2" class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs align-middle">Vessel Code</th>
-                            <th rowspan="2" class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs align-middle">Vessel Name</th>
-                            <th rowspan="2" class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs align-middle">ME Fuel Type</th>
-                            <th rowspan="2" class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs align-middle">AE Fuel Type</th>
-                            <th colspan="7" class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs text-center">Static Baseline</th>
-                            <th colspan="2" class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs text-center">Dynamic Baseline</th>
-                            <th rowspan="2" class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs align-middle">Density</th>
-                            <th rowspan="2" class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs align-middle">Speed (Knot)</th>
-                            <th rowspan="2" class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs align-middle">Last Updated</th>
+                            <th rowspan="2" class="sticky left-0 z-30 bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs align-middle">Vessel Code</th>
+                            <th rowspan="2" class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs align-middle">Vessel Name</th>
+                            <th rowspan="2" class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs align-middle">ME Fuel Type</th>
+                            <th rowspan="2" class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs align-middle">AE Fuel Type</th>
+                            <th colspan="7" class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs text-center">Static Baseline</th>
+                            <th colspan="2" class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs text-center">Dynamic Baseline</th>
+                            <th rowspan="2" class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs align-middle">Density</th>
+                            <th rowspan="2" class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs align-middle">Speed (Knot)</th>
+                            <th rowspan="2" class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs align-middle">Last Updated</th>
                             @can('admin-access')
-                            <th rowspan="2" class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs align-middle">Actions</th>
+                            <th rowspan="2" class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs align-middle">Actions</th>
                             @endcan
                         </tr>
                         <tr>
-                            <th class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs">ME (L/Hours)</th>
-                            <th class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs">AE (L/Hours)</th>
-                            <th class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs">AE 1 Reefer</th>
-                            <th class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs">AE 2 Reefer (Parallel)</th>
-                            <th class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs">BL L/Nm</th>
-                            <th class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs">Safety Stock ME/Day</th>
-                            <th class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs">Safety Stock AE/Day</th>
-                            <th class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs">ME (L/Hours)</th>
-                            <th class="px-4 py-3 border border-gray-200 uppercase tracking-wide text-xs">Safety Stock ME/Day</th>
+                            <th class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs">ME (L/Hours)</th>
+                            <th class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs">AE (L/Hours)</th>
+                            <th class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs">BL 1 AE Reefer</th>
+                            <th class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs">BL 2 AE Reefer (Parallel)</th>
+                            <th class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs">BL L/Nm</th>
+                            <th class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs">Safety Stock ME/Day</th>
+                            <th class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs">Safety Stock AE/Day</th>
+                            <th class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs">ME (L/Hours)</th>
+                            <th class="bg-gray-100 border-r border-b border-gray-300 px-4 py-3 uppercase tracking-wide text-xs">Safety Stock ME/Day</th>
                         </tr>
                     </thead>
 
                     <tbody class="divide-y divide-gray-200">
                         @forelse($fuelBaselines as $baseline)
                             <tr class="odd:bg-white even:bg-gray-50 hover:bg-blue-50">
-                                <td class="px-4 py-3 border border-gray-200 font-semibold">
+                                <td class="sticky left-0 z-10 bg-inherit border-r border-b border-gray-200 px-4 py-3 font-semibold">
                                     {{ $baseline->vessel->vessel_id }}
                                 </td>
-                                <td class="px-4 py-3 border border-gray-200 text-left">
+                                <td class="border-r border-b border-gray-200 px-4 py-3 text-left">
                                     {{ $baseline->vessel->vessel_name }}
                                 </td>
-                                <td class="px-4 py-3 border border-gray-200">
+                                <td class="border-r border-b border-gray-200 px-4 py-3">
                                     {{ $baseline->me_fuel_type ?? '-' }}
                                 </td>
-                                <td class="px-4 py-3 border border-gray-200">
+                                <td class="border-r border-b border-gray-200 px-4 py-3">
                                     {{ $baseline->ae_fuel_type ?? '-' }}
                                 </td>
 
                                 {{-- Static Baseline --}}
-                                <td class="px-4 py-3 border border-gray-200">
+                                <td class="border-r border-b border-gray-200 px-4 py-3">
                                     {{ $baseline->static_bl_me }}
                                 </td>
-                                <td class="px-4 py-3 border border-gray-200">
+                                <td class="border-r border-b border-gray-200 px-4 py-3">
                                     {{ $baseline->static_bl_ae }}
                                 </td>
-                                <td class="px-4 py-3 border border-gray-200">
+                                <td class="border-r border-b border-gray-200 px-4 py-3">
                                     {{ $baseline->bl_ae_1_reffer ?? '-' }}
                                 </td>
-                                <td class="px-4 py-3 border border-gray-200">
+                                <td class="border-r border-b border-gray-200 px-4 py-3">
                                     {{ $baseline->ae_parallel_2 ?? '-' }}
                                 </td>
-                                <td class="px-4 py-3 border border-gray-200">
+                                <td class="border-r border-b border-gray-200 px-4 py-3">
                                     {{ $baseline->bl_l_nm ?? '-' }}
                                 </td>
-                                 <td class="px-4 py-3 border border-gray-200 font-semibold">
+                                 <td class="border-r border-b border-gray-200 px-4 py-3 font-semibold">
                                     {{ $baseline->ss_me }}
                                     <span class="text-xs text-gray-400 font-normal">
                                         ({{ $baseline->ss_multiplier_me }}x)
                                     </span>
                                 </td>
-                                <td class="px-4 py-3 border border-gray-200 font-semibold">
+                                <td class="border-r border-b border-gray-200 px-4 py-3 font-semibold">
                                     {{ $baseline->ss_ae }}
                                     <span class="text-xs text-gray-400 font-normal">
                                         ({{ $baseline->ss_multiplier_ae }}x)
@@ -291,10 +291,10 @@
                                 </td>
 
                                 {{-- Dynamic Baseline --}}
-                                <td class="px-4 py-3 border border-gray-200">
+                                <td class="border-r border-b border-gray-200 px-4 py-3">
                                     {{ $baseline->dynamic_bl_me }}
                                 </td>
-                                <td class="px-4 py-3 border border-gray-200 font-semibold">
+                                <td class="border-r border-b border-gray-200 px-4 py-3 font-semibold">
                                     {{ $baseline->ss_bl_me_dynamic }}
                                     <span class="text-xs text-gray-400 font-normal">
                                         ({{ $baseline->ss_multiplier_me_dynamic }}x)
@@ -302,17 +302,17 @@
                                 </td>
 
                                 {{-- Other --}}
-                                <td class="px-4 py-3 border border-gray-200">
+                                <td class="border-r border-b border-gray-200 px-4 py-3">
                                     {{ $baseline->density }}
                                 </td>
-                                <td class="px-4 py-3 border border-gray-200">
+                                <td class="border-r border-b border-gray-200 px-4 py-3">
                                     {{ $baseline->speed }}
                                 </td>
-                                <td class="px-4 py-3 border border-gray-200 text-gray-500 text-xs">
+                                <td class="border-r border-b border-gray-200 px-4 py-3 text-gray-500 text-xs">
                                     {{ ($baseline->updated_at ?? $baseline->created_at)?->format('d M Y H:i') ?? '-' }}
                                 </td>
                                 @can('admin-access')
-                                <td class="px-4 py-3 border border-gray-200">
+                                <td class="border-r border-b border-gray-200 px-4 py-3">
                                     <div class="flex justify-center gap-2">
                                         <a href="{{ route('fuel-baseline.edit', $baseline) }}"
                                            class="text-yellow-500 hover:text-yellow-600 p-1 rounded hover:bg-yellow-50 transition"
