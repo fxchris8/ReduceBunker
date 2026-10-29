@@ -59,6 +59,7 @@ final class VesselEvidence
             "routes" => self::routes($vessel["routes"], $seed),
             "reefer" => self::reefer($rows, $seed),
             "ae_reefer" => self::aeByReefer($rows),
+            "ae_p95" => self::aeP95($rows),
             "speed" => self::speed($rows),
             "speed_share" => self::speedShare($rows),
         ];
@@ -911,6 +912,43 @@ final class VesselEvidence
         }
 
         return [$max, $date];
+    }
+
+    /**
+     * Angka 95% reefer untuk 1 A/E dan 2 A/E paralel, dengan maksimumnya sebagai pembanding; laporan reefer salah ketik tidak ikut.
+     *
+     * @return ?array{single: array{p95: ?int, max: ?int, reports: int}, double: array{p95: ?int, max: ?int, reports: int}}
+     */
+    public static function aeP95(array $rows): ?array
+    {
+        $known = array_filter(
+            $rows,
+            fn($row) => $row["in_period"] &&
+                ($row["ae_running"] ?? null) !== null &&
+                ($row["reefer_ok"] ?? true),
+        );
+        if ($known === []) {
+            return null;
+        }
+        $summary = function (callable $keep) use ($known) {
+            $reefers = array_values(
+                array_map(
+                    fn($row) => (int) $row["reefers"],
+                    array_filter($known, $keep),
+                ),
+            );
+
+            return [
+                "p95" => self::usualReefers($reefers),
+                "max" => $reefers === [] ? null : max($reefers),
+                "reports" => count($reefers),
+            ];
+        };
+
+        return [
+            "single" => $summary(fn($row) => $row["ae_running"] === 1),
+            "double" => $summary(fn($row) => $row["ae_running"] >= 2),
+        ];
     }
 
     /** Angka 95%: 95% laporan membawa reefer sebanyak ini atau kurang, jadi satu hari ganjil tidak menaikkannya. */

@@ -902,6 +902,28 @@
                         </table>
                     </figure>
                 @endif
+                @if($ev['ae_p95'])
+                    @php
+                        $p95Cards = [1 => ['name' => '1 A/E', 'info' => $ev['ae_p95']['single']], 2 => ['name' => '2 A/E paralel', 'info' => $ev['ae_p95']['double']]];
+                    @endphp
+                    <div class="mt-6 border-t border-gray-100 pt-5" role="group" aria-labelledby="ae-p95-title" data-ae-p95>
+                        <h3 id="ae-p95-title" class="text-sm font-semibold text-gray-900">Persentil 95% A/E reefer (Batas Beban Normal)</h3>
+                        <p class="text-xs text-gray-600">Batas muatan reefer harian yang mencakup 95% hari pelayaran normal kapal.</p>
+                        <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                            @foreach($p95Cards as $engines => $card)
+                                <div class="rounded border border-gray-200 px-4 py-3" data-ae-p95-card="{{ $engines }}">
+                                    <p class="text-sm font-semibold text-gray-900">{{ $card['name'] }}</p>
+                                    @if($card['info']['p95'] === null)
+                                        <p class="mt-1 text-sm text-gray-600">Tidak ada laporan dengan konfigurasi ini.</p>
+                                    @else
+                                        <p class="mt-1"><span class="text-3xl font-semibold tracking-tight tabular-nums text-gray-900" data-ae-p95-value>{{ $card['info']['p95'] }}</span> <span class="text-sm text-gray-700">reefer</span></p>
+                                        <p class="text-xs text-gray-600">Dalam 95% hari pelayaran (dari {{ $card['info']['reports'] }} laporan), kapal membawa {{ $card['info']['p95'] }} reefer atau kurang. Muatan tertinggi yang pernah tercatat: {{ $card['info']['max'] }} reefer.</p>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
                 @if($aeReefer && ($aeReefer['fuel']['hsd_share'] ?? 1) < 0.9)
                     <p class="mt-6 border-t border-gray-100 pt-5 text-sm text-gray-700" data-ae-mfo>A/E kapal ini juga memakai MFO ({{ $fmt(100 * (1 - $aeReefer['fuel']['hsd_share']), 0) }}% dari BBM A/E di laporan berlayar 20–25 jam), jadi HSD A/E saja tidak mewakili dan 1 A/E dibanding 2 A/E tidak ditampilkan.</p>
                 @elseif($aeReefer && $aeReefer['fuel'][1]['reports'] + $aeReefer['fuel'][2]['reports'] > 0)

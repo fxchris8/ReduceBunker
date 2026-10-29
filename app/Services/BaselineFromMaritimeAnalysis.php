@@ -107,7 +107,7 @@ class BaselineFromMaritimeAnalysis
         $meFuelType = strtoupper(FuelRates::meFuel($rates));
         $aeFuelType = $aeDayMfo > $aeDayHsd ? "MFO" : "HSD";
 
-        // 6. Reefer yang biasa untuk 1 AE dan 2 AE paralel (angka 95%, tanpa laporan reefer salah ketik)
+        // 6. Beban reefer maksimum untuk 1 AE dan 2 AE paralel
         $blAe1Reefer = null;
         $aeParallel2 = null;
         if (!empty($rowList)) {
@@ -115,7 +115,6 @@ class BaselineFromMaritimeAnalysis
                 array_filter(
                     $rowList,
                     fn($r) => ($r["in_period"] ?? true) &&
-                        ($r["reefer_ok"] ?? true) &&
                         ($r["ae_running"] ?? null) !== null,
                 ),
             );
@@ -135,8 +134,12 @@ class BaselineFromMaritimeAnalysis
                 $doubleList,
             );
 
-            $blAe1Reefer = VesselEvidence::usualReefers($singleReefers);
-            $aeParallel2 = VesselEvidence::usualReefers($doubleReefers);
+            if ($singleReefers !== []) {
+                $blAe1Reefer = max($singleReefers);
+            }
+            if ($doubleReefers !== []) {
+                $aeParallel2 = max($doubleReefers);
+            }
         }
 
         return compact(
