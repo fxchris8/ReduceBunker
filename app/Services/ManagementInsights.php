@@ -76,7 +76,7 @@ class ManagementInsights
             'total' => $rows->count(),
             'voyage_numbers' => $voyageNumbers,
             'voyage_number_note' => 'Nomor voyage sumber tidak bisa dibandingkan antar kapal dan dapat mencakup beberapa perjalanan antarpelabuhan. '
-                .'Format yang dikenali dinormalisasi; tahun yang tidak ditulis diasumsikan dari tanggal keberangkatan. '
+                .'Format yang dikenali dinormalisasi. Tahun yang tidak ditulis diasumsikan dari tanggal keberangkatan. '
                 .'Format lain disimpan apa adanya, tanpa mengarang urutan.',
         ];
     }
@@ -146,7 +146,7 @@ class ManagementInsights
             'rob_revisions' => $robRevisions,
             'bearing_temperatures' => $bearings,
             'oil_topups_l' => round($oilTopups, 1),
-            'note' => 'Singkatan ini belum dikenali, bukan berarti catatan kru salah; catatan lengkap tetap bisa dibaca pada laporan sumber.',
+            'note' => 'Singkatan ini belum dikenali. Catatan lengkapnya tetap bisa dibaca pada laporan sumber.',
         ];
     }
 

@@ -74,7 +74,7 @@
 
     <details id="other-documents" class="rounded border border-gray-200 bg-white p-5">
         <summary class="cursor-pointer text-lg font-bold">Data pendukung (bukan At Sea): stok BBM, laporan tiba, berangkat, dan catatan kru</summary>
-        <p class="mt-2 text-sm text-gray-600">Pemeriksaan ini di luar analisis At Sea. Stok BBM dibandingkan antara laporan At Sea dan In Port, sedangkan laporan tiba, laporan berangkat, dan catatan kru diperiksa sebagai dokumen tersendiri. Analisis kapal tidak memakai angka laporan tiba; laporan tiba hanya menjadi pembanding.</p>
+        <p class="mt-2 text-sm text-gray-600">Pemeriksaan ini di luar analisis At Sea. Stok BBM dibandingkan antara laporan At Sea dan In Port, sedangkan laporan tiba, laporan berangkat, dan catatan kru diperiksa sebagai dokumen tersendiri. Analisis kapal tidak memakai angka laporan tiba. Laporan tiba hanya menjadi pembanding.</p>
         @if($resumeFilters['fleet'] !== null && $resumeFilters['vessel_id'] === null)
             <p class="mt-2 text-sm font-semibold text-amber-800">Bagian ini masih berisi semua kapal. Pilih satu kapal untuk menyaringnya.</p>
         @endif
@@ -358,7 +358,7 @@
                     <p>Pengambilan {{ $syncRun->from_date }} s/d {{ $syncRun->to_date }} · <span id="sync-state">{{ ['queued' => 'Menunggu giliran', 'running' => 'Sedang mengambil data', 'done' => 'Selesai', 'partial' => 'Selesai, sebagian belum berhasil', 'failed' => 'Berhenti, lihat keterangan'][$syncRun->status] ?? $syncRun->status }}</span></p>
                     <p id="sync-message" class="mt-1">{{ $syncRun->message }}</p>
                     <progress id="sync-progress" class="mt-2 w-full" value="{{ $syncRun->processed_documents }}" max="{{ (\Carbon\Carbon::parse($syncRun->from_date)->diffInDays(\Carbon\Carbon::parse($syncRun->to_date)) + 1) * 4 }}"></progress>
-                    <p class="mt-1 text-xs text-gray-600">Progres menghitung laporan yang sudah diperiksa, termasuk yang gagal; hasil di bawah memisahkan yang berhasil dan yang gagal. Kalau statusnya lama menunggu, worker mungkin sedang tidak berjalan.</p>
+                    <p class="mt-1 text-xs text-gray-600">Progres menghitung laporan yang sudah diperiksa, termasuk yang gagal. Hasil di bawah memisahkan yang berhasil dan yang gagal. Kalau statusnya lama menunggu, worker mungkin sedang tidak berjalan.</p>
                 </div>
             @endif
         </details>

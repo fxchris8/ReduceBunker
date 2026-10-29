@@ -763,7 +763,7 @@ class MaritimeAnalysisPageTest extends TestCase
         preg_match_all('#data-ae-p95-value>([0-9]+)<#', $html, $values);
         $this->assertSame(['5', '10'], $values[1]);
         $this->assertStringContainsString('Dari 31 laporan, 95% membawa 5 reefer atau kurang. Muatan terbanyak 5 reefer.', $html);
-        $this->assertStringContainsString('kapasitas A/E tidak dihitung di sini', $html);
+        $this->assertStringContainsString('muatan reefer. Kapasitas A/E tidak dihitung di sini', $html);
         $this->assertStringNotContainsString('Batas Beban Normal', $html);
     }
 

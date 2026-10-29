@@ -144,7 +144,7 @@ class IntervalVoyageMatcher
             } elseif ($hours > $atSea + 240) {
                 $status = self::PAIRED_SUSPICIOUS;
                 $note = 'Selang waktu menunjuk keberangkatan ini, tetapi ada '.$this->num($hours - $atSea)
-                    .' jam menunggu di pelabuhan — jauh di luar jeda yang wajar. '
+                    .' jam menunggu di pelabuhan, jauh lebih lama dari jeda yang wajar. '
                     .'Kemungkinan ada keberangkatan yang belum terekam di antaranya.';
             }
         } elseif ($hours > 24 * 45) {

@@ -433,7 +433,7 @@ class VesselEvidenceTest extends TestCase
 
         $meaning = VesselEvidence::meanings($rows, $this->chart('me_nm', '2026-09', 'atas'))['me_nm']['2026-09'];
 
-        $this->assertSame(['kecepatan', 'di atas kisaran normal, padahal kapal berlayar lebih lambat (rata-rata 8,0 knot; bulan lain 9,2 knot)'], [$meaning['kind'], $meaning['text']]);
+        $this->assertSame(['kecepatan', 'di atas kisaran normal, padahal kapal berlayar lebih lambat (rata-rata 8,0 knot, sedangkan bulan lain 9,2 knot)'], [$meaning['kind'], $meaning['text']]);
     }
 
     public function test_a_few_odd_days_do_not_make_a_month_read_as_more_fuel_at_the_same_speed(): void
@@ -484,7 +484,7 @@ class VesselEvidenceTest extends TestCase
 
         $meaning = VesselEvidence::meanings($rows, $this->chart('hsd_day', '2026-09', 'atas'))['hsd_day']['2026-09'];
 
-        $this->assertSame(['reefer', 'HSD naik karena reefer lebih banyak (sampai 7; bulan lain paling banyak 4)'], [$meaning['kind'], $meaning['text']]);
+        $this->assertSame(['reefer', 'HSD naik karena reefer lebih banyak (sampai 7, sedangkan bulan lain paling banyak 4)'], [$meaning['kind'], $meaning['text']]);
     }
 
     public function test_a_few_odd_days_do_not_make_auxiliary_hsd_read_as_more_fuel_at_the_same_reefer_count(): void

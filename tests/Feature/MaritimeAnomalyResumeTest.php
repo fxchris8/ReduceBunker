@@ -191,7 +191,7 @@ class MaritimeAnomalyResumeTest extends TestCase
         $this->get('/report-analysis/checks?'.$this->query())->assertOk()
             ->assertSeeInOrder(['Dibetulkan otomatis', 'data-anomaly-type="dugaan_kumulatif"', 'jam dan jarak dihitung per hari',
                 'Tidak dipakai di hitungan', 'data-anomaly-type="jeda_laporan"', 'pelayaran itu tidak ikut nilai tengah per pelayaran',
-                'Hanya speed yang tidak dipakai', 'data-anomaly-type="speed_nol_berjarak"', 'speed tidak dipakai; BBM, jam, dan jarak tetap'], false);
+                'Hanya speed yang tidak dipakai', 'data-anomaly-type="speed_nol_berjarak"', 'speed tidak dipakai, tetapi BBM, jam, dan jarak tetap dipakai'], false);
     }
 
     public function test_versions_section_names_late_reports_that_were_moved_back(): void

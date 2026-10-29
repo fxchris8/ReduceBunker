@@ -21,15 +21,15 @@ class AtSeaAssessment
             'meaning' => 'Dari satu laporan ke laporan berikutnya, jam naik sekitar 24 (22–26) dan jaraknya ikut naik. Polanya seperti total sejak berangkat, bukan angka per hari.',
             'treatment' => 'Jam dan jarak diambil selisihnya dengan laporan sebelumnya, lalu dipakai. Laporan pertama dipakai apa adanya kalau tidak lebih dari 25 jam. Speed tetap dipakai, dan angka tertulis tidak diubah.'],
         'speed_nol_berjarak' => ['label' => 'Speed tertulis 0, padahal ada jarak dan jam', 'short' => 'Speed 0', 'threshold' => null, 'unit' => null,
-            'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
+            'group' => 'speed', 'effect' => 'speed tidak dipakai, tetapi BBM, jam, dan jarak tetap dipakai',
             'meaning' => 'Kolom speed berisi 0, padahal jarak dan jam terisi, jadi kapal sebenarnya bergerak.',
-            'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai; jarak ÷ jam hanya ditampilkan sebagai pembanding, tidak menggantikan speed.'],
+            'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai. Jarak ÷ jam hanya ditampilkan sebagai pembanding, tidak menggantikan speed.'],
         'kecepatan_tidak_konsisten' => ['label' => 'Speed tertulis tidak cocok dengan jarak ÷ jam', 'short' => 'Speed ≠ jarak ÷ jam', 'threshold' => .5, 'unit' => 'knot',
-            'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
+            'group' => 'speed', 'effect' => 'speed tidak dipakai, tetapi BBM, jam, dan jarak tetap dipakai',
             'meaning' => 'Speed tertulis berbeda lebih dari 0,5 knot dari jarak ÷ jam di laporan yang sama.',
             'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai karena belum jelas angka mana yang benar.'],
         'durasi_pendek' => ['label' => 'Laporan kurang dari 1 jam', 'short' => '<1 jam', 'threshold' => 1, 'unit' => 'jam',
-            'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
+            'group' => 'speed', 'effect' => 'speed tidak dipakai, tetapi BBM, jam, dan jarak tetap dipakai',
             'meaning' => 'Laporan hanya mencakup kurang dari satu jam berlayar, biasanya sesaat setelah berangkat.',
             'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai supaya rata-rata tidak terseret.'],
         'jeda_laporan' => ['label' => 'Tanggal tanpa laporan', 'short' => 'Tanggal kosong', 'threshold' => null, 'unit' => null,
@@ -93,7 +93,7 @@ class AtSeaAssessment
             'meaning' => 'Jumlah reefer pada satu laporan lebih dari 2 kali jumlah terbanyak di semua laporan lain kapal itu pada periode yang dipilih, dan selisihnya sedikitnya 15 (perlu sedikitnya 20 laporan). Reefer yang memang dimuat tetap muncul di laporan berikutnya selama pelayaran, jadi angka yang muncul sekali saja biasanya salah ketik, misalnya 166 untuk 6.',
             'treatment' => 'Tetap dihitung 1 hari dengan BBM, jam, dan jaraknya. Jumlah reefer laporan itu tidak dipakai di bagian A/E dan reefer.'],
         'kecepatan_di_luar_rentang' => ['label' => 'Speed di luar 1–25 knot', 'short' => 'Speed di luar batas', 'threshold' => [1, 25], 'unit' => 'knot',
-            'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
+            'group' => 'speed', 'effect' => 'speed tidak dipakai, tetapi BBM, jam, dan jarak tetap dipakai',
             'meaning' => 'Speed tertulis di bawah 1 knot atau di atas 25 knot. Kapal yang memang berhenti (speed 0 dan jarak 0) tidak ditandai.',
             'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai.'],
         'data_tidak_lengkap' => ['label' => 'Isian kosong', 'short' => 'Isian kosong', 'threshold' => null, 'unit' => null,
@@ -103,7 +103,7 @@ class AtSeaAssessment
         'nilai_negatif' => ['label' => 'Angka negatif', 'short' => 'Negatif', 'threshold' => 0, 'unit' => null,
             'group' => 'tidak_dipakai', 'effect' => 'angka negatif tidak dipakai',
             'meaning' => 'Ada isian jam, jarak, speed, atau BBM yang bertanda minus.',
-            'treatment' => 'Tetap dihitung 1 hari. Jam, jarak, atau speed yang negatif tidak dipakai; BBM tetap seperti tertulis.'],
+            'treatment' => 'Tetap dihitung 1 hari. Jam, jarak, atau speed yang negatif tidak dipakai. BBM tetap seperti tertulis.'],
     ];
 
     private const OVER_LONG = 'Jam layar lebih dari 25 jam.';
@@ -336,7 +336,7 @@ class AtSeaAssessment
             if ($late !== null && $row['id'] < 0 && isset($rows[-$row['id']])) {
                 $sent = $late['sent'] === null ? '' : ' (dikirim '.Carbon::parse($late['sent'])->setTimezone('Asia/Jakarta')->format('j-n H.i').' WIB)';
                 $this->finding($findings, $rows, 'laporan_telat', $late['pair'], $late,
-                    'Laporan '.$row['date'].$sent.' tersimpan sebagai versi lama laporan '.$late['stored_date'].'; dikembalikan ke '.$row['date']
+                    'Laporan '.$row['date'].$sent.' tersimpan sebagai versi lama laporan '.$late['stored_date'].'. Laporan ini dikembalikan ke '.$row['date']
                     .' karena sisa jarak turun '.$this->num($late['drop']).' NM, sama dengan jarak '.$late['stored_date'].' ('.$this->num($late['distance']).' NM).');
             }
         }
@@ -575,7 +575,7 @@ class AtSeaAssessment
                     'departure_at' => $from, 'arrival_at' => $to, 'at_sea_routes' => $routes],
                 'Laporan tiba mencatat '.$arrival['departure_port'].' → '.$arrival['destination'].' (berangkat '.substr($from, 0, 16)
                 .', tiba '.substr($to, 0, 16).'), tetapi laporan At Sea di antara keduanya menulis '
-                .implode('; ', array_map(fn ($route) => str_replace('|', ' → ', $route), $routes)).'.');
+                .implode(', lalu ', array_map(fn ($route) => str_replace('|', ' → ', $route), $routes)).'.');
         }
     }
 

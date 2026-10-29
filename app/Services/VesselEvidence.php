@@ -406,7 +406,7 @@ final class VesselEvidence
                     ($now < $usual ? "lambat" : "cepat") .
                     " (rata-rata " .
                     self::num($now, 1) .
-                    " knot; bulan lain " .
+                    " knot, sedangkan bulan lain " .
                     self::num($usual, 1) .
                     " knot)",
             ];
@@ -457,7 +457,7 @@ final class VesselEvidence
                 "text" =>
                     "HSD naik karena reefer lebih banyak (sampai " .
                     $most .
-                    "; bulan lain paling banyak " .
+                    ", sedangkan bulan lain paling banyak " .
                     $usualMost .
                     ")",
             ];
