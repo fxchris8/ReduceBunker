@@ -170,7 +170,7 @@
                 };
                 $vesselLink = fn (array $row) => route('report.analysis', ['vessel_id' => $row['id']] + $period + array_filter(['fleet' => $fleetFilter]));
                 $issues = array_filter([
-                    'change' => ['attention' => 'changes', 'label' => 'Lebih boros atau lebih hemat dari biasanya pada kecepatan yang sama',
+                    'change' => ['attention' => 'changes', 'label' => 'Lebih boros atau hemat dari hari lain kapal itu pada kecepatan sama',
                         'rows' => array_filter($fleet, fn ($row) => $change($row) !== null), 'icon' => 'M7 17 17 7M8 7h9v9', 'tone' => 'bg-amber-100 text-amber-800',
                         'chip' => fn ($row) => $row['id'].' '.$change($row)['pct'], 'title' => fn ($row) => $row['name'].' · '.$change($row)['text']],
                     'valid' => ['attention' => 'valid', 'label' => 'Kurang dari 80% laporan terpakai',
@@ -620,7 +620,7 @@
                                 <span data-tile-status="signal" data-meaning="{{ $parts[0]['kind'] }}" class="inline-flex items-center gap-1.5 rounded {{ $tone }} px-2 py-0.5 text-xs font-semibold">
                                     @if(in_array($parts[0]['kind'], ['boros', 'hemat', 'sedikit', 'geser'], true))<svg aria-hidden="true" viewBox="0 0 24 24" class="h-2.5 w-2.5" fill="currentColor"><path d="{{ $arrow[$parts[0]['side']] }}"/></svg>@endif{{ implode('. ', array_column($parts, 'text')) }}</span>
                             @else
-                                <span data-tile-status="calm" class="text-xs leading-5 text-gray-600">Normal sepanjang periode</span>
+                                <span data-tile-status="calm" class="text-xs leading-5 text-gray-600">Semua bulan dalam kisaran normal</span>
                             @endif
                         </span>
                     </button>
@@ -640,7 +640,7 @@
                                     @php
                                         $long = $signalParts($key, $chart, true);
                                     @endphp
-                                    <p class="text-sm text-gray-700" data-month-insight>{{ $long === [] ? 'Normal sepanjang periode.' : implode('. ', array_column($long, 'text')).'.' }}</p>
+                                    <p class="text-sm text-gray-700" data-month-insight>{{ $long === [] ? 'Semua bulan dalam kisaran normal.' : implode('. ', array_column($long, 'text')).'.' }}</p>
                                 @endif
                             </div>
                             <div role="group" aria-label="Tampilan angka per bulan" class="inline-flex gap-0.5 rounded-md bg-gray-100 p-0.5">
@@ -663,9 +663,9 @@
                                     <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-0.5 w-4 rounded" style="background: {{ $color }}"></span>Per bulan</li>
                                     <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="w-4 border-t border-gray-500"></span>Rata-rata periode {{ $fmt($chart['center'], $metric['decimals']) }} {{ $metric['unit'] }}</li>
                                     <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2.5 w-4 rounded-sm" style="background: {{ $washes[$metric['fuel']] }}"></span>Kisaran normal kapal ini {{ $fmt(max(0, $chart['lower']), $metric['decimals']) }}–{{ $fmt($chart['upper'], $metric['decimals']) }} {{ $metric['unit'] }}</li>
-                                    @if($chart['signals'])<li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2.5 w-2.5 rounded-full" style="background: #b45309"></span>Berbeda dari biasanya</li>@endif
+                                    @if($chart['signals'])<li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2.5 w-2.5 rounded-full" style="background: #b45309"></span>Bulan di luar kisaran normal</li>@endif
                                 </ul>
-                                <p class="mt-1.5 text-xs text-gray-600" data-center-explain>{{ $centerExplain[$key] }}</p>
+                                <p class="mt-1.5 text-xs text-gray-600" data-center-explain title="{{ $centerExplain[$key] }}">Garis tengah adalah rata-rata seluruh periode, sama dengan angka di kartu. Titik tiap bulan dihitung dengan rumus yang sama dari laporan bulan itu; rumus lengkapnya ada di Cara hitung.</p>
                                 <div class="relative mt-1.5 h-[312px]">
                                     <div class="absolute bottom-[4.5rem] left-16 right-3 top-10 sm:right-[6.5rem]">
                                         <span aria-hidden="true" data-axis="{{ $key }}-y" class="absolute -top-8 right-[calc(100%+10px)] whitespace-nowrap text-xs text-gray-600">{{ ['me_nm' => 'L/NM', 'mfo_24h' => 'L per 24 jam', 'hsd_day' => 'L per hari'][$key] }}</span>
@@ -771,7 +771,7 @@
                             </details>
                         </div>
                         @if($reeferProven)
-                            <p class="flex flex-wrap items-baseline gap-x-2"><span class="text-4xl font-semibold tracking-tight text-gray-900" data-reefer-slope>+{{ $fmt($reefer['slope'], 0) }} L</span><span class="text-sm text-gray-700">HSD A/E per hari untuk tiap reefer</span></p>
+                            <p class="flex flex-wrap items-baseline gap-x-2"><span class="text-4xl font-semibold tracking-tight text-gray-900" data-reefer-slope>+{{ $fmt($reefer['slope'], 0) }} L</span><span class="text-sm text-gray-700">HSD A/E per hari untuk tiap tambahan 1 reefer</span></p>
                         @endif
                         @if($reefer)<p class="text-sm text-gray-700">HSD A/E rata-rata <strong class="font-semibold text-gray-900">{{ $fmt($reefer['mean'], 0) }} L</strong> per hari, dari {{ $reefer['days'] }} laporan berlayar 20–25 jam.</p>@endif
                         @if($aeReefer)
@@ -948,7 +948,7 @@
                                 <div class="grid grid-cols-[11rem_minmax(0,1fr)_14rem] items-center gap-x-4" data-ae-bar="{{ $engines }}" data-mean="{{ round($bar['mean']) }}" data-reports="{{ $bar['reports'] }}">
                                     <span class="leading-tight"><span class="block text-sm font-semibold text-gray-900">{{ $engines === 1 ? '1 A/E' : '2 A/E paralel' }}</span><span class="block text-xs text-gray-600">{{ $bar['reports'] }} laporan{{ $bar['parallel_hours'] !== null ? ' · paralel rata-rata '.$fmt($bar['parallel_hours']).' jam' : '' }}</span></span>
                                     <span class="relative block h-8 rounded-sm bg-gray-50"><span aria-hidden="true" class="absolute inset-y-0 left-0 rounded-sm" style="width: {{ $bx($bar['mean']) }}%; background: {{ $colors['hsd'] }}; opacity: {{ $engines === 1 ? '.55' : '1' }}"></span></span>
-                                    <span class="leading-tight"><span class="block text-sm"><strong class="font-semibold tabular-nums text-gray-900">{{ $fmt($bar['mean'], 0) }} L</strong> per hari</span><span class="block text-xs text-gray-600" data-ae-per-reefer="{{ $engines }}">{{ $bar['per_reefer'] === null ? 'tidak membawa reefer' : $fmt($bar['per_reefer'], 0).' L per reefer (HSD A/E dibagi rata-rata '.$fmt($bar['reefers'], 1).' reefer)' }}</span></span>
+                                    <span class="leading-tight"><span class="block text-sm"><strong class="font-semibold tabular-nums text-gray-900">{{ $fmt($bar['mean'], 0) }} L</strong> per hari</span><span class="block text-xs text-gray-600" data-ae-per-reefer="{{ $engines }}">{{ $bar['per_reefer'] === null ? 'tidak membawa reefer' : $fmt($bar['per_reefer'], 0).' L bila seluruh HSD A/E dibagi rata-rata '.$fmt($bar['reefers'], 1).' reefer' }}</span></span>
                                 </div>
                             @endforeach
                             <div class="grid grid-cols-[11rem_minmax(0,1fr)_14rem] gap-x-4" aria-hidden="true">

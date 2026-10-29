@@ -397,13 +397,13 @@ final class VesselEvidence
                 "kind" => "kecepatan",
                 "pct" => $pct,
                 "text" =>
-                    "wajar karena kapal lebih " .
+                    "wajar, kapal lebih " .
                     ($now < $usual ? "lambat" : "cepat") .
                     " (" .
                     self::num($now, 1) .
-                    " knot, biasanya " .
+                    " knot; bulan lain " .
                     self::num($usual, 1) .
-                    ")",
+                    " knot)",
             ];
         }
 
@@ -414,7 +414,7 @@ final class VesselEvidence
                 self::num(abs($pct), 0) .
                 "% lebih " .
                 ($pct > 0 ? "boros" : "hemat") .
-                " dari biasanya, pada kecepatan yang sama",
+                " dari hari lain kapal ini pada kecepatan sama",
         ];
     }
 
@@ -451,7 +451,7 @@ final class VesselEvidence
                 "text" =>
                     "naik karena reefer lebih banyak (sampai " .
                     $most .
-                    ", biasanya paling banyak " .
+                    "; bulan lain paling banyak " .
                     $usualMost .
                     ")",
             ];
@@ -477,7 +477,7 @@ final class VesselEvidence
             return [
                 "kind" => "reefer",
                 "pct" => $pct,
-                "text" => "wajar untuk jumlah reefernya",
+                "text" => "wajar untuk jumlah reefer yang dibawa",
             ];
         }
 
@@ -489,7 +489,7 @@ final class VesselEvidence
                 self::num(abs($pct), 0) .
                 "% lebih " .
                 ($pct > 0 ? "boros" : "hemat") .
-                " dari biasanya, pada jumlah reefer yang sama",
+                " dari hari lain dengan jumlah reefer sama",
         ];
     }
 
@@ -498,7 +498,7 @@ final class VesselEvidence
         return [
             "kind" => "sedikit",
             "pct" => null,
-            "text" => "di " . $side . " biasanya",
+            "text" => "di " . $side . " kisaran normal kapal ini",
         ];
     }
 
