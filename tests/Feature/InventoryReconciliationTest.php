@@ -216,8 +216,8 @@ class InventoryReconciliationTest extends TestCase
         $user->id = 1;
 
         $this->actingAs($user)->get('/report-analysis/checks?start_date=2026-04-01&end_date=2026-04-30')->assertOk()
-            ->assertSee('Turun lebih dari pemakaian tercatat')->assertSee('INV (MFO): 500 L dari 1 perbandingan')
-            ->assertSee('Selisih yang kembali pada laporan berikutnya')->assertDontSee('total selisih dari');
+            ->assertSee('Turun lebih banyak dari pemakaian tercatat')->assertSee('INV (MFO): 500 L dari 1 perbandingan')
+            ->assertSee('Selisih yang kembali normal di laporan berikutnya')->assertDontSee('total selisih dari');
     }
 
     /** @return array<string, mixed> */

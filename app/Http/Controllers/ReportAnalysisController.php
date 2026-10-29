@@ -301,7 +301,7 @@ class ReportAnalysisController extends Controller
             throw ValidationException::withMessages(['from' => 'Tanggal mulai harus sebelum tanggal selesai.']);
         }
         if (Carbon::parse($from)->diffInDays(Carbon::parse($to)) >= 30) {
-            throw ValidationException::withMessages(['to' => 'Maksimal 30 hari per klik; rentang lebih panjang lewat console.']);
+            throw ValidationException::withMessages(['to' => 'Paling banyak 30 hari sekali tekan. Untuk rentang lebih panjang, pakai perintah console.']);
         }
 
         return [$from, $to];

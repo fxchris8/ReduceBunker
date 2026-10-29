@@ -67,7 +67,7 @@ class ReportAnalysisTest extends TestCase
         $this->actingAs($this->user())->get('/report-analysis/checks')
             ->assertOk()->assertSee('Kelengkapan laporan tiba (Arrival)')
             ->assertSee('Apakah laporan berangkat dan tiba sudah tersambung?')->assertSee('Perbarui Data Laporan')
-            ->assertSee('Nilai tengah (median)')->assertSee('Resume anomali laporan di laut')
+            ->assertSee('Nilai tengah (median)')->assertSee('Resume anomali laporan At Sea')
             ->assertDontSee('Potensi Penghematan Tahunan')->assertDontSee('MFO hampir nol');
 
         $analysis = app(MaritimeReportService::class)->analyze();
@@ -77,9 +77,9 @@ class ReportAnalysisTest extends TestCase
     public function test_checks_page_shows_no_outdated_rule_text_and_keeps_old_document_checks_in_one_section(): void
     {
         $this->actingAs($this->user())->get('/report-analysis/checks?start_date=2026-01-01&end_date=2026-09-30')->assertOk()
-            ->assertSeeInOrder(['Resume anomali laporan di laut', 'Data pendukung (bukan At Sea): stok BBM, laporan tiba, berangkat, dan catatan kru',
+            ->assertSeeInOrder(['Resume anomali laporan At Sea', 'Data pendukung (bukan At Sea): stok BBM, laporan tiba, berangkat, dan catatan kru',
                 'Apakah sisa stok BBM sesuai pemakaian?', 'Kelengkapan laporan tiba (Arrival)'])
-            ->assertSee('Analisis kapal tidak memakai angka laporan tiba untuk hitungan')
+            ->assertSee('Analisis kapal tidak memakai angka laporan tiba')
             ->assertDontSee('lebih dari 3 knot')->assertDontSee('dipakai untuk hitungan')
             ->assertDontSee('ringkasan sementara')->assertDontSee('Speed At Sea perlu ditinjau');
     }
@@ -95,7 +95,7 @@ class ReportAnalysisTest extends TestCase
         DB::table('voyages')->where('source_key', 'FIX-departure-used')->update(['remarks' => '12.00 LT: OHN']);
         $this->actingAs($this->user())->get('/report-analysis/checks?vessel_id=FIX')
             ->assertOk()->assertSee('data-crew-notes="information"', false)
-            ->assertSee('Singkatan kru yang belum dikenali — bukan penanda kesalahan')
+            ->assertSee('Singkatan kru yang belum dikenali (bukan tanda kesalahan)')
             ->assertDontSee('Kode event yang maknanya belum dikonfirmasi')
             ->assertDontSee('Tidak ada tebakan.')
             ->assertDontSee('Bahan bakar yang bisa dihemat')
@@ -387,7 +387,7 @@ class ReportAnalysisTest extends TestCase
             ->assertOk()->assertSee('HSD M/E sama dengan ROB')->assertSee('1256');
         $this->get('/report-analysis/data?type=sea&vessel_id=FIX&start_date=2026-03-30&end_date=2026-03-30&flagged_only=1')->assertOk()
             ->assertSee('Speed tertulis tidak cocok dengan jarak ÷ jam')->assertSee('sedangkan jarak ÷ jam');
-        $this->get('/report-analysis/data?type=port')->assertOk()->assertSee('Tidak ada penanda dari aturan saat ini')
+        $this->get('/report-analysis/data?type=port')->assertOk()->assertSee('Aturan saat ini tidak menemukan masalah')
             ->assertDontSee('Belum dinilai otomatis');
         $this->get('/report-analysis/data?type=departure')->assertOk()
             ->assertSee('Belum dinilai otomatis')->assertSee('Departure');

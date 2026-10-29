@@ -6,7 +6,7 @@
 <div id="maritime-analysis" class="mx-auto max-w-7xl space-y-5 text-gray-800">
     <header class="border-b border-gray-300 pb-4">
         <h1 class="text-2xl font-bold">Semua Data Laporan Maritim</h1>
-        <p class="mt-1 text-sm text-gray-600">Di sini Anda bisa melihat laporan yang tersimpan, termasuk yang belum masuk hitungan. Ada 50 baris per halaman. Penanda hanya membantu memilih isian yang perlu dicek; bukan memastikan datanya salah.</p>
+        <p class="mt-1 text-sm text-gray-600">Semua laporan yang tersimpan, termasuk yang belum masuk hitungan, 50 baris per halaman. Tanda kuning menunjuk isian yang perlu dicek, belum tentu datanya salah.</p>
     </header>
 
     <div class="flex flex-wrap items-end justify-between gap-4">
@@ -34,13 +34,13 @@
             <a href="{{ route('report.analysis.data', array_merge($filters, ['type' => $key])) }}" @if($type === $key) aria-current="page" @endif class="inline-flex min-h-[36px] items-center rounded-full border px-3.5 text-sm font-semibold {{ $type === $key ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-700 hover:border-gray-500' }}">{{ $label }} ({{ number_format($counts[$key], 0, ',', '.') }})</a>
         @endforeach
     </nav>
-    <p class="text-xs text-gray-600">Jumlah pada tab adalah seluruh laporan yang tersimpan. Filter kapal dan tanggal di bawah membatasi isi tabel, bukan jumlah pada tab. Saat mengganti tab, filter Anda tetap dipakai.</p>
+    <p class="text-xs text-gray-600">Angka di tab adalah jumlah semua laporan yang tersimpan. Filter kapal dan tanggal hanya membatasi isi tabel, tidak mengubah angka di tab. Filter tetap terpasang saat Anda pindah tab.</p>
 
     @if($type === 'sea' && isset($filters['assessment_start_date'], $filters['assessment_end_date']))
-        <p class="rounded border bg-white p-3 text-sm text-gray-700">Penanda mempertahankan konteks pemeriksaan {{ $filters['assessment_start_date'] }} sampai {{ $filters['assessment_end_date'] }}. Tabel menampilkan laporan pada tanggal pilihan. Terapkan filter baru untuk menilai periode pilihan tersebut.</p>
+        <p class="rounded border bg-white p-3 text-sm text-gray-700">Tanda di tabel masih memakai periode pemeriksaan {{ $filters['assessment_start_date'] }} sampai {{ $filters['assessment_end_date'] }}, sedangkan isi tabel mengikuti tanggal pilihan. Tekan Terapkan untuk memeriksa ulang dengan tanggal pilihan.</p>
     @endif
 
-    @unless(in_array($type, ['voyage', 'sea', 'port'], true))<p class="text-xs text-amber-800">Aturan anomali belum menilai jenis laporan ini.</p>@endunless
+    @unless(in_array($type, ['voyage', 'sea', 'port'], true))<p class="text-xs text-amber-800">Jenis laporan ini belum diperiksa aturan anomali.</p>@endunless
     @include('pages.partials.maritime_vessel_picker', ['pickerVessels' => $pickerVessels, 'pickerVessel' => $pickerVessel,
         'pickerFleet' => $filters['fleet'] ?? null, 'pickerRoute' => 'report.analysis.data',
         'pickerQuery' => array_filter(['type' => $type, 'start_date' => $filters['start_date'] ?? null, 'end_date' => $filters['end_date'] ?? null,
@@ -48,7 +48,7 @@
             'assessment_end_date' => $filters['assessment_end_date'] ?? null], fn ($value) => $value !== null)])
 
     <section class="rounded border bg-white p-4">
-        <p class="mb-3 text-sm text-gray-600">Menampilkan {{ number_format($records->firstItem() ?? 0, 0, ',', '.') }}–{{ number_format($records->lastItem() ?? 0, 0, ',', '.') }} dari {{ number_format($records->total(), 0, ',', '.') }} catatan pilihan. Tanggal filter mengikuti tanggal Arrival, Departure, atau laporan harian sesuai tab.</p>
+        <p class="mb-3 text-sm text-gray-600">Menampilkan {{ number_format($records->firstItem() ?? 0, 0, ',', '.') }}–{{ number_format($records->lastItem() ?? 0, 0, ',', '.') }} dari {{ number_format($records->total(), 0, ',', '.') }} baris. Tanggal filter mengikuti tanggal Arrival, Departure, atau laporan harian, sesuai tab.</p>
         <div class="overflow-x-auto">
             <table class="w-full min-w-[1050px] text-left text-sm">
                 <thead class="border-b bg-gray-50"><tr>
@@ -90,7 +90,7 @@
                         @endif
                         <td class="p-2">
                             @if(!empty($dailySource['_selection']['conflicting']))
-                                <p data-report-revision="information" class="mb-2 text-xs text-gray-600">{{ count($dailySource['_source_reports'] ?? []) }} versi tersimpan · versi terbaru dipakai. Ini informasi revisi, bukan penanda kesalahan.</p>
+                                <p data-report-revision="information" class="mb-2 text-xs text-gray-600">{{ count($dailySource['_source_reports'] ?? []) }} versi tersimpan · yang dipakai versi terbaru. Ini riwayat revisi, bukan tanda kesalahan.</p>
                             @endif
                             @if($rowFlags)
                                 <span class="rounded bg-amber-100 px-2 py-1 font-semibold text-amber-900">{{ count($rowFlags) }} isian perlu dicek</span>
@@ -98,7 +98,7 @@
                             @elseif($type === 'departure')
                                 <span class="text-amber-800">Belum dinilai otomatis</span>
                             @else
-                                <span class="text-gray-600">Tidak ada penanda dari aturan saat ini; bukan jaminan semua isian sudah benar.</span>
+                                <span class="text-gray-600">Aturan saat ini tidak menemukan masalah, tetapi itu belum menjamin semua isian benar.</span>
                             @endif
                         </td>
                         <td class="p-2">
@@ -110,14 +110,14 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="9" class="p-5 text-center text-gray-600">Tidak ada catatan untuk filter ini.</td></tr>
+                    <tr><td colspan="9" class="p-5 text-center text-gray-600">Tidak ada laporan untuk filter ini.</td></tr>
                 @endforelse
                 </tbody>
             </table>
         </div>
         <div class="mt-4">{{ $records->links() }}</div>
     </section>
-    <p class="text-sm text-gray-600">Arrival merangkum pelayaran sampai tiba; Departure mencatat keberangkatan dan manuver awal; At Sea adalah potret harian saat berlayar; In Port adalah potret harian saat di pelabuhan. Kolom BBM yang mirip menunjuk fase berbeda dan dapat beririsan—jangan jumlahkan empat tab. ROB adalah sisa stok, bukan konsumsi. Detail lengkap ada di dokumen audit.</p>
+    <p class="text-sm text-gray-600">Arrival merangkum pelayaran sampai tiba, Departure mencatat keberangkatan dan manuver awal, At Sea mencatat keadaan harian saat berlayar, dan In Port mencatat keadaan harian di pelabuhan. Kolom BBM yang mirip menunjuk fase berbeda dan bisa tumpang tindih, jadi jangan jumlahkan keempat tab. ROB adalah sisa stok, bukan pemakaian.</p>
 </div>
 @include('pages.partials.maritime_page_styles')
 @endsection

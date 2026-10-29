@@ -421,7 +421,7 @@ class VesselPassagesTest extends TestCase
 
         $this->actingAs($user)->get('/report-analysis?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')
             ->assertOk()->assertSee('Pelayaran')->assertSee('Speed tertulis')->assertSee('Jarak ÷ jam')
-            ->assertSee('Tidak dipakai: speed')->assertSeeInOrder(['Hari di laut', 'jam berlayar belum bisa dijumlahkan; yang bisa 24,0 jam'])
+            ->assertSee('Tidak dipakai: speed')->assertSeeInOrder(['Hari di laut', 'jam berlayar belum bisa dijumlahkan; yang terbaca 24,0 jam'])
             ->assertSee('1 dari 2 laporan')->assertSee('belum ada kecepatan sah')->assertSee('JAKARTA → PADANG')
             ->assertSee('data-quality="notes" href="'.e(route('report.analysis.checks', ['vessel_id' => 'FIX', 'start_date' => '2026-06-01', 'end_date' => '2026-06-30'])).'"', false)
             ->assertDontSee('Kelompok laporan')->assertDontSee('memenuhi kelengkapan median')->assertDontSee('ID sumber');
@@ -454,7 +454,7 @@ class VesselPassagesTest extends TestCase
 
         $this->actingAs($user)->get('/report-analysis?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')
             ->assertOk()->assertSeeInOrder(['Jam berlayar', 'belum bisa dijumlahkan', 'Kecepatan'])->assertSee('lebih dari batas 25 jam')
-            ->assertSee('jam lebih dari 25, kosong, negatif, atau jarak ÷ jam mustahil')->assertDontSee('0 dari 3 laporan');
+            ->assertSee('lebih dari 25 jam, kosong, negatif, atau tidak masuk akal dibanding jaraknya')->assertDontSee('0 dari 3 laporan');
     }
 
     public function test_arrival_with_a_noon_report_inside_its_trip_is_never_a_report_free_short_passage(): void
@@ -528,8 +528,8 @@ class VesselPassagesTest extends TestCase
 
         $this->actingAs($user)->get('/report-analysis?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
             ->assertSee('Di laut, AMBON → MARUNI')->assertSee('Di pelabuhan, AMBON')
-            ->assertSee('1 tanggal punya laporan di laut dan di pelabuhan')
-            ->assertSee('ada tanggal tanpa laporan atau melewati batas tanggal pilihan')->assertDontSee('rute berubah sehari');
+            ->assertSee('1 tanggal punya laporan At Sea dan In Port sekaligus')
+            ->assertSee('ada tanggal tanpa laporan, atau pelayaran melewati batas tanggal pilihan')->assertDontSee('rute berubah sehari');
     }
 
     public function test_remaining_fuel_far_below_the_vessels_usual_is_not_shown_as_litres(): void
@@ -544,7 +544,7 @@ class VesselPassagesTest extends TestCase
         $this->fixtureDaily(['report_date' => '2026-06-06', 'session_type' => 'port', 'position' => 'AMBON', 'steam_time' => 0, 'steam_dist' => 0,
             'ship_speed' => null, 'rob_mfo' => 12.1, 'rob_hsd' => 39.9]);
 
-        $page()->assertSee('Sisa MFO 12.100 L')->assertSee('HSD 39.900 L')->assertSee('dibaca ×1.000')->assertSee('tertulis 12,1')
+        $page()->assertSee('Sisa MFO 12.100 L')->assertSee('HSD 39.900 L')->assertSee('dibaca ×1.000')->assertSee('Tertulis 12,1')
             ->assertDontSee('tidak wajar')->assertDontSee('Sisa MFO 12 L');
 
         // Angka acak (pola DUM): ×1.000 pun jauh dari kebiasaan, jadi tetap "tidak wajar" tanpa satuan.
@@ -705,7 +705,7 @@ class VesselPassagesTest extends TestCase
         }
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
-            ->assertSee('hari di laut 9 pelayaran pada rute ini dijumlahkan')->assertDontSee('jumlah 9 laporan');
+            ->assertSee('jumlah hari di laut 9 pelayaran di rute ini')->assertDontSee('jumlah 9 laporan');
     }
 
     public function test_single_report_passage_states_its_values_without_a_one_term_formula(): void
@@ -714,7 +714,7 @@ class VesselPassagesTest extends TestCase
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
             ->assertSee('24,0 jam dari 1 laporan')->assertSee('240,0 NM dari 1 laporan')
-            ->assertSee('= speed yang ditulis kru pada 1 laporan: 10,00 knot')
+            ->assertSee('= speed tulisan kru di 1 laporan: 10,00 knot')
             ->assertSee('Hanya ada 1 pelayaran lengkap, jadi hari, jarak, dan BBM per pelayaran sama dengan angka pelayaran itu')
             ->assertDontSee('÷ 1 =')->assertDontSee('= 24,0.')->assertDontSee('Pembanding: jarak ÷ jam');
     }
@@ -749,7 +749,7 @@ class VesselPassagesTest extends TestCase
         $this->sea('2026-06-27', 'JAKARTA', 'PADANG', 10, ['distance_to_go' => 20]);
 
         $page = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
-            ->assertSee('1 hari tanpa laporan')->assertDontSee('tanggal kosong<', false)->assertSee('tidak ikut nilai tengah hari, jarak, dan BBM')->assertSee('Belum ada pelayaran lengkap pada rute ini')
+            ->assertSee('1 hari tanpa laporan')->assertDontSee('tanggal kosong<', false)->assertSee('tidak ikut nilai tengah hari, jarak, dan BBM')->assertSee('Rute ini belum punya pelayaran lengkap')
             ->assertSee('Hari di lautnya tetap masuk total hari di laut')->assertDontSee('BBM-nya tetap');
 
         $this->assertSame(3, substr_count($page->getContent(), 'data-passage-status="lengkap"'));
@@ -765,7 +765,7 @@ class VesselPassagesTest extends TestCase
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
             ->assertSee('nilai tengah dari 7 laporan berlayar 20–25 jam')->assertSee('10,00 · 10,00 · 10,00 · 12,00 · 12,00 · 14,00 · 14,00')
             ->assertSee('angka ke-4 dari 7')
-            ->assertSee('Tidak dijumlahkan: 25 Jun 2026 (Jam layar lebih dari 25 jam.)');
+            ->assertSee('Yang tidak terpakai: 25 Jun 2026 (Jam layar lebih dari 25 jam.)');
     }
 
     public function test_fleet_table_explains_speed_and_vessel_cards_say_how_many_passages_it_comes_from(): void
@@ -773,7 +773,7 @@ class VesselPassagesTest extends TestCase
         $this->threeCompletePassages();
 
         $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-30')->assertOk()
-            ->assertSee('Kecepatan jelajah: nilai tengah speed laporan berlayar 20–25 jam')->assertDontSee('Hari di pelabuhan');
+            ->assertSee('Kecepatan jelajah, yaitu nilai tengah speed dari laporan berlayar 20–25 jam')->assertDontSee('Hari di pelabuhan');
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
             ->assertSee('nilai tengah dari 6 laporan berlayar 20–25 jam')->assertSee('10,00 · 10,00 · 12,00 · 12,00 · 14,00 · 14,00');
     }

@@ -14,83 +14,83 @@ class AtSeaAssessment
     private const RULES = [
         'steam_time' => ['label' => 'Jam layar lebih dari 25 jam', 'short' => '>25 jam', 'threshold' => 25, 'unit' => 'jam',
             'group' => 'tidak_dipakai', 'effect' => 'jam, jarak, dan speed laporan itu tidak dipakai',
-            'meaning' => 'Satu laporan siang mestinya mencakup paling lama 24 jam, atau 25 jam bila melewati pergantian zona waktu.',
-            'treatment' => 'Tetap dihitung 1 hari. Jam, jarak, dan speed laporan itu tidak dipakai. Laporan yang ternyata bagian dari rangkaian kumulatif dibaca per hari dan tidak muncul di sini.'],
+            'meaning' => 'Satu laporan At Sea seharusnya mencakup paling lama 24 jam, atau 25 jam kalau melewati pergantian zona waktu.',
+            'treatment' => 'Tetap dihitung 1 hari, tetapi jam, jarak, dan speed laporan itu tidak dipakai. Laporan yang ternyata bagian dari rangkaian kumulatif sudah dihitung per hari, jadi tidak muncul di sini.'],
         'dugaan_kumulatif' => ['label' => 'Jam dan jarak diduga kumulatif', 'short' => 'Kumulatif', 'threshold' => [22, 26], 'unit' => 'jam',
-            'group' => 'dibetulkan', 'effect' => 'jam dan jarak dibaca per hari',
-            'meaning' => 'Jam naik sekitar 24 (22–26) dari satu laporan ke laporan berikutnya dan jaraknya ikut naik, seperti total sejak berangkat, bukan angka per hari.',
-            'treatment' => 'Jam dan jarak dibaca per hari (selisih dengan laporan sebelumnya) lalu dipakai. Laporan pertama dipakai apa adanya bila tidak lebih dari 25 jam. Speed tetap dipakai. Angka tertulis tidak diubah.'],
+            'group' => 'dibetulkan', 'effect' => 'jam dan jarak dihitung per hari',
+            'meaning' => 'Dari satu laporan ke laporan berikutnya, jam naik sekitar 24 (22–26) dan jaraknya ikut naik. Polanya seperti total sejak berangkat, bukan angka per hari.',
+            'treatment' => 'Jam dan jarak diambil selisihnya dengan laporan sebelumnya, lalu dipakai. Laporan pertama dipakai apa adanya kalau tidak lebih dari 25 jam. Speed tetap dipakai, dan angka tertulis tidak diubah.'],
         'speed_nol_berjarak' => ['label' => 'Speed tertulis 0, padahal ada jarak dan jam', 'short' => 'Speed 0', 'threshold' => null, 'unit' => null,
             'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
-            'meaning' => 'Kolom speed berisi 0, tetapi jarak dan jam terisi, jadi kapal sebenarnya bergerak.',
-            'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai; jarak ÷ jam ditampilkan sebagai pembanding, bukan pengganti.'],
+            'meaning' => 'Kolom speed berisi 0, padahal jarak dan jam terisi, jadi kapal sebenarnya bergerak.',
+            'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai; jarak ÷ jam hanya ditampilkan sebagai pembanding, tidak menggantikan speed.'],
         'kecepatan_tidak_konsisten' => ['label' => 'Speed tertulis tidak cocok dengan jarak ÷ jam', 'short' => 'Speed ≠ jarak ÷ jam', 'threshold' => .5, 'unit' => 'knot',
             'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
-            'meaning' => 'Speed tertulis berbeda lebih dari 0,5 knot dari jarak ÷ jam pada laporan yang sama.',
+            'meaning' => 'Speed tertulis berbeda lebih dari 0,5 knot dari jarak ÷ jam di laporan yang sama.',
             'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai karena belum jelas angka mana yang benar.'],
         'durasi_pendek' => ['label' => 'Laporan kurang dari 1 jam', 'short' => '<1 jam', 'threshold' => 1, 'unit' => 'jam',
             'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
             'meaning' => 'Laporan hanya mencakup kurang dari satu jam berlayar, biasanya sesaat setelah berangkat.',
-            'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai supaya tidak menyeret rata-rata.'],
+            'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai supaya rata-rata tidak terseret.'],
         'jeda_laporan' => ['label' => 'Tanggal tanpa laporan', 'short' => 'Tanggal kosong', 'threshold' => null, 'unit' => null,
             'group' => 'tidak_dipakai', 'effect' => 'pelayaran itu tidak ikut nilai tengah per pelayaran',
-            'meaning' => 'Di antara dua laporan di laut ada tanggal tanpa laporan apa pun yang tersimpan: di laut, di pelabuhan, tiba, maupun berangkat.',
-            'treatment' => 'Tanggal kosong tidak dihitung sebagai hari. Bila rutenya sama dan sisa jarak ke tujuan terus mengecil, kedua sisinya dihitung satu pelayaran. Pelayaran yang kena ditandai terpotong dan tidak ikut nilai tengah hari, jarak, dan BBM per pelayaran; kecepatannya tetap dipakai.'],
-        'laporan_telat' => ['label' => 'Laporan dikirim telat, tersimpan di tanggal berikutnya', 'short' => 'Laporan telat', 'threshold' => [20, .2], 'unit' => 'NM',
+            'meaning' => 'Di antara dua laporan At Sea ada tanggal yang tidak punya laporan apa pun: At Sea, In Port, tiba, maupun berangkat.',
+            'treatment' => 'Tanggal kosong tidak dihitung sebagai hari. Kalau rutenya sama dan sisa jarak ke tujuan terus mengecil, laporan sebelum dan sesudahnya tetap satu pelayaran. Pelayaran itu ditandai terpotong dan tidak ikut nilai tengah hari, jarak, dan BBM per pelayaran, tetapi kecepatannya tetap dipakai.'],
+        'laporan_telat' => ['label' => 'Laporan terlambat dikirim, tersimpan di tanggal berikutnya', 'short' => 'Laporan telat', 'threshold' => [20, .2], 'unit' => 'NM',
             'group' => 'dibetulkan', 'effect' => 'dikembalikan ke tanggalnya',
-            'meaning' => 'Pada satu tanggal tersimpan dua versi laporan di laut yang isinya berbeda, sedangkan tanggal sebelumnya kosong. Sisa jarak ke tujuan versi pertama dikurangi versi kedua sama dengan jarak versi kedua (selisih paling banyak 20 NM atau 20%), jadi versi pertama adalah laporan hari sebelumnya yang baru dikirim keesokan harinya.',
-            'treatment' => 'Versi pertama dikembalikan ke tanggal sebelumnya dan dihitung sebagai laporan hari itu; versi kedua tetap di tanggalnya. Data sumber tidak diubah.'],
+            'meaning' => 'Pada satu tanggal ada dua versi laporan At Sea yang isinya berbeda, sedangkan tanggal sebelumnya kosong. Sisa jarak ke tujuan versi pertama dikurangi versi kedua sama dengan jarak versi kedua (selisih paling banyak 20 NM atau 20%). Jadi versi pertama adalah laporan hari sebelumnya yang baru dikirim keesokan harinya.',
+            'treatment' => 'Versi pertama dipindah ke tanggal sebelumnya dan dihitung sebagai laporan hari itu, sedangkan versi kedua tetap di tanggalnya. Data sumber tidak diubah.'],
         'rute_berubah_sementara' => ['label' => 'Rute berubah sehari lalu kembali', 'short' => 'Rute berubah', 'threshold' => null, 'unit' => null,
             'group' => 'catatan', 'effect' => 'tetap dihitung',
             'meaning' => 'Rute tertulis berbeda selama satu hari, lalu kembali ke rute semula keesokan harinya.',
             'treatment' => 'Laporan itu tetap dihitung di pelayaran yang sedang berjalan, jadi tidak muncul sebagai rute tersendiri. Rute tertulisnya tidak diubah.'],
         'nama_rute_berubah' => ['label' => 'Nama rute berubah di tengah pelayaran', 'short' => 'Nama rute berubah', 'threshold' => [20, .2], 'unit' => 'NM',
             'group' => 'catatan', 'effect' => 'tetap dihitung',
-            'meaning' => 'Pada tanggal berurutan, asal atau tujuan ditulis dengan nama lain (ejaan, kode, terminal, atau posisi), sedangkan ujung rute lainnya sama dan sisa jarak ke tujuan turun sebesar jarak hari itu (selisih paling banyak 20 NM atau 20%).',
-            'treatment' => 'Tetap satu pelayaran, karena sisa jarak menunjukkan kapal masih menuju tempat yang sama. Nama tertulis tidak diubah.'],
+            'meaning' => 'Pada tanggal berurutan, asal atau tujuan ditulis dengan nama lain (ejaan, kode, terminal, atau posisi). Ujung rute yang lain sama, dan sisa jarak ke tujuan turun sebesar jarak hari itu (selisih paling banyak 20 NM atau 20%).',
+            'treatment' => 'Tetap satu pelayaran, karena sisa jaraknya menunjukkan kapal masih menuju tempat yang sama. Nama tertulis tidak diubah.'],
         'sisa_jarak_naik' => ['label' => 'Sisa jarak ke tujuan naik', 'short' => 'Sisa jarak naik', 'threshold' => 20, 'unit' => 'NM',
             'group' => 'tidak_dipakai', 'effect' => 'pelayaran itu tidak ikut nilai tengah per pelayaran',
-            'meaning' => 'Pada dua laporan berurutan dalam satu pelayaran, sisa jarak ke tujuan naik 20 NM atau lebih, padahal kapal terus berlayar.',
-            'treatment' => 'Tetap dihitung 1 hari dan pelayaran tidak dipisah. Kedua laporan ditandai, karena salah ketik bisa di salah satunya, atau kapal memulai pelayaran baru dengan nama rute yang sama.'],
+            'meaning' => 'Di dua laporan berurutan dalam satu pelayaran, sisa jarak ke tujuan naik 20 NM atau lebih, padahal kapal terus berlayar.',
+            'treatment' => 'Tetap dihitung 1 hari dan pelayarannya tidak dipisah. Kedua laporan ditandai, karena salah ketiknya bisa ada di salah satu laporan, atau kapal memulai pelayaran baru dengan nama rute yang sama.'],
         'laporan_tersalin' => ['label' => 'Isian sama persis dengan hari sebelumnya', 'short' => 'Isian tersalin', 'threshold' => null, 'unit' => null,
             'group' => 'catatan', 'effect' => 'tetap dihitung',
-            'meaning' => 'Jam, jarak, speed, dan sisa jarak ke tujuan sama persis dengan laporan hari sebelumnya pada pelayaran yang sama, padahal kapal berlayar.',
-            'treatment' => 'Tetap dihitung 1 hari dan angkanya tidak diubah. Yang ditandai laporan yang lebih baru.'],
+            'meaning' => 'Jam, jarak, speed, dan sisa jarak ke tujuan sama persis dengan laporan hari sebelumnya di pelayaran yang sama, padahal kapal berlayar.',
+            'treatment' => 'Tetap dihitung 1 hari dan angkanya tidak diubah. Yang ditandai adalah laporan yang lebih baru.'],
         'nama_pelabuhan_tidak_wajar' => ['label' => 'Nama pelabuhan tidak wajar', 'short' => 'Nama pelabuhan', 'threshold' => null, 'unit' => null,
             'group' => 'catatan', 'effect' => 'tetap dihitung',
             'meaning' => 'Pelabuhan asal atau tujuan diisi jam, tanggal, angka, koordinat, atau posisi berjarak (misalnya "00.30", "06/2026", "16 NM BARAT DAYA ..."), bukan nama pelabuhan.',
             'treatment' => 'Tetap dihitung 1 hari. Rute tertulis tidak diubah dan tidak ditebak.'],
-        'rute_tiba_berbeda' => ['label' => 'Rute laporan tiba berbeda dengan laporan di laut', 'short' => 'Rute tiba beda', 'threshold' => [1, 25], 'unit' => 'knot',
+        'rute_tiba_berbeda' => ['label' => 'Rute laporan tiba berbeda dengan laporan At Sea', 'short' => 'Rute tiba beda', 'threshold' => [1, 25], 'unit' => 'knot',
             'group' => 'catatan', 'effect' => 'tetap dihitung',
-            'meaning' => 'Laporan tiba (pasangan berangkat terverifikasi, jam kejadian terukur, kecepatan berangkat–tiba 1–25 knot) mencatat rute yang tidak tertulis pada satu pun laporan di laut di antara waktu berangkat dan tibanya. Laporan siang dianggap dibuat pukul 12.00.',
-            'treatment' => 'Laporan di laut tetap dihitung seperti biasa. Laporan tiba itu tidak dijadikan pelayaran tersendiri, jadi perjalanan yang sama tidak terhitung dua kali.'],
+            'meaning' => 'Laporan tiba (pasangan berangkatnya terverifikasi, jamnya tercatat, kecepatan berangkat sampai tiba 1–25 knot) mencatat rute yang tidak muncul di satu pun laporan At Sea antara waktu berangkat dan tiba. Laporan At Sea dianggap dibuat pukul 12.00.',
+            'treatment' => 'Laporan At Sea tetap dihitung seperti biasa. Laporan tiba itu tidak dijadikan pelayaran tersendiri, supaya perjalanan yang sama tidak terhitung dua kali.'],
         'bbm_satuan' => ['label' => 'BBM mesin utama ditulis dalam m³ atau dengan titik ribuan', 'short' => 'BBM m³', 'threshold' => [5, .5, 2], 'unit' => 'L/jam',
             'group' => 'dibetulkan', 'effect' => 'dibaca liter (×1.000)',
-            'meaning' => 'BBM mesin utama per jam berlayar di bawah 5, padahal bila dikali 1.000 hasilnya 0,5–2 kali kebiasaan kapal itu sendiri (nilai tengah laporan 12–25 jam, sedikitnya 10 laporan). Artinya angka ditulis dalam m³ (22,5 untuk 22.500 L) atau dengan titik ribuan.',
-            'treatment' => 'Dibaca dalam liter (dikali 1.000) dan dipakai seperti biasa. Angka tertulis di sumber tidak diubah.'],
+            'meaning' => 'BBM mesin utama per jam berlayar di bawah 5, padahal setelah dikali 1.000 hasilnya 0,5–2 kali kebiasaan kapal itu sendiri (nilai tengah laporan 12–25 jam, sedikitnya 10 laporan). Artinya angka ditulis dalam m³ (22,5 untuk 22.500 L) atau dengan titik ribuan.',
+            'treatment' => 'Dikali 1.000, dibaca dalam liter, lalu dipakai seperti biasa. Angka tertulis di sumber tidak diubah.'],
         'bbm_me_nol_berlayar' => ['label' => 'BBM mesin utama 0 padahal berlayar', 'short' => 'BBM M/E 0', 'threshold' => null, 'unit' => 'L',
             'group' => 'tidak_dipakai', 'effect' => 'BBM laporan itu tidak dipakai',
-            'meaning' => 'BBM mesin utama (M/E MFO dan HSD) tertulis 0, padahal laporan mencatat jarak dan sedikitnya 1 jam berlayar.',
-            'treatment' => 'Tetap dihitung 1 hari. BBM tertulis tidak diganti perkiraan, tetapi tidak dipakai untuk BBM per NM, per 24 jam, per hari, dan simulasi kecepatan.'],
+            'meaning' => 'BBM mesin utama (M/E MFO dan HSD) tertulis 0, padahal laporan berisi jarak dan sedikitnya 1 jam berlayar.',
+            'treatment' => 'Tetap dihitung 1 hari. BBM tertulis tidak diganti angka perkiraan, tetapi tidak dipakai untuk BBM per NM, per 24 jam, per hari, dan simulasi kecepatan.'],
         'bbm_me_tidak_biasa' => ['label' => 'BBM mesin utama per jam jauh di atas kebiasaan kapal', 'short' => 'BBM M/E tinggi', 'threshold' => 3, 'unit' => 'kali',
             'group' => 'tidak_dipakai', 'effect' => 'BBM laporan itu tidak dipakai',
-            'meaning' => 'BBM mesin utama per jam berlayar 3 kali atau lebih dari nilai tengah kapal itu sendiri pada periode yang dipilih, dihitung dari laporan 12–25 jam (perlu sedikitnya 10 laporan). Sering karena salah ketik digit atau satuan berbeda. Pembandingnya periode yang dipilih, jadi laporan yang sama bisa ditandai pada satu periode dan tidak pada periode lain.',
-            'treatment' => 'Tetap dihitung 1 hari. BBM tertulis tidak diganti perkiraan, tetapi tidak dipakai untuk BBM per NM, per 24 jam, per hari, dan simulasi kecepatan.'],
+            'meaning' => 'BBM mesin utama per jam berlayar 3 kali atau lebih dari nilai tengah kapal itu sendiri pada periode yang dipilih (dari laporan 12–25 jam, perlu sedikitnya 10 laporan). Biasanya karena salah ketik digit atau satuan berbeda. Pembandingnya periode yang dipilih, jadi laporan yang sama bisa ditandai di satu periode dan tidak di periode lain.',
+            'treatment' => 'Tetap dihitung 1 hari. BBM tertulis tidak diganti angka perkiraan, tetapi tidak dipakai untuk BBM per NM, per 24 jam, per hari, dan simulasi kecepatan.'],
         'bbm_me_sangat_rendah' => ['label' => 'BBM mesin utama per jam jauh di bawah kebiasaan kapal padahal lajunya biasa', 'short' => 'BBM M/E rendah', 'threshold' => 8, 'unit' => 'kali',
             'group' => 'tidak_dipakai', 'effect' => 'BBM laporan itu tidak dipakai',
-            'meaning' => 'BBM mesin utama per jam berlayar kurang dari 1/8 nilai tengah kapal itu sendiri pada periode yang dipilih, padahal speed (atau jarak ÷ jam bila speed tidak dipakai) sedikitnya separuh speed biasa kapal itu. Pada separuh speed pun mesin masih butuh sekitar 1/8 BBM biasa (hukum baling-baling), jadi angka serendah ini bukan karena berlayar lambat; biasanya salah ketik digit atau satuan berbeda, misalnya m³ ditulis sebagai liter. Nilai tengahnya dari laporan 12–25 jam (perlu sedikitnya 10 laporan); yang diperiksa semua laporan dengan jam layar sah sedikitnya 1 jam.',
-            'treatment' => 'Tetap dihitung 1 hari. BBM tertulis tidak diganti perkiraan, tetapi tidak dipakai untuk BBM per NM, per 24 jam, per hari, dan simulasi kecepatan.'],
+            'meaning' => 'BBM mesin utama per jam berlayar kurang dari 1/8 nilai tengah kapal itu sendiri pada periode yang dipilih, padahal speed-nya (atau jarak ÷ jam kalau speed tidak dipakai) sedikitnya separuh speed biasa kapal itu. Pada separuh speed pun mesin masih butuh sekitar 1/8 BBM biasa (hukum baling-baling), jadi angka serendah ini bukan karena kapal berlayar lambat. Biasanya salah ketik digit atau satuan berbeda, misalnya m³ ditulis sebagai liter. Nilai tengahnya dari laporan 12–25 jam (perlu sedikitnya 10 laporan), dan yang diperiksa semua laporan dengan jam layar sah sedikitnya 1 jam.',
+            'treatment' => 'Tetap dihitung 1 hari. BBM tertulis tidak diganti angka perkiraan, tetapi tidak dipakai untuk BBM per NM, per 24 jam, per hari, dan simulasi kecepatan.'],
         'hsd_tidak_biasa' => ['label' => 'HSD mesin bantu jauh di atas kebiasaan kapal', 'short' => 'HSD tinggi', 'threshold' => 3, 'unit' => 'kali',
             'group' => 'tidak_dipakai', 'effect' => 'HSD laporan itu tidak dipakai',
-            'meaning' => 'HSD di luar mesin utama (mesin bantu, boiler, genset) pada satu laporan lebih dari 3 kali angka yang tidak dilampaui 95% laporan kapal itu sendiri pada periode yang dipilih (perlu sedikitnya 20 laporan). Biasanya salah ketik digit, misalnya 24.011 untuk 2.401.',
-            'treatment' => 'Tetap dihitung 1 hari. HSD laporan itu tidak dipakai untuk HSD per hari, grafik HSD, reefer, dan total HSD; MFO, jam, dan jarak tetap dipakai.'],
+            'meaning' => 'HSD di luar mesin utama (mesin bantu, boiler, genset) pada satu laporan lebih dari 3 kali batas yang tidak dilewati 95% laporan kapal itu sendiri pada periode yang dipilih (perlu sedikitnya 20 laporan). Biasanya salah ketik digit, misalnya 24.011 untuk 2.401.',
+            'treatment' => 'Tetap dihitung 1 hari. HSD laporan itu tidak dipakai untuk HSD per hari, grafik HSD, reefer, dan total HSD, tetapi MFO, jam, dan jaraknya tetap dipakai.'],
         'hsd_ae_kecil' => ['label' => 'HSD A/E jauh di bawah kebiasaan kapal', 'short' => 'HSD A/E kecil', 'threshold' => 5, 'unit' => 'L',
             'group' => 'tidak_dipakai', 'effect' => 'HSD laporan itu tidak dipakai',
-            'meaning' => 'HSD A/E pada satu laporan lebih dari 0 tetapi di bawah 5 L dan laporan itu juga tidak mencatat MFO A/E (di bawah 5 L), padahal A/E kapal ini biasanya memakai sedikitnya 20 L HSD per jam (nilai tengah laporan berlayar 20–25 jam yang A/E-nya memakai HSD pada periode yang dipilih, perlu sedikitnya 10 laporan). Biasanya salah ketik, misalnya m³ ditulis sebagai liter. HSD A/E 0 tidak ditandai, karena A/E bisa mati dan genset yang jalan.',
-            'treatment' => 'Tetap dihitung 1 hari. HSD laporan itu tidak dipakai untuk HSD per hari, grafik HSD, reefer, dan total HSD; MFO, jam, dan jarak tetap dipakai.'],
+            'meaning' => 'HSD A/E pada satu laporan di atas 0 tetapi di bawah 5 L, dan MFO A/E-nya juga di bawah 5 L. Padahal A/E kapal ini biasanya memakai sedikitnya 20 L HSD per jam (nilai tengah laporan berlayar 20–25 jam yang A/E-nya memakai HSD pada periode yang dipilih, perlu sedikitnya 10 laporan). Biasanya salah ketik, misalnya m³ ditulis sebagai liter. HSD A/E 0 tidak ditandai, karena A/E bisa mati saat genset yang jalan.',
+            'treatment' => 'Tetap dihitung 1 hari. HSD laporan itu tidak dipakai untuk HSD per hari, grafik HSD, reefer, dan total HSD, tetapi MFO, jam, dan jaraknya tetap dipakai.'],
         'reefer_tidak_biasa' => ['label' => 'Jumlah reefer jauh di atas semua laporan lain kapal', 'short' => 'Reefer janggal', 'threshold' => 2, 'unit' => 'kali',
             'group' => 'tidak_dipakai', 'effect' => 'jumlah reefer laporan itu tidak dipakai',
-            'meaning' => 'Jumlah reefer pada satu laporan lebih dari 2 kali, dan sedikitnya 15 lebih banyak dari, jumlah reefer terbanyak di semua laporan lain kapal itu pada periode yang dipilih (perlu sedikitnya 20 laporan). Reefer yang benar-benar dimuat tetap ada di laporan berikutnya selama pelayarannya, jadi angka yang muncul sekali saja biasanya salah ketik, misalnya 166 untuk 6.',
+            'meaning' => 'Jumlah reefer pada satu laporan lebih dari 2 kali jumlah terbanyak di semua laporan lain kapal itu pada periode yang dipilih, dan selisihnya sedikitnya 15 (perlu sedikitnya 20 laporan). Reefer yang benar-benar dimuat tetap muncul di laporan berikutnya selama pelayaran, jadi angka yang muncul sekali saja biasanya salah ketik, misalnya 166 untuk 6.',
             'treatment' => 'Tetap dihitung 1 hari dengan BBM, jam, dan jaraknya. Jumlah reefer laporan itu tidak dipakai di bagian A/E dan reefer.'],
         'kecepatan_di_luar_rentang' => ['label' => 'Speed di luar 1–25 knot', 'short' => 'Speed di luar batas', 'threshold' => [1, 25], 'unit' => 'knot',
             'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
@@ -98,7 +98,7 @@ class AtSeaAssessment
             'treatment' => 'Tetap dihitung 1 hari. Speed tidak dipakai.'],
         'data_tidak_lengkap' => ['label' => 'Isian kosong', 'short' => 'Isian kosong', 'threshold' => null, 'unit' => null,
             'group' => 'tidak_dipakai', 'effect' => 'angka yang kosong tidak dipakai, tidak dianggap nol',
-            'meaning' => 'Jam, jarak, speed, pelabuhan asal, atau tujuan tidak diisi; atau ada jarak tetapi jam layarnya nol.',
+            'meaning' => 'Jam, jarak, speed, pelabuhan asal, atau tujuan tidak diisi, atau jaraknya ada tetapi jam layarnya nol.',
             'treatment' => 'Tetap dihitung 1 hari. Angka yang kosong tidak dipakai dan tidak dianggap nol.'],
         'nilai_negatif' => ['label' => 'Angka negatif', 'short' => 'Negatif', 'threshold' => 0, 'unit' => null,
             'group' => 'tidak_dipakai', 'effect' => 'angka negatif tidak dipakai',
@@ -412,7 +412,7 @@ class AtSeaAssessment
                             'ordering_ambiguous' => $between !== []],
                         'Tidak ada laporan tersimpan pada '.implode(', ', $missing).'.'
                         .($continuation ? ' Rute sama dan sisa jarak ke tujuan terus mengecil, jadi dihitung sebagai satu pelayaran.'
-                            : ($between ? ' Ada laporan pelabuhan, tiba, atau berangkat tepat di tanggal sebelum atau sesudahnya; urutannya belum pasti.' : '')));
+                            : ($between ? ' Ada laporan In Port, tiba, atau berangkat tepat di tanggal sebelum atau sesudahnya, jadi urutannya belum pasti.' : '')));
                     $incompleteSegments[$previous['segment_id']] = true;
                     $incompleteSegments[$row['segment_id']] = true;
                 }
@@ -555,7 +555,7 @@ class AtSeaAssessment
                 ['arrival_id' => $arrival['id'], 'arrival_route' => $key, 'source_route' => $arrival['departure_port'].' → '.$arrival['destination'],
                     'departure_at' => $from, 'arrival_at' => $to, 'at_sea_routes' => $routes],
                 'Laporan tiba mencatat '.$arrival['departure_port'].' → '.$arrival['destination'].' (berangkat '.substr($from, 0, 16)
-                .', tiba '.substr($to, 0, 16).'), tetapi laporan di laut pada selang itu menulis '
+                .', tiba '.substr($to, 0, 16).'), tetapi laporan At Sea di antara keduanya menulis '
                 .implode('; ', array_map(fn ($route) => str_replace('|', ' → ', $route), $routes)).'.');
         }
     }
@@ -590,10 +590,10 @@ class AtSeaAssessment
     {
         [$hours, $nm] = [$row['hours'], $row['nm']];
         if ($hours > 1 && $nm > 1 && abs($hours - $nm) < .01) {
-            return 'Jam sama persis dengan jarak; kemungkinan salah ketik.';
+            return 'Jam sama persis dengan jarak, jadi kemungkinan salah ketik.';
         }
         if ($hours > 25 && $nm > 0 && $nm <= 25 && $hours / $nm >= 1 && $hours / $nm <= 25) {
-            return 'Bila jam dan jarak tertukar, kecepatannya '.$this->num($hours / $nm, 2).' knot.';
+            return 'Kalau jam dan jarak tertukar, kecepatannya '.$this->num($hours / $nm, 2).' knot.';
         }
 
         return '';
@@ -634,7 +634,7 @@ class AtSeaAssessment
                     }
                     $this->finding($findings, $rows, 'bbm_satuan', [$id],
                         ['field' => 'me_'.$fuel, 'written' => $written, 'litres' => $written * 1000, 'median' => round($median, 1)],
-                        'BBM mesin utama '.strtoupper($fuel).' tertulis '.rtrim(rtrim($this->num($written, 3), '0'), ',').'; dibaca '
+                        'BBM mesin utama '.strtoupper($fuel).' tertulis '.rtrim(rtrim($this->num($written, 3), '0'), ',').', jadi dibaca '
                         .$this->num($written * 1000, 0).' L (m³ atau titik ribuan), sesuai kebiasaan kapal ini '.$this->num($median, 0).' L/jam.');
                 }
             }
@@ -731,7 +731,7 @@ class AtSeaAssessment
                 }
                 $this->finding($findings, $rows, 'hsd_tidak_biasa', [$id],
                     ['hsd' => $value, 'p95' => round($p95, 1), 'ratio' => round($value / $p95, 1), 'sample' => count($hsd)],
-                    'HSD di luar mesin utama '.$this->num($value, 0).' L, '.$this->num($value / $p95).' kali angka yang tidak dilampaui 95% laporan kapal ini '
+                    'HSD di luar mesin utama '.$this->num($value, 0).' L, '.$this->num($value / $p95).' kali batas yang tidak dilewati 95% laporan kapal ini '
                     .'pada periode ini ('.$this->num($p95, 0).' L dari '.count($hsd).' laporan). Bisa salah ketik digit.');
             }
         }
@@ -874,7 +874,7 @@ class AtSeaAssessment
         $limited = count($ids) === 2;
         $this->finding($findings, $rows, 'dugaan_kumulatif', $ids,
             ['support' => $limited ? 'bukti_terbatas' : 'pola_berulang', 'deltas' => $deltas],
-            'Jam dan jarak bertambah terus pada '.count($ids).' laporan berurutan ('
+            'Jam dan jarak terus bertambah di '.count($ids).' laporan berurutan ('
             .($limited ? 'baru dua laporan, bukti terbatas' : 'pola berulang').').');
     }
 

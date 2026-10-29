@@ -104,11 +104,11 @@ class InventoryReconciliation
             'noise_threshold_l' => self::NOISE_LITERS,
             'distinct_dates' => (clone $query)->distinct()->count('d.report_date'),
             'note' => 'MFO dan HSD dihitung terpisah. Sisa stok yang diharapkan = sisa stok sebelumnya dikurangi semua pemakaian '
-                .'tercatat sesudahnya, dengan asumsi ROB adalah sisa akhir periode laporan. Perbandingan hanya dijumlahkan bila setiap tanggal '
-                .'di antaranya punya laporan, karena pemakaian hari tanpa laporan tidak tercatat. Selisih yang kembali pada laporan berikutnya '
-                .'(arah berlawanan, besarnya berbeda paling banyak 10%) tidak dijumlahkan, karena biasanya salah ketik ROB, ROB belum diperbarui, '
+                .'yang tercatat sesudahnya, dengan anggapan ROB adalah sisa di akhir periode laporan. Perbandingan hanya dijumlahkan kalau setiap '
+                .'tanggal di antaranya punya laporan, karena pemakaian di hari tanpa laporan tidak tercatat. Selisih yang kembali di laporan berikutnya '
+                .'(arahnya berlawanan, besarnya berbeda paling banyak 10%) tidak dijumlahkan. Biasanya penyebabnya ROB salah ketik, ROB belum diperbarui, '
                 .'atau pemakaian tercatat di hari lain, bukan pengisian atau kehilangan. Kenaikan dan penurunan '
-                .'dijumlah terpisah. Data pengisian BBM tidak ada di keempat dokumen ini, jadi kenaikan belum bisa dipastikan sebagai pengisian.',
+                .'dijumlah terpisah. Data pengisian BBM tidak ada di keempat jenis laporan ini, jadi kenaikan belum bisa dipastikan sebagai pengisian.',
         ];
     }
 

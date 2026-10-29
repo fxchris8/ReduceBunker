@@ -56,7 +56,7 @@ class MaritimeAnomalyResumeTest extends TestCase
 
         $this->get('/report-analysis/checks?'.$this->query())->assertOk()
             ->assertSee('dikirim lebih dari sekali untuk kapal dan tanggal yang sama')
-            ->assertSee('versi lain tetap tersimpan di data mentahnya');
+            ->assertSee('versi lain tetap tersimpan di data mentah');
     }
 
     public function test_checks_resume_keeps_zero_speed_evidence_separate_from_metric_use(): void
@@ -69,7 +69,7 @@ class MaritimeAnomalyResumeTest extends TestCase
             ->assertViewHas('assessment', fn ($a) => is_array($a) && $a['summary']['rows_scanned'] === 1
                 && $a['summary']['rows_with_finding'] === 1
                 && $a['summary']['speed_held'] === 1)
-            ->assertSee('Resume anomali laporan di laut')
+            ->assertSee('Resume anomali laporan At Sea')
             ->assertSee('data-finding-code="speed_nol_berjarak"', false)
             ->assertSee('Pembanding')
             ->assertSee('Unduh Excel');
@@ -189,7 +189,7 @@ class MaritimeAnomalyResumeTest extends TestCase
         $this->fixtureDaily(['report_date' => '2026-06-08', 'departure' => 'SURABAYA', 'destination' => 'MAKASSAR']);
 
         $this->get('/report-analysis/checks?'.$this->query())->assertOk()
-            ->assertSeeInOrder(['Dibetulkan otomatis', 'data-anomaly-type="dugaan_kumulatif"', 'jam dan jarak dibaca per hari',
+            ->assertSeeInOrder(['Dibetulkan otomatis', 'data-anomaly-type="dugaan_kumulatif"', 'jam dan jarak dihitung per hari',
                 'Tidak dipakai di hitungan', 'data-anomaly-type="jeda_laporan"', 'pelayaran itu tidak ikut nilai tengah per pelayaran',
                 'Hanya speed yang tidak dipakai', 'data-anomaly-type="speed_nol_berjarak"', 'speed tidak dipakai; BBM, jam, dan jarak tetap'], false);
     }
@@ -204,7 +204,7 @@ class MaritimeAnomalyResumeTest extends TestCase
         ], Carbon::parse('2026-06-17'), 16);
 
         $this->get('/report-analysis/checks?'.$this->query())->assertOk()
-            ->assertSee('1 di antaranya laporan hari sebelumnya yang dikirim telat')->assertSee('data-anomaly-type="laporan_telat"', false);
+            ->assertSee('1 di antaranya laporan hari sebelumnya yang terlambat dikirim')->assertSee('data-anomaly-type="laporan_telat"', false);
     }
 
     private function cumulativeAndZeroSpeedReports(): void
@@ -325,7 +325,7 @@ class MaritimeAnomalyResumeTest extends TestCase
         $this->get('/report-analysis/checks?'.$query)->assertOk()
             ->assertViewHas('assessment', fn ($a) => $a['summary']['rows_scanned'] === 1
                 && $a['summary']['rows_with_finding'] === 1 && count($a['rows_by_id']) === 2)
-            ->assertSee('Konteks di luar filter');
+            ->assertSee('Di luar rentang tanggal, hanya untuk konteks');
         $list = $this->export($query)->getSheetByName('Daftar laporan');
         $this->assertSame(3, $list->getHighestRow());
         $this->assertSame(['tidak, hanya konteks', 'ya'], [$list->getCell('R2')->getValue(), $list->getCell('R3')->getValue()]);

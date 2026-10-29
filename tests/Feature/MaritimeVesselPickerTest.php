@@ -30,7 +30,7 @@ class MaritimeVesselPickerTest extends TestCase
 
         $this->actingAs($this->user())->get(route('report.analysis.checks', self::PERIOD + ['fleet' => 'G']))->assertOk()
             ->assertSee('data-vessel-summary="FIG"', false)->assertDontSee('data-vessel-summary="FIA"', false)
-            ->assertSee('masih untuk semua kapal');
+            ->assertSee('masih berisi semua kapal');
     }
 
     public function test_chosen_vessel_stays_visible_under_its_fleet_when_it_has_no_reports_in_the_dates(): void
@@ -59,7 +59,7 @@ class MaritimeVesselPickerTest extends TestCase
 
         $html = $this->actingAs($this->user())->get(route('report.analysis.data', ['type' => 'sea'] + self::PERIOD + ['fleet' => 'G']))->assertOk()
             ->assertSee('KM FIXTURE G (FIG)')->assertSee('<td class="p-2">FIG</td>', false)
-            ->assertDontSee('<td class="p-2">FIA</td>', false)->assertSee('dari 1 catatan pilihan')
+            ->assertDontSee('<td class="p-2">FIA</td>', false)->assertSee('dari 1 baris')
             ->assertSee('type="hidden" name="fleet" value="G"', false)->getContent();
 
         // Kode kapal tidak lagi diketik; hanya tersimpan tersembunyi untuk tombol Terapkan.
