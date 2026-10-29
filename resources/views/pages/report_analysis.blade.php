@@ -557,7 +557,7 @@
                             $switchDays = collect($vessel['sea_rows'])->where('fuel_ok', true)->where('me_switched', true)->map(fn ($row) => $day($row['date']))->implode(', ');
                         @endphp
                         <span data-switched="{{ $h['rates']['total']['switched'] }}" class="rounded bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700"
-                              title="Pada {{ $switchDays }}, mesin utama terutama memakai {{ $otherFuel }}. BBM hari itu tetap masuk total di laut dan BBM M/E per NM. Hari itu tidak ikut MFO per 24 jam, karena pergantian BBM bisa terbaca seolah-olah kapal lebih hemat.">Mesin utama pakai {{ $otherFuel }} di {{ $h['rates']['total']['switched'] }} laporan</span>
+                              title="Pada {{ $switchDays }}, mesin utama terutama memakai {{ $otherFuel }}. BBM hari itu tetap masuk total di laut dan BBM M/E per NM. Hari itu tidak ikut MFO per 24 jam, karena MFO-nya turun akibat pergantian BBM.">Mesin utama pakai {{ $otherFuel }} di {{ $h['rates']['total']['switched'] }} laporan</span>
                     @endif
                 </div>
                 <div class="flex items-center gap-2.5">
@@ -576,7 +576,7 @@
                         <summary class="{{ $popoverSummary }}">Cara hitung</summary>
                         <ul class="{{ $popoverPanel }} space-y-2">
                             @include('pages.partials.maritime_rate_calc', ['rates' => $h['rates'], 'meType' => $meType])
-                            <li><strong>Kisaran normal</strong> adalah pita di grafik yang menunjukkan naik-turun yang masih wajar bagi kapal ini. Batasnya rata-rata periode (angka di kartu) ± 2,66 × rata-rata selisih antarbulan (process behaviour chart). Bulan yang keluar dari pita, atau 8 bulan berturut-turut di satu sisi rata-rata, dianggap perubahan nyata. Semua bulan yang punya laporan sah ikut dihitung, walaupun hanya 1 laporan. Pita baru bisa dibuat kalau ada sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan.</li>
+                            <li><strong>Kisaran normal</strong> adalah pita di grafik yang menunjukkan naik-turun yang masih wajar bagi kapal ini. Batasnya rata-rata periode (angka di kartu) ± 2,66 × rata-rata selisih antarbulan (process behaviour chart). Bulan yang keluar dari pita, atau 8 bulan berturut-turut di satu sisi rata-rata, ditandai sebagai perubahan. Semua bulan yang punya laporan sah ikut dihitung, walaupun hanya 1 laporan. Pita baru bisa dibuat kalau ada sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan.</li>
                             <li><strong>Arti bulan di luar kisaran.</strong> Setiap laporan berlayar 20–25 jam di bulan itu dibandingkan dengan hari kapal ini di bulan lain yang kecepatannya hampir sama (selisih paling banyak 0,5 knot, sedikitnya 3 hari pembanding). Kalau bedanya di bawah 5%, perubahan itu wajar karena kecepatannya. Kalau lebih, bulan itu disebut lebih boros atau lebih hemat. Untuk HSD per hari, pembandingnya hari dengan jumlah reefer yang sama. Kapal yang menulis BBM M/E dengan angka tetap dihitung dengan cara yang sama; polanya disebut di Cara hitung bagian atas.</li>
                         </ul>
                     </details>
@@ -762,7 +762,7 @@
                             <details class="relative" data-calc="reefer">
                                 <summary class="{{ $popoverSummary }}">Cara hitung</summary>
                                 <div class="{{ $popoverPanel }} space-y-2">
-                                    @if($reefer)<p>Grafik sebar ini hanya memakai HSD A/E (tanpa boiler dan genset) dari laporan berlayar 20–25 jam. Laporan pendek tidak dipakai, karena hanya berisi HSD sebagian hari. Setiap titik adalah satu laporan: jumlah reefer dan HSD A/E hari itu. Titik penuh berarti 2 A/E menyala paralel, titik kosong berarti 1 A/E. Garis gelap adalah rata-rata tiap kelompok 5 reefer (0, 1–5, 6–10, …).@if($reefer['slope'] !== null) Setiap reefer tambahan menaikkan HSD A/E sekitar {{ $fmt($reefer['slope'], 1) }} L per reefer per hari. Angka ini berasal dari garis lurus {{ $reefer['line_days'] }} laporan ({{ $reefer['reefer_days'] }} di antaranya membawa reefer). Uji permutasi (jumlah reefer diacak {{ \App\Services\VesselEvidence::PERMUTATIONS }} kali) memberi p {{ $pValue($reefer['p']) }}; di bawah 0,05 dianggap nyata. {{ $reefer['excluded'] }} laporan dengan HSD A/E jauh di atas kebiasaan (di atas Q3 + 3 × IQR) tidak ikut garis lurus, tetapi tetap tampil sebagai titik.@endif</p>@endif
+                                    @if($reefer)<p>Grafik sebar ini hanya memakai HSD A/E (tanpa boiler dan genset) dari laporan berlayar 20–25 jam. Laporan pendek tidak dipakai, karena hanya berisi HSD sebagian hari. Setiap titik adalah satu laporan: jumlah reefer dan HSD A/E hari itu. Titik penuh berarti 2 A/E menyala paralel, titik kosong berarti 1 A/E. Garis gelap adalah rata-rata tiap kelompok 5 reefer (0, 1–5, 6–10, …).@if($reefer['slope'] !== null) Setiap reefer tambahan menaikkan HSD A/E sekitar {{ $fmt($reefer['slope'], 1) }} L per reefer per hari. Angka ini berasal dari garis lurus {{ $reefer['line_days'] }} laporan ({{ $reefer['reefer_days'] }} di antaranya membawa reefer). Uji permutasi (jumlah reefer diacak {{ \App\Services\VesselEvidence::PERMUTATIONS }} kali) memberi p {{ $pValue($reefer['p']) }}; di bawah 0,05 dianggap terbukti. {{ $reefer['excluded'] }} laporan dengan HSD A/E jauh di atas kebiasaan (di atas Q3 + 3 × IQR) tidak ikut garis lurus, tetapi tetap tampil sebagai titik.@endif</p>@endif
                                     @if($aeReefer)<p>Jumlah reefer terbanyak diambil dari semua laporan At Sea yang mengisi jumlah A/E, {{ $day($start) }} – {{ $day($end) }}. Laporan 2 A/E dihitung paralel, berapa pun jam paralelnya. Kalau beberapa hari sama banyaknya, yang ditulis tanggal terakhir. Rentang tanggal lain bisa memberi angka lain.</p>
                                         <p>Batang 1 A/E dan 2 A/E adalah rata-rata HSD A/E (tanpa boiler dan genset) dari laporan berlayar 20–25 jam. Batang 2 A/E memuat semua laporan paralel, berapa pun jam paralelnya, dan rata-rata jam paralelnya ditulis di sampingnya. Laporan pendek dan laporan dengan HSD A/E 0 L tidak dihitung, karena yang pertama hanya berisi sebagian hari dan yang kedua tidak tercatat. Angka per reefer adalah seluruh HSD A/E dibagi jumlah reefer, jadi ikut memuat listrik kapal di luar reefer.</p>
                                         <p>Kotak 2 A/E di bawah batang menghitung hari ketika 2 A/E menyala bersamaan sedikitnya {{ \App\Services\VesselEvidence::FULL_PARALLEL_HOURS }} jam, padahal reefernya tidak lebih banyak dari yang pernah dibawa 1 A/E saja. Hari yang paralel hanya beberapa jam, misalnya saat manuver, tidak dihitung. Di armada, hari seperti itu memakai HSD A/E sekitar 1,1 kali hari 1 A/E, sedangkan paralel 20–25 jam sekitar 1,7 kali. Pembandingnya hari 1 A/E di kelompok reefer yang sama (0 | 1–5 | 6–10 …, sedikitnya {{ \App\Services\VesselEvidence::MIN_SAME_LOAD_DAYS }} hari), karena reefer ikut menaikkan HSD A/E. Selisih di bawah 10% dianggap hampir sama. Paralel kadang memang perlu, misalnya untuk crane, cuaca buruk, atau perawatan, jadi cek dulu alasannya sebelum menyebutnya pemborosan.</p>@endif
@@ -912,7 +912,7 @@
                     @endphp
                     <div class="mt-6 border-t border-gray-100 pt-5" role="group" aria-labelledby="ae-p95-title" data-ae-p95>
                         <h3 id="ae-p95-title" class="text-sm font-semibold text-gray-900">Reefer pada 95% laporan (persentil 95)</h3>
-                        <p class="text-xs text-gray-600">Dari setiap 100 laporan, 95 membawa reefer sebanyak angka ini atau kurang. Satu hari dengan muatan luar biasa tidak menggeser angkanya. Angka ini hanya menggambarkan muatan reefer; kapasitas A/E tidak dihitung di sini. Datanya semua laporan At Sea yang mengisi jumlah A/E, {{ $day($start) }} – {{ $day($end) }}.</p>
+                        <p class="text-xs text-gray-600">Dari setiap 100 laporan, 95 membawa reefer sebanyak angka ini atau kurang. Satu hari dengan muatan jauh lebih banyak tidak menggeser angkanya. Angka ini hanya menggambarkan muatan reefer; kapasitas A/E tidak dihitung di sini. Datanya semua laporan At Sea yang mengisi jumlah A/E, {{ $day($start) }} – {{ $day($end) }}.</p>
                         <div class="mt-3 grid gap-4 sm:grid-cols-2">
                             @foreach($p95Cards as $engines => $card)
                                 <div class="rounded border border-gray-200 px-4 py-3" data-ae-p95-card="{{ $engines }}">
@@ -970,7 +970,7 @@
                                     : 'membawa '.($extra['reefers_min'] === $extra['reefers_max'] ? $extra['reefers_max'] : $extra['reefers_min'].'–'.$extra['reefers_max']).' reefer');
                                 $title = ['tanpa-pembanding' => null,
                                     'lebih' => '2 A/E menghabiskan '.$fmt($extra['per_day'], 0).' L HSD lebih banyak per hari',
-                                    'kurang' => '2 A/E justru menghabiskan HSD lebih sedikit per hari',
+                                    'kurang' => '2 A/E menghabiskan HSD lebih sedikit per hari',
                                     'sama' => '2 A/E menghabiskan HSD hampir sama dengan 1 A/E'][$verdict];
                                 $uncompared = $extra['long'] - $extra['reports'];
                                 $skipped = array_filter([
@@ -1074,7 +1074,7 @@
                             <li>MFO mesin utama: {{ $fmt($normal['me_mfo'], 1) }} L/jam pada {{ $fmt($normal['speed']) }} knot × {{ $ratio }}@if($simOn) = {{ $fmt($normal['me_mfo'] * $current['factor'], 1) }} L/jam @endif; MFO mesin bantu dan boiler tetap {{ $fmt($normal['other_mfo'], 1) }} L/jam.</li>
                             <li>HSD mesin bantu, boiler, dan genset menyala terus, jadi tetap {{ $fmt($normal['other_hsd'], 1) }} L/jam.@if($normal['me_hsd'] > 0) HSD mesin utama {{ $fmt($normal['me_hsd'], 1) }} L/jam ikut dikali {{ $ratio }}@if($simOn) = {{ $fmt($normal['me_hsd'] * $current['factor'], 1) }} L/jam @endif.@endif</li>
                             @if($simRoute)
-                                <li>Untuk satu pelayaran {{ $routeName($simRoute) }} pada kecepatan normal, lamanya {{ $simRoute['hours_median'] !== null ? 'diambil dari nilai tengah pelayaran lengkap rute ini ('.$fmt($simRoute['hours_median']).' jam)' : 'dihitung dari '.$fmt($simRoute['distance_median'], 0).' NM ÷ '.$fmt($normal['speed']).' knot' }}. MFO dan HSD-nya juga nilai tengah pelayaran lengkap rute ini ({{ $fmt($simRoute['fuel_mfo_median'], 0) }} L dan {{ $fmt($simRoute['fuel_hsd_median'], 0) }} L, sama dengan tabel rute), karena pelayaran sungguhan juga berisi hari berangkat dan tiba. Untuk kecepatan lain, lamanya dikali {{ $fmt($normal['speed']) }} ÷ kecepatan, lalu BBM-nya ditambah selisih BBM per jam dikali lama pelayaran. Makin lambat, MFO turun, tetapi HSD naik karena perjalanan lebih lama.</li>
+                                <li>Untuk satu pelayaran {{ $routeName($simRoute) }} pada kecepatan normal, lamanya {{ $simRoute['hours_median'] !== null ? 'diambil dari nilai tengah pelayaran lengkap rute ini ('.$fmt($simRoute['hours_median']).' jam)' : 'dihitung dari '.$fmt($simRoute['distance_median'], 0).' NM ÷ '.$fmt($normal['speed']).' knot' }}. MFO dan HSD-nya juga nilai tengah pelayaran lengkap rute ini ({{ $fmt($simRoute['fuel_mfo_median'], 0) }} L dan {{ $fmt($simRoute['fuel_hsd_median'], 0) }} L, sama dengan tabel rute), karena pelayaran yang tercatat juga berisi hari berangkat dan tiba. Untuk kecepatan lain, lamanya dikali {{ $fmt($normal['speed']) }} ÷ kecepatan, lalu BBM-nya ditambah selisih BBM per jam dikali lama pelayaran. Makin lambat, MFO turun, tetapi HSD naik karena perjalanan lebih lama.</li>
                                 <li>Titik abu-abu di grafik adalah pelayaran lengkap rute ini yang BBM-nya sah. Jam dan BBM-nya disesuaikan ke jarak {{ $fmt($simRoute['distance_median'], 0) }} NM supaya bisa dibandingkan. Pelayaran yang jaraknya kurang dari separuh jarak itu tidak digambar.</li>
                             @endif
                             @if($ev['speed'])
@@ -1171,7 +1171,7 @@
                             <button type="submit" class="h-10 rounded border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800 hover:bg-gray-50">Hitung</button>
                         </form>
                     </div>
-                    @if($simOn && $simulation['far'])<p class="pl-[8.5rem] text-sm font-semibold text-amber-800" data-sim-far>Perkiraan ini kurang bisa dipegang. Kecepatannya terlalu jauh dari kecepatan normal kapal ({{ $fmt($normal['speed']) }} knot).</p>@endif
+                    @if($simOn && $simulation['far'])<p class="pl-[8.5rem] text-sm font-semibold text-amber-800" data-sim-far>Perkiraan ini kurang akurat, karena kecepatannya jauh dari kecepatan normal kapal ({{ $fmt($normal['speed']) }} knot).</p>@endif
                 </div>
                 <div class="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-x-9 gap-y-6">
                     <div class="min-w-0 space-y-4">
@@ -1213,7 +1213,7 @@
                         </figcaption>
                         <ul aria-label="Keterangan grafik" class="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-700">
                             <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-0.5 w-4 rounded" style="background: {{ $colors[$chartFuel] }}"></span>Perkiraan; titik = kecepatan di tabel</li>
-                            <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2 w-2 rounded-full bg-gray-400"></span>Pelayaran sungguhan di rute ini ({{ $drawn->count() }}), dihitung untuk jarak {{ $fmt($distance, 0) }} NM</li>
+                            <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2 w-2 rounded-full bg-gray-400"></span>Pelayaran tercatat di rute ini ({{ $drawn->count() }}), dihitung untuk jarak {{ $fmt($distance, 0) }} NM</li>
                         </ul>
                         <p aria-hidden="true" data-axis="trip-y" class="text-xs text-gray-600">{{ $fuels[$chartFuel] }} per pelayaran (L)</p>
                         <div class="relative h-[290px]">
@@ -1264,7 +1264,7 @@
                         <li data-route-test="{{ $routeTest }}">@if($routeTest === 'kurang')
                                 Rute belum bisa dibandingkan. Perlu sedikitnya 2 rute yang masing-masing punya 2 pelayaran ≥ 6 jam dengan BBM dan jarak yang sah.
                             @else
-                                <strong>Beda antar-rute.</strong> Grafik membandingkan BBM M/E per NM tiap rute (angka tabel) dengan rata-rata kapal. Titik ke kanan berarti lebih boros, ke kiri lebih hemat. Rute disebut hampir sama kalau angka tertinggi dan terendah berselisih kurang dari 5%. Untuk menguji apakah bedanya nyata, label rute diacak antarpelayaran {{ \App\Services\VesselEvidence::PERMUTATIONS }} kali, memakai BBM M/E dibagi jarak dari laporan yang BBM dan jaraknya sah. Selisih tertinggi dan terendah {{ $fmt($ev['routes']['spread_pct'], 0) }}% {{ $routeTest === 'nyata' ? 'lebih besar dari' : 'masih sebesar' }} naik-turun antar-pelayaran di rute yang sama (p {{ $pValue($ev['routes']['p']) }}; di bawah 0,05 dianggap nyata).
+                                <strong>Beda antar-rute.</strong> Grafik membandingkan BBM M/E per NM tiap rute (angka tabel) dengan rata-rata kapal. Titik ke kanan berarti lebih boros, ke kiri lebih hemat. Rute disebut hampir sama kalau angka tertinggi dan terendah berselisih kurang dari 5%. Untuk menguji bedanya, label rute diacak antarpelayaran {{ \App\Services\VesselEvidence::PERMUTATIONS }} kali, memakai BBM M/E dibagi jarak dari laporan yang BBM dan jaraknya sah. Selisih tertinggi dan terendah {{ $fmt($ev['routes']['spread_pct'], 0) }}% {{ $routeTest === 'nyata' ? 'lebih besar dari' : 'masih sebesar' }} naik-turun antar-pelayaran di rute yang sama (p {{ $pValue($ev['routes']['p']) }}; di bawah 0,05 dianggap terbukti).
                             @endif</li>
                     </ul>
                 </details>
@@ -1292,11 +1292,11 @@
                     <figcaption class="space-y-1">
                         <span class="block text-sm font-semibold text-gray-900">BBM M/E per NM per rute, dibanding rata-rata kapal · {{ $chartRoutes->count() }} rute{{ $tested->count() > $chartRoutes->count() ? ' tersering' : '' }}</span>
                         <span class="block text-sm text-gray-700" data-route-caption>@if($routeTest === 'nyata')
-                                <strong>{{ $top['name'] }}</strong> paling boros ({{ $fmt($top['rate']) }} L/NM) dan <strong>{{ $bottom['name'] }}</strong> paling hemat ({{ $fmt($bottom['rate']) }} L/NM). Bedanya nyata, karena lebih besar dari naik-turun antarpelayaran di rute yang sama.
+                                <strong>{{ $top['name'] }}</strong> paling boros ({{ $fmt($top['rate']) }} L/NM) dan <strong>{{ $bottom['name'] }}</strong> paling hemat ({{ $fmt($bottom['rate']) }} L/NM).
                             @elseif($top['rate'] / $bottom['rate'] - 1 < 0.05)
-                                {{ [2 => 'Kedua', 3 => 'Ketiga', 4 => 'Keempat', 5 => 'Kelima', 6 => 'Keenam'][$chartRoutes->count()] }} rute hampir sama, {{ $fmt($bottom['rate']) === $fmt($top['rate']) ? 'sekitar '.$fmt($top['rate']) : $fmt($bottom['rate']).'–'.$fmt($top['rate']) }} L/NM. Belum ada rute yang jelas lebih boros.
+                                {{ [2 => 'Kedua', 3 => 'Ketiga', 4 => 'Keempat', 5 => 'Kelima', 6 => 'Keenam'][$chartRoutes->count()] }} rute hampir sama, {{ $fmt($bottom['rate']) === $fmt($top['rate']) ? 'sekitar '.$fmt($top['rate']) : $fmt($bottom['rate']).'–'.$fmt($top['rate']) }} L/NM.
                             @else
-                                <strong>{{ $top['name'] }}</strong> paling boros ({{ $fmt($top['rate']) }} L/NM) dan <strong>{{ $bottom['name'] }}</strong> paling hemat ({{ $fmt($bottom['rate']) }} L/NM). Namun, bedanya belum pasti, karena pelayaran di rute yang sama juga naik-turun sebanyak itu.
+                                <strong>{{ $top['name'] }}</strong> paling boros ({{ $fmt($top['rate']) }} L/NM) dan <strong>{{ $bottom['name'] }}</strong> paling hemat ({{ $fmt($bottom['rate']) }} L/NM). Selisih ini masih sebesar naik-turun antarpelayaran di rute yang sama.
                             @endif</span>
                     </figcaption>
                     <div class="mt-2 overflow-x-auto" tabindex="0" role="region" aria-label="Grafik BBM M/E per NM tiap rute dibanding rata-rata kapal {{ $fmt($vesselRate) }} L/NM; geser ke samping bila terpotong"><div class="min-w-[640px]">

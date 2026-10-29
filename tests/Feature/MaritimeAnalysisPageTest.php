@@ -324,7 +324,7 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSee('MFO per pelayaran dan lama pelayaran')
             // Selisih 1 knot sudah ada di tabel kecepatan, jadi tidak diulang di judul grafik; kata "disetarakan" diganti.
             ->assertDontSee('Lebih cepat 1 knot')->assertDontSee('disetarakan')
-            ->assertSee('Pelayaran sungguhan di rute ini (1), dihitung untuk jarak 1.200 NM')
+            ->assertSee('Pelayaran tercatat di rute ini (1), dihitung untuk jarak 1.200 NM')
             ->assertSee('Lama pelayaran (jam)')->assertSee('Makin ke kiri, makin cepat pelayarannya.')->assertDontSee('data-speed-tradeoff', false)->getContent();
 
         // Lima kecepatan tabel di garis perkiraan dan satu pelayaran nyata.
@@ -365,7 +365,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->fiveDaysAtTenKnots();
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_speed=14&'.self::PERIOD)->assertOk()
-            ->assertSee('terlalu jauh dari kecepatan normal');
+            ->assertSee('jauh dari kecepatan normal');
     }
 
     public function test_no_complete_passage_means_no_passage_estimate(): void
@@ -464,7 +464,7 @@ class MaritimeAnalysisPageTest extends TestCase
         // Rata-rata kapal 23.000 L ÷ 10.080 NM = 2,28 L/NM, jadi Surabaya → Makassar +9,6% dan Jakarta → Surabaya −8,7%.
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::SPRING)->assertOk()
             ->assertSee('data-route-test="nyata"', false)
-            ->assertSeeInOrder(['Bedanya nyata', 'SURABAYA → MAKASSAR', '2,5', 'JAKARTA → SURABAYA', '2,1'], false)
+            ->assertSeeInOrder(['SURABAYA → MAKASSAR', '2,5', 'JAKARTA → SURABAYA', '2,1'], false)
             ->assertSee('naik-turun antar-pelayaran di rute yang sama (p')->assertSee('dibanding rata-rata kapal · 2 rute')->assertSee('Rata-rata kapal 2,3 L/NM')
             ->assertSeeInOrder(['data-route-row="SURABAYA → MAKASSAR"', '4 pelayaran', '+9,6%', '2,5', 'MFO 2,50 + HSD 0',
                 'data-route-row="JAKARTA → SURABAYA"', '5 pelayaran', '−8,7%', '2,1', 'MFO 2,08 + HSD 0'], false)->getContent();
@@ -487,7 +487,7 @@ class MaritimeAnalysisPageTest extends TestCase
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::SPRING)->assertOk()
             ->assertSee('data-route-test="belum-terbukti"', false)
-            ->assertSee('<strong>SURABAYA → MAKASSAR</strong> paling boros (2,9 L/NM) dan <strong>JAKARTA → SURABAYA</strong> paling hemat (2,5 L/NM). Namun, bedanya belum pasti, karena pelayaran di rute yang sama juga naik-turun sebanyak itu.', false)
+            ->assertSee('<strong>SURABAYA → MAKASSAR</strong> paling boros (2,9 L/NM) dan <strong>JAKARTA → SURABAYA</strong> paling hemat (2,5 L/NM). Selisih ini masih sebesar naik-turun antarpelayaran di rute yang sama.', false)
             ->assertSeeInOrder(['data-route-row="SURABAYA → MAKASSAR"', '+7,4%', 'data-route-row="JAKARTA → SURABAYA"', '−7,4%'], false);
     }
 
@@ -498,7 +498,7 @@ class MaritimeAnalysisPageTest extends TestCase
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::SPRING)->assertOk()
             ->assertSee('data-route-test="belum-terbukti"', false)
-            ->assertSee('Kedua rute hampir sama, 2,5–2,6 L/NM. Belum ada rute yang jelas lebih boros.')
+            ->assertSee('Kedua rute hampir sama, 2,5–2,6 L/NM.')
             ->assertSeeInOrder(['data-route-row="SURABAYA → MAKASSAR"', '+2,0%', 'data-route-row="JAKARTA → SURABAYA"', '−2,0%'], false);
     }
 
@@ -509,7 +509,7 @@ class MaritimeAnalysisPageTest extends TestCase
 
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
             ->assertSee('dibanding rata-rata kapal · 6 rute tersering')
-            ->assertSee('Keenam rute hampir sama, sekitar 2,1 L/NM. Belum ada rute yang jelas lebih boros.')
+            ->assertSee('Keenam rute hampir sama, sekitar 2,1 L/NM.')
             ->assertDontSee('data-route-row="PONTIANAK → BATAM"', false)->getContent();
         $this->assertSame(6, substr_count($html, 'data-route-row="'));
         $this->assertSame(6, substr_count($html, '>sama<'));
@@ -558,7 +558,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertLessThan((float) $band[1], (float) $june[1]);
         $this->assertGreaterThan((float) $band[1], (float) $january[1]);
         $this->assertLessThan((float) $band[1] + (float) $band[2], (float) $january[1]);
-        $this->assertStringContainsString('data-callout>Jun 2026 · 80% lebih boros dari hari lain kapal ini pada kecepatan sama<', $chart[0]);
+        $this->assertStringContainsString('data-callout>Jun 2026 · 80% lebih boros dari hari lain dengan kecepatan sama<', $chart[0]);
         // Layar sempit: nama bulan satu huruf supaya dua belas label tidak bertumpuk.
         $this->assertStringContainsString('<span class="max-sm:hidden">Jan</span><span class="sm:hidden">J</span>', $chart[0]);
     }
@@ -569,7 +569,7 @@ class MaritimeAnalysisPageTest extends TestCase
 
         // BBM M/E ditulis 21 L per jam (angka tetap), Juni 37,5 L per jam: dihitung seperti kapal lain, tanpa catatan tambahan.
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
-            ->assertSeeInOrder(['data-tile="me_nm"', 'data-tile-status="signal"', 'Jun 2026: 80% lebih boros dari hari lain kapal ini pada kecepatan sama',
+            ->assertSeeInOrder(['data-tile="me_nm"', 'data-tile-status="signal"', 'Jun 2026: 80% lebih boros dari hari lain dengan kecepatan sama',
                 'data-tile="mfo_24h"', 'data-tile-status="signal"', 'data-tile="hsd_day"', 'data-tile-status="calm"'], false)
             ->assertDontSee('Angka tetap dari kru')->assertDontSee('Tidak diukur')->getContent();
 
@@ -909,10 +909,10 @@ class MaritimeAnalysisPageTest extends TestCase
 
         // Juni: BBM M/E 1,8 kali pada kecepatan yang sama; MFO per 24 jam ikut A/E 100 L, jadi nilai tengah beda hariannya +66%.
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
-            ->assertSeeInOrder(['data-tile="me_nm"', 'Jun 2026: 80% lebih boros dari hari lain kapal ini pada kecepatan sama', 'data-tile="mfo_24h"',
-                'Jun 2026: 66% lebih boros dari hari lain kapal ini pada kecepatan sama', 'data-tile="hsd_day"', 'Semua bulan dalam kisaran normal'], false)
-            ->assertSee('Juni 2026: 80% lebih boros dari hari lain kapal ini pada kecepatan sama.')->getContent();
-        $this->assertStringContainsString('data-callout>Jun 2026 · 80% lebih boros dari hari lain kapal ini pada kecepatan sama<', $html);
+            ->assertSeeInOrder(['data-tile="me_nm"', 'Jun 2026: 80% lebih boros dari hari lain dengan kecepatan sama', 'data-tile="mfo_24h"',
+                'Jun 2026: 66% lebih boros dari hari lain dengan kecepatan sama', 'data-tile="hsd_day"', 'Semua bulan dalam kisaran normal'], false)
+            ->assertSee('Juni 2026: 80% lebih boros dari hari lain dengan kecepatan sama.')->getContent();
+        $this->assertStringContainsString('data-callout>Jun 2026 · 80% lebih boros dari hari lain dengan kecepatan sama<', $html);
     }
 
     public function test_pages_keep_mfo_and_hsd_apart_as_the_mentor_asked(): void

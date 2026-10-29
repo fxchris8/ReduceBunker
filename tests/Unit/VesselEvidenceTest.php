@@ -414,7 +414,7 @@ class VesselEvidenceTest extends TestCase
 
         $meaning = VesselEvidence::meanings($rows, $this->chart('me_nm', '2026-08', 'atas'))['me_nm']['2026-08'];
 
-        $this->assertSame(['boros', 36.0, '36% lebih boros dari hari lain kapal ini pada kecepatan sama'], [$meaning['kind'], round($meaning['pct']), $meaning['text']]);
+        $this->assertSame(['boros', 36.0, '36% lebih boros dari hari lain dengan kecepatan sama'], [$meaning['kind'], round($meaning['pct']), $meaning['text']]);
     }
 
     public function test_a_month_above_its_range_only_because_the_ship_was_slower_is_normal_for_its_speed(): void
@@ -433,7 +433,7 @@ class VesselEvidenceTest extends TestCase
 
         $meaning = VesselEvidence::meanings($rows, $this->chart('me_nm', '2026-09', 'atas'))['me_nm']['2026-09'];
 
-        $this->assertSame(['kecepatan', 'wajar, kapal lebih lambat (8,0 knot; bulan lain 9,2 knot)'], [$meaning['kind'], $meaning['text']]);
+        $this->assertSame(['kecepatan', 'lebih tinggi karena kapal berlayar lebih lambat (8,0 knot; rata-rata bulan lain 9,2 knot)'], [$meaning['kind'], $meaning['text']]);
     }
 
     public function test_a_few_odd_days_do_not_make_a_month_read_as_more_fuel_at_the_same_speed(): void
@@ -502,7 +502,7 @@ class VesselEvidenceTest extends TestCase
 
         $meaning = VesselEvidence::meanings($rows, $this->chart('hsd_day', '2026-09', 'atas'))['hsd_day']['2026-09'];
 
-        $this->assertSame(['reefer', 'wajar untuk jumlah reefer yang dibawa'], [$meaning['kind'], $meaning['text']]);
+        $this->assertSame(['reefer', 'lebih tinggi, sesuai jumlah reefer yang dibawa'], [$meaning['kind'], $meaning['text']]);
     }
 
     public function test_eight_months_on_one_side_reads_as_a_shift_and_thin_months_keep_the_range_words(): void
@@ -517,7 +517,7 @@ class VesselEvidenceTest extends TestCase
 
         $this->assertSame(['geser', null, 'naik sejak Jun 2026'], array_values($meanings['2025-10']));
         $this->assertSame($meanings['2025-10'], $meanings['2026-05']);
-        $this->assertSame(['sedikit', null, 'di atas kisaran normal kapal ini'], array_values($meanings['2026-08']));
+        $this->assertSame(['sedikit', null, 'di atas kisaran normal, tetapi hari pembandingnya terlalu sedikit untuk mencari sebabnya'], array_values($meanings['2026-08']));
         $recent = VesselEvidence::recentSignals($chart, ['mfo_24h' => $meanings]);
         $this->assertSame('sedikit', end($recent)['meaning']['kind']);
     }

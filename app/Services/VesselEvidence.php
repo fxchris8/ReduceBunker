@@ -397,11 +397,12 @@ final class VesselEvidence
                 "kind" => "kecepatan",
                 "pct" => $pct,
                 "text" =>
-                    "wajar, kapal lebih " .
+                    ($side === "atas" ? "lebih tinggi" : "lebih rendah") .
+                    " karena kapal berlayar lebih " .
                     ($now < $usual ? "lambat" : "cepat") .
                     " (" .
                     self::num($now, 1) .
-                    " knot; bulan lain " .
+                    " knot; rata-rata bulan lain " .
                     self::num($usual, 1) .
                     " knot)",
             ];
@@ -414,7 +415,7 @@ final class VesselEvidence
                 self::num(abs($pct), 0) .
                 "% lebih " .
                 ($pct > 0 ? "boros" : "hemat") .
-                " dari hari lain kapal ini pada kecepatan sama",
+                " dari hari lain dengan kecepatan sama",
         ];
     }
 
@@ -477,7 +478,9 @@ final class VesselEvidence
             return [
                 "kind" => "reefer",
                 "pct" => $pct,
-                "text" => "wajar untuk jumlah reefer yang dibawa",
+                "text" =>
+                    ($side === "atas" ? "lebih tinggi" : "lebih rendah") .
+                    ", sesuai jumlah reefer yang dibawa",
             ];
         }
 
@@ -498,7 +501,10 @@ final class VesselEvidence
         return [
             "kind" => "sedikit",
             "pct" => null,
-            "text" => "di " . $side . " kisaran normal kapal ini",
+            "text" =>
+                "di " .
+                $side .
+                " kisaran normal, tetapi hari pembandingnya terlalu sedikit untuk mencari sebabnya",
         ];
     }
 

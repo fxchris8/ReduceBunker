@@ -90,7 +90,7 @@ class AtSeaAssessment
             'treatment' => 'Tetap dihitung 1 hari. HSD laporan itu tidak dipakai untuk HSD per hari, grafik HSD, reefer, dan total HSD, tetapi MFO, jam, dan jaraknya tetap dipakai.'],
         'reefer_tidak_biasa' => ['label' => 'Jumlah reefer jauh di atas semua laporan lain kapal', 'short' => 'Reefer janggal', 'threshold' => 2, 'unit' => 'kali',
             'group' => 'tidak_dipakai', 'effect' => 'jumlah reefer laporan itu tidak dipakai',
-            'meaning' => 'Jumlah reefer pada satu laporan lebih dari 2 kali jumlah terbanyak di semua laporan lain kapal itu pada periode yang dipilih, dan selisihnya sedikitnya 15 (perlu sedikitnya 20 laporan). Reefer yang benar-benar dimuat tetap muncul di laporan berikutnya selama pelayaran, jadi angka yang muncul sekali saja biasanya salah ketik, misalnya 166 untuk 6.',
+            'meaning' => 'Jumlah reefer pada satu laporan lebih dari 2 kali jumlah terbanyak di semua laporan lain kapal itu pada periode yang dipilih, dan selisihnya sedikitnya 15 (perlu sedikitnya 20 laporan). Reefer yang memang dimuat tetap muncul di laporan berikutnya selama pelayaran, jadi angka yang muncul sekali saja biasanya salah ketik, misalnya 166 untuk 6.',
             'treatment' => 'Tetap dihitung 1 hari dengan BBM, jam, dan jaraknya. Jumlah reefer laporan itu tidak dipakai di bagian A/E dan reefer.'],
         'kecepatan_di_luar_rentang' => ['label' => 'Speed di luar 1–25 knot', 'short' => 'Speed di luar batas', 'threshold' => [1, 25], 'unit' => 'knot',
             'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
