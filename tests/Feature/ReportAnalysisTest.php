@@ -95,7 +95,7 @@ class ReportAnalysisTest extends TestCase
         DB::table('voyages')->where('source_key', 'FIX-departure-used')->update(['remarks' => '12.00 LT: OHN']);
         $this->actingAs($this->user())->get('/report-analysis/checks?vessel_id=FIX')
             ->assertOk()->assertSee('data-crew-notes="information"', false)
-            ->assertSee('Singkatan kru yang belum dikenali (bukan tanda kesalahan)')
+            ->assertSee('Singkatan kru yang belum dikenali')
             ->assertDontSee('Kode event yang maknanya belum dikonfirmasi')
             ->assertDontSee('Tidak ada tebakan.')
             ->assertDontSee('Bahan bakar yang bisa dihemat')

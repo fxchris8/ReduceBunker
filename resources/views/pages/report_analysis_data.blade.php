@@ -6,7 +6,7 @@
 <div id="maritime-analysis" class="mx-auto max-w-7xl space-y-5 text-gray-800">
     <header class="border-b border-gray-300 pb-4">
         <h1 class="text-2xl font-bold">Semua Data Laporan Maritim</h1>
-        <p class="mt-1 text-sm text-gray-600">Semua laporan yang tersimpan, termasuk yang belum masuk hitungan, 50 baris per halaman. Tanda kuning menunjuk isian yang perlu dicek, belum tentu datanya salah.</p>
+        <p class="mt-1 text-sm text-gray-600">Semua laporan yang tersimpan, termasuk yang belum masuk hitungan, 50 baris per halaman. Tanda kuning menunjuk isian yang perlu dicek.</p>
     </header>
 
     <div class="flex flex-wrap items-end justify-between gap-4">
@@ -90,7 +90,7 @@
                         @endif
                         <td class="p-2">
                             @if(!empty($dailySource['_selection']['conflicting']))
-                                <p data-report-revision="information" class="mb-2 text-xs text-gray-600">{{ count($dailySource['_source_reports'] ?? []) }} versi tersimpan · yang dipakai versi terbaru. Ini riwayat revisi, bukan tanda kesalahan.</p>
+                                <p data-report-revision="information" class="mb-2 text-xs text-gray-600">{{ count($dailySource['_source_reports'] ?? []) }} versi tersimpan · yang dipakai versi terbaru. Ini riwayat revisi.</p>
                             @endif
                             @if($rowFlags)
                                 <span class="rounded bg-amber-100 px-2 py-1 font-semibold text-amber-900">{{ count($rowFlags) }} isian perlu dicek</span>

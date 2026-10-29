@@ -9,12 +9,12 @@
 <div id="maritime-analysis" class="mx-auto max-w-7xl space-y-5 text-gray-800">
     <header class="border-b border-gray-300 pb-4">
         <h1 class="text-2xl font-bold text-gray-900">Pemeriksaan Data Laporan Maritim</h1>
-        <p class="mt-1 text-sm text-gray-600">Di sini terlihat laporan mana yang dipakai, mana yang perlu dilihat lagi, dan tempat menarik data baru. Tanda di halaman ini menunjuk laporan yang perlu dicek, belum tentu kapalnya bermasalah.</p>
+        <p class="mt-1 text-sm text-gray-600">Di sini terlihat laporan mana yang dipakai, mana yang perlu dilihat lagi, dan tempat menarik data baru. Tanda di halaman ini menunjuk laporan yang perlu dicek.</p>
         @if($syncRun && $syncRun->active_key)<p class="mt-2 text-sm text-red-700">Pengambilan data sedang berjalan. <a href="#sync-tools" class="font-semibold underline">Lihat progres</a></p>@endif
         @if(count($dailyAnomalies['revisions'] ?? []) > 0)
             <details data-report-revision="information" class="mt-3 rounded border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
                 <summary class="cursor-pointer font-semibold">{{ count($dailyAnomalies['revisions']) }} laporan punya versi sebelumnya · yang dipakai versi terbaru</summary>
-                <p class="mt-2">Ini riwayat perubahan, bukan kesalahan data, dan versi lama tidak ikut dijumlahkan. Buka sumbernya kalau ingin membandingkan isian lama dan terbaru.</p>
+                <p class="mt-2">Ini riwayat perubahan. Yang dipakai hanya versi terbaru, dan versi lama tidak ikut dijumlahkan. Buka sumbernya kalau ingin membandingkan isian lama dan terbaru.</p>
                 @php
                     $lateReports = collect($assessment['findings'] ?? [])->where('code', 'laporan_telat')->count();
                 @endphp
@@ -87,7 +87,7 @@
             $liters = static fn ($value) => number_format(abs((float) $value), 0, ',', '.');
         @endphp
         <h3 id="inventory-title" class="font-bold">Apakah sisa stok BBM sesuai pemakaian?</h3>
-        <p class="mt-1 text-sm text-gray-600">Sisa yang diharapkan = sisa sebelumnya − BBM yang dipakai, lalu dibandingkan dengan sisa yang dilaporkan (ROB). Selisih bisa muncul karena pengisian, koreksi, salah ketik, atau waktu ukur yang berbeda, jadi selisih belum tentu berarti BBM hilang.</p>
+        <p class="mt-1 text-sm text-gray-600">Sisa yang diharapkan = sisa sebelumnya − BBM yang dipakai, lalu dibandingkan dengan sisa yang dilaporkan (ROB). Selisih bisa muncul karena pengisian, koreksi, salah ketik, atau waktu ukur yang berbeda. Penyebab-penyebab itu perlu disingkirkan dulu sebelum menyimpulkan ada BBM yang hilang.</p>
         <details class="mt-2 text-xs text-gray-600"><summary class="cursor-pointer">Asumsi perhitungan stok</summary><p class="mt-2">{{ $inventory['note'] }}</p></details>
 
         @if ($inventory['comparisons'] === 0)
@@ -146,7 +146,7 @@
                 <p class="mt-1 text-sm text-gray-700">
                     Dari <strong>{{ number_format($management['quality']['total'], 0, ',', '.') }}</strong> laporan tiba pada pilihan ini,
                     <strong>{{ number_format($management['quality']['used'], 0, ',', '.') }}</strong> ({{ $management['quality']['used_pct'] }}%) lengkap menurut aturan pemeriksaan laporan tiba.
-                    Sisanya perlu dicek dengan alasan di bawah, tetapi belum tentu laporannya salah.
+                    Sisanya perlu dicek; alasannya tercantum di bawah.
                 </p>
                 <ul class="mt-2 space-y-1 text-sm text-gray-700">
                     @foreach ($management['quality']['reasons'] as $reason)
@@ -313,7 +313,7 @@
 
         @if ($management['remarks']['unknown_codes'] !== [])
             <div class="mt-4 rounded border border-gray-200 bg-gray-50 p-3" data-crew-notes="information">
-                <p class="text-sm font-semibold">Singkatan kru yang belum dikenali (bukan tanda kesalahan)</p>
+                <p class="text-sm font-semibold">Singkatan kru yang belum dikenali</p>
                 <p class="mt-1 text-xs text-gray-700">{{ $management['remarks']['note'] }}</p>
                 <div class="mt-2 flex flex-wrap gap-2">
                     @foreach ($management['remarks']['unknown_codes'] as $unknown)

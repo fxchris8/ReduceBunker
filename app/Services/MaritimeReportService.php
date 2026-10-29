@@ -54,7 +54,7 @@ class MaritimeReportService
             $measured = $row->departure_at && $row->arrival_at && $this->validity->hasReportedEventTimes($row);
             $hours = $measured ? (strtotime((string) $row->arrival_at) - strtotime((string) $row->departure_at)) / 3600 : null;
             $anomalies[] = $this->anomaly($row, $reason['label'],
-                $reason['label'].'. Laporan tiba ini belum lengkap menurut aturan pemeriksaan, tetapi belum tentu laporannya salah.',
+                $reason['label'].'. Laporan tiba ini belum lengkap menurut aturan pemeriksaan.',
                 $hours > 0 ? (float) $row->distance_nm / $hours : null, $hours);
         }
 

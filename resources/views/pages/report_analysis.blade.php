@@ -5,7 +5,6 @@
 @section('content')
 @php
     $fmt = static fn ($value, $decimals = 1) => $value === null ? '—' : number_format((float) $value, $decimals, ',', '.');
-    $signedLitres = static fn (float $value) => (($rounded = round($value)) > 0 ? '+' : ($rounded < 0 ? '−' : '')).$fmt(abs($rounded), 0);
     // Tiga angka BBM: M/E per NM, MFO per 24 jam layar, HSD per hari. Fungsi, bukan partial, karena dipakai ratusan kali per halaman.
     $rateNum = static fn (?float $value, string $key, int $decimals = 0) => new \Illuminate\Support\HtmlString($value === null
         ? '<span class="text-gray-400">—</span>' : '<span class="font-semibold" data-rate="'.$key.'">'.e($fmt($value, $decimals)).'</span>');
@@ -665,7 +664,7 @@
                                     <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2.5 w-4 rounded-sm" style="background: {{ $washes[$metric['fuel']] }}"></span>Kisaran normal kapal ini {{ $fmt(max(0, $chart['lower']), $metric['decimals']) }}–{{ $fmt($chart['upper'], $metric['decimals']) }} {{ $metric['unit'] }}</li>
                                     @if($chart['signals'])<li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2.5 w-2.5 rounded-full" style="background: #b45309"></span>Bulan di luar kisaran normal</li>@endif
                                 </ul>
-                                <p class="mt-1.5 text-xs text-gray-600" data-center-explain title="{{ $centerExplain[$key] }}">Garis tengah adalah rata-rata seluruh periode, sama dengan angka di kartu. Titik tiap bulan dihitung dengan rumus yang sama dari laporan bulan itu; rumus lengkapnya ada di Cara hitung.</p>
+                                <p class="mt-1.5 text-xs text-gray-600" data-center-explain title="{{ $centerExplain[$key] }}">Garis tengah adalah rata-rata seluruh periode, sama dengan angka di kartu. Setiap titik dihitung dengan cara yang sama, hanya dari laporan bulan itu.</p>
                                 <div class="relative mt-1.5 h-[312px]">
                                     <div class="absolute bottom-[4.5rem] left-16 right-3 top-10 sm:right-[6.5rem]">
                                         <span aria-hidden="true" data-axis="{{ $key }}-y" class="absolute -top-8 right-[calc(100%+10px)] whitespace-nowrap text-xs text-gray-600">{{ ['me_nm' => 'L/NM', 'mfo_24h' => 'L per 24 jam', 'hsd_day' => 'L per hari'][$key] }}</span>
@@ -718,7 +717,7 @@
                             @elseif($key === 'mfo_24h' && $noMfo)
                                 <p class="mt-3 text-sm text-gray-600">Laporan berlayar yang sah tidak berisi MFO, jadi grafik MFO tidak ada.</p>
                             @else
-                                <p class="mt-3 text-sm text-gray-600">Belum cukup bulan untuk dibandingkan: perlu sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan yang punya laporan sah. Perlebar rentang tanggal, atau lihat angkanya di Tabel.</p>
+                                <p class="mt-3 text-sm text-gray-600">Grafik bulanan belum bisa dibuat. Kisaran normal butuh sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan yang punya laporan sah. Perlebar rentang tanggal, atau lihat angkanya di Tabel.</p>
                             @endif
                         </div>
                     </div>
@@ -766,12 +765,12 @@
                                     @if($reefer)<p>Grafik sebar ini hanya memakai HSD A/E (mesin bantu), tanpa boiler dan genset, dan hanya laporan berlayar 20–25 jam. Laporan pendek (hari berangkat atau tiba) hanya berisi HSD sebagian hari. Setiap titik adalah satu laporan: jumlah reefer dan HSD A/E hari itu. Garis gelap adalah rata-rata tiap kelompok 5 reefer (0, 1–5, 6–10, …), yaitu jumlah HSD A/E ÷ jumlah laporan di kelompok itu. Titik penuh berarti 2 A/E jalan paralel, titik kosong berarti 1 A/E, sesuai isian A/E di laporan.@if($reefer['slope'] !== null) Garis lurus HSD A/E terhadap jumlah reefer, dari {{ $reefer['line_days'] }} laporan ({{ $reefer['reefer_days'] }} di antaranya membawa reefer): {{ $fmt($reefer['slope'], 1) }} L per reefer per hari. Uji permutasi (jumlah reefer diacak {{ \App\Services\VesselEvidence::PERMUTATIONS }} kali) memberi p {{ $pValue($reefer['p']) }}; di bawah 0,05 dianggap nyata. {{ $reefer['excluded'] }} laporan dengan HSD A/E jauh di atas kebiasaan (di atas Q3 + 3 × IQR) tidak ikut garis lurus, tetapi tetap ikut titik dan rata-rata.@endif</p>@endif
                                     @if($aeReefer)<p>Reefer paling banyak diambil dari semua laporan At Sea pada tanggal yang dipilih ({{ $day($start) }} – {{ $day($end) }}) yang mengisi jumlah A/E. 1 A/E berarti tanpa paralel; 2 A/E berarti paralel, berapa pun jam paralelnya. Rentang tanggal lain bisa memberi angka lain. Kalau beberapa hari sama banyaknya, yang ditulis tanggal terakhir.</p>
                                         <p>HSD A/E per hari untuk 1 A/E dan 2 A/E adalah rata-rata HSD A/E (tanpa boiler dan genset) dari laporan berlayar 20–25 jam, dipisah menurut isian A/E. 2 A/E mencakup semua laporan paralel, berapa pun jam paralelnya, dan rata-rata jam paralelnya ditulis. Laporan pendek hanya berisi BBM sebagian hari, dan HSD A/E 0 L berarti tidak tercatat, jadi keduanya tidak dihitung. HSD per reefer = jumlah HSD A/E ÷ jumlah reefer pada laporan yang membawa reefer, jadi angka ini ikut memuat listrik kapal di luar reefer.</p>
-                                        <p>Catatan paralel seharian: hari berlayar 20–25 jam yang kedua A/E-nya paralel sedikitnya {{ \App\Services\VesselEvidence::FULL_PARALLEL_HOURS }} jam, padahal jumlah reefernya tidak melebihi yang pernah dibawa 1 A/E saja. Hari yang paralel hanya beberapa jam, misalnya saat manuver, tidak dihitung: di armada, hari paralel 0–4 jam memakai HSD A/E sekitar 1,1 kali hari 1 A/E, sedangkan paralel 20–25 jam sekitar 1,7 kali. Setiap hari dibandingkan dengan rata-rata hari 1 A/E di kelompok reefer yang sama (0 | 1–5 | 6–10 …, sedikitnya {{ \App\Services\VesselEvidence::MIN_SAME_LOAD_DAYS }} hari), karena reefer ikut menaikkan HSD A/E. Selisih di bawah 10% dianggap hampir sama. Paralel bisa saja perlu karena crane, cuaca, atau perawatan, jadi catatan ini bahan pengecekan, belum tentu pemborosan.</p>@endif
+                                        <p>Catatan paralel seharian: hari berlayar 20–25 jam yang kedua A/E-nya paralel sedikitnya {{ \App\Services\VesselEvidence::FULL_PARALLEL_HOURS }} jam, padahal jumlah reefernya tidak melebihi yang pernah dibawa 1 A/E saja. Hari yang paralel hanya beberapa jam, misalnya saat manuver, tidak dihitung: di armada, hari paralel 0–4 jam memakai HSD A/E sekitar 1,1 kali hari 1 A/E, sedangkan paralel 20–25 jam sekitar 1,7 kali. Setiap hari dibandingkan dengan rata-rata hari 1 A/E di kelompok reefer yang sama (0 | 1–5 | 6–10 …, sedikitnya {{ \App\Services\VesselEvidence::MIN_SAME_LOAD_DAYS }} hari), karena reefer ikut menaikkan HSD A/E. Selisih di bawah 10% dianggap hampir sama. Paralel bisa saja perlu karena crane, cuaca, atau perawatan, Karena itu, cek dulu alasannya sebelum menyebutnya pemborosan.</p>@endif
                                 </div>
                             </details>
                         </div>
                         @if($reeferProven)
-                            <p class="flex flex-wrap items-baseline gap-x-2"><span class="text-4xl font-semibold tracking-tight text-gray-900" data-reefer-slope>+{{ $fmt($reefer['slope'], 0) }} L</span><span class="text-sm text-gray-700">HSD A/E per hari untuk tiap tambahan 1 reefer</span></p>
+                            <p class="flex flex-wrap items-baseline gap-x-2"><span class="text-4xl font-semibold tracking-tight text-gray-900" data-reefer-slope>+{{ $fmt($reefer['slope'], 0) }} L</span><span class="text-sm text-gray-700">HSD A/E per hari untuk setiap reefer tambahan</span></p>
                         @endif
                         @if($reefer)<p class="text-sm text-gray-700">HSD A/E rata-rata <strong class="font-semibold text-gray-900">{{ $fmt($reefer['mean'], 0) }} L</strong> per hari, dari {{ $reefer['days'] }} laporan berlayar 20–25 jam.</p>@endif
                         @if($aeReefer)
@@ -779,11 +778,11 @@
                                 [$single, $double] = [$aeReefer['single'], $aeReefer['double']];
                                 $doubleText = match (true) {
                                     $double['max'] === null => '',
-                                    $double['max'] === 0 => ' Saat paralel (2 A/E) tidak pernah membawa reefer.',
-                                    default => ' Saat paralel (2 A/E) paling banyak <strong class="font-semibold">'.$double['max'].' reefer</strong> ('.e($day($double['max_date'])).').',
+                                    $double['max'] === 0 => ' Dengan 2 A/E paralel, kapal tidak pernah membawa reefer.',
+                                    default => ' Dengan 2 A/E paralel, paling banyak <strong class="font-semibold">'.$double['max'].' reefer</strong> ('.e($day($double['max_date'])).').',
                                 };
                             @endphp
-                            <p class="text-sm text-gray-900" data-ae-answer>@if(! $single['max'] && ! $double['max'])Tidak membawa reefer pada tanggal ini.@elseif($single['max'] === null)Selalu paralel: semua laporan 2 A/E.{!! $doubleText !!}@elseif($single['max'] === 0)Tanpa paralel (1 A/E) tidak pernah membawa reefer.{!! $doubleText !!}@else Tanpa paralel (1 A/E) paling banyak <strong class="font-semibold">{{ $single['max'] }} reefer</strong> ({{ $day($single['max_date']) }}).{!! $doubleText !!}@endif</p>
+                            <p class="text-sm text-gray-900" data-ae-answer>@if(! $single['max'] && ! $double['max'])Kapal tidak membawa reefer pada periode ini.@elseif($single['max'] === null)Di semua laporan, kedua A/E menyala paralel.{!! $doubleText !!}@elseif($single['max'] === 0)Dengan 1 A/E, kapal tidak pernah membawa reefer.{!! $doubleText !!}@else Dengan 1 A/E, kapal paling banyak membawa <strong class="font-semibold">{{ $single['max'] }} reefer</strong> ({{ $day($single['max_date']) }}).{!! $doubleText !!}@endif</p>
                             @if($aeReefer['typos'] !== [])<p class="text-xs text-gray-600" data-ae-typo>Jumlah reefer yang janggal tidak dipakai: {{ implode(', ', array_map(fn ($typo) => $typo['reefers'].' reefer ('.$day($typo['date']).')', $aeReefer['typos'])) }}. Angka ini jauh di atas semua laporan lain kapal ini.</p>@endif
                         @endif
                         @if($reefer)
@@ -847,7 +846,7 @@
                             </table>
                         </figure>
                     @else
-                        <p class="self-center text-sm text-gray-600">{{ reset($reeferValues) === 0 ? 'Kapal tidak membawa reefer pada periode ini, jadi pengaruh reefer pada HSD A/E belum terlihat.' : 'Jumlah reefer sama di semua laporan ('.reset($reeferValues).'), jadi pengaruhnya pada HSD A/E belum terlihat.' }}</p>
+                        <p class="self-center text-sm text-gray-600">{{ reset($reeferValues) === 0 ? 'Pengaruh reefer belum bisa dilihat. Kapal tidak membawa reefer pada periode ini.' : 'Pengaruh reefer belum bisa dilihat. Jumlah reefernya sama di semua laporan ('.reset($reeferValues).').' }}</p>
                     @endif
                 </div>
                 @if($aeReefer && count(array_unique(array_column($aeReefer['points'], 'x'))) >= 2)
@@ -912,8 +911,8 @@
                         $p95Cards = [1 => ['name' => '1 A/E', 'info' => $ev['ae_p95']['single']], 2 => ['name' => '2 A/E paralel', 'info' => $ev['ae_p95']['double']]];
                     @endphp
                     <div class="mt-6 border-t border-gray-100 pt-5" role="group" aria-labelledby="ae-p95-title" data-ae-p95>
-                        <h3 id="ae-p95-title" class="text-sm font-semibold text-gray-900">Jumlah reefer pada 95% laporan (persentil 95)</h3>
-                        <p class="text-xs text-gray-600">Dari semua laporan At Sea yang mengisi jumlah A/E, {{ $day($start) }} – {{ $day($end) }}. Satu hari dengan reefer jauh lebih banyak tidak menaikkan angka ini. Ini jumlah reefer yang dibawa, bukan kapasitas A/E.</p>
+                        <h3 id="ae-p95-title" class="text-sm font-semibold text-gray-900">Reefer pada 95% laporan (persentil 95)</h3>
+                        <p class="text-xs text-gray-600">Dari setiap 100 laporan, 95 membawa reefer sebanyak angka ini atau kurang. Satu hari dengan muatan luar biasa tidak menggeser angkanya. Angka ini hanya menggambarkan muatan reefer; kapasitas A/E tidak dihitung di sini. Datanya semua laporan At Sea yang mengisi jumlah A/E, {{ $day($start) }} – {{ $day($end) }}.</p>
                         <div class="mt-3 grid gap-4 sm:grid-cols-2">
                             @foreach($p95Cards as $engines => $card)
                                 <div class="rounded border border-gray-200 px-4 py-3" data-ae-p95-card="{{ $engines }}">
@@ -922,7 +921,7 @@
                                         <p class="mt-1 text-sm text-gray-600">Tidak ada laporan {{ $card['name'] }}.</p>
                                     @else
                                         <p class="mt-1"><span class="text-3xl font-semibold tracking-tight tabular-nums text-gray-900" data-ae-p95-value>{{ $card['info']['p95'] }}</span> <span class="text-sm text-gray-700">reefer</span></p>
-                                        <p class="text-xs text-gray-600">95% dari {{ $card['info']['reports'] }} laporan membawa {{ $card['info']['p95'] }} reefer atau kurang. Paling banyak {{ $card['info']['max'] }} reefer.</p>
+                                        <p class="text-xs text-gray-600">Dari {{ $card['info']['reports'] }} laporan, 95% membawa {{ $card['info']['p95'] }} reefer atau kurang. Muatan terbanyak {{ $card['info']['max'] }} reefer.</p>
                                     @endif
                                 </div>
                             @endforeach
@@ -930,7 +929,7 @@
                     </div>
                 @endif
                 @if($aeReefer && ($aeReefer['fuel']['hsd_share'] ?? 1) < 0.9)
-                    <p class="mt-6 border-t border-gray-100 pt-5 text-sm text-gray-700" data-ae-mfo>A/E kapal ini juga memakai MFO ({{ $fmt(100 * (1 - $aeReefer['fuel']['hsd_share']), 0) }}% dari BBM A/E di laporan berlayar 20–25 jam). HSD A/E saja tidak mewakili, jadi perbandingan 1 A/E dan 2 A/E tidak ditampilkan.</p>
+                    <p class="mt-6 border-t border-gray-100 pt-5 text-sm text-gray-700" data-ae-mfo>Perbandingan 1 A/E dan 2 A/E tidak ditampilkan. A/E kapal ini juga memakai MFO ({{ $fmt(100 * (1 - $aeReefer['fuel']['hsd_share']), 0) }}% dari BBM A/E di laporan berlayar 20–25 jam), jadi HSD saja tidak mewakili pemakaian A/E.</p>
                 @elseif($aeReefer && $aeReefer['fuel'][1]['reports'] + $aeReefer['fuel'][2]['reports'] > 0)
                     @php
                         $aeFuel = $aeReefer['fuel'];
@@ -942,13 +941,13 @@
                     @endphp
                     <figure class="mt-6 border-t border-gray-100 pt-5" data-ae-fuel aria-label="HSD A/E per hari, 1 A/E dibanding 2 A/E paralel">
                         <figcaption class="text-sm font-semibold text-gray-900">HSD A/E per hari (laporan 20–25 jam): 1 A/E dibanding 2 A/E paralel</figcaption>
-                        <p class="text-xs text-gray-600">Rata-rata laporan berlayar 20–25 jam, {{ $day($start) }} – {{ $day($end) }}. HSD A/E menghidupkan listrik seluruh kapal, termasuk reefer.</p>
+                        <p class="text-xs text-gray-600">Rata-rata dari laporan berlayar 20–25 jam, {{ $day($start) }} – {{ $day($end) }}. A/E memasok listrik seluruh kapal, termasuk reefer.</p>
                         <div class="mt-4 max-w-4xl space-y-3">
                             @foreach($bars as $engines => $bar)
                                 <div class="grid grid-cols-[11rem_minmax(0,1fr)_14rem] items-center gap-x-4" data-ae-bar="{{ $engines }}" data-mean="{{ round($bar['mean']) }}" data-reports="{{ $bar['reports'] }}">
                                     <span class="leading-tight"><span class="block text-sm font-semibold text-gray-900">{{ $engines === 1 ? '1 A/E' : '2 A/E paralel' }}</span><span class="block text-xs text-gray-600">{{ $bar['reports'] }} laporan{{ $bar['parallel_hours'] !== null ? ' · paralel rata-rata '.$fmt($bar['parallel_hours']).' jam' : '' }}</span></span>
                                     <span class="relative block h-8 rounded-sm bg-gray-50"><span aria-hidden="true" class="absolute inset-y-0 left-0 rounded-sm" style="width: {{ $bx($bar['mean']) }}%; background: {{ $colors['hsd'] }}; opacity: {{ $engines === 1 ? '.55' : '1' }}"></span></span>
-                                    <span class="leading-tight"><span class="block text-sm"><strong class="font-semibold tabular-nums text-gray-900">{{ $fmt($bar['mean'], 0) }} L</strong> per hari</span><span class="block text-xs text-gray-600" data-ae-per-reefer="{{ $engines }}">{{ $bar['per_reefer'] === null ? 'tidak membawa reefer' : $fmt($bar['per_reefer'], 0).' L bila seluruh HSD A/E dibagi rata-rata '.$fmt($bar['reefers'], 1).' reefer' }}</span></span>
+                                    <span class="leading-tight"><span class="block text-sm"><strong class="font-semibold tabular-nums text-gray-900">{{ $fmt($bar['mean'], 0) }} L</strong> per hari</span><span class="block text-xs text-gray-600" data-ae-per-reefer="{{ $engines }}">{{ $bar['per_reefer'] === null ? 'tidak membawa reefer' : $fmt($bar['per_reefer'], 0).' L per reefer (HSD A/E ÷ rata-rata '.$fmt($bar['reefers'], 1).' reefer)' }}</span></span>
                                 </div>
                             @endforeach
                             <div class="grid grid-cols-[11rem_minmax(0,1fr)_14rem] gap-x-4" aria-hidden="true">
@@ -966,19 +965,31 @@
                             @php
                                 // Hari paralel seharian dengan reefer yang pernah ditangani 1 A/E, dibanding hari 1 A/E dengan reefer setara (VesselEvidence::parallelExtra).
                                 $verdict = $extra['reports'] === 0 ? 'tanpa-pembanding' : ($extra['pct'] >= 10 ? 'lebih' : ($extra['pct'] <= -10 ? 'kurang' : 'sama'));
-                                $reeferText = $extra['reports'] === 0 ? null : ($extra['reefers_max'] === 0 ? 'tanpa reefer'
-                                    : 'dengan '.($extra['reefers_min'] === $extra['reefers_max'] ? $extra['reefers_max'] : $extra['reefers_min'].'–'.$extra['reefers_max']).' reefer');
-                                $skipped = array_filter([$extra['short'] ? $extra['short'].' hari yang paralel kurang dari '.\App\Services\VesselEvidence::FULL_PARALLEL_HOURS.' jam' : null,
-                                    $verdict !== 'tanpa-pembanding' && $extra['long'] > $extra['reports'] ? ($extra['long'] - $extra['reports']).' hari paralel seharian yang tidak punya hari 1 A/E dengan reefer setara' : null]);
+                                $hours = \App\Services\VesselEvidence::FULL_PARALLEL_HOURS;
+                                $reeferText = $extra['reports'] === 0 ? null : ($extra['reefers_max'] === 0 ? 'tidak membawa reefer'
+                                    : 'membawa '.($extra['reefers_min'] === $extra['reefers_max'] ? $extra['reefers_max'] : $extra['reefers_min'].'–'.$extra['reefers_max']).' reefer');
+                                $title = ['tanpa-pembanding' => null,
+                                    'lebih' => '2 A/E menghabiskan '.$fmt($extra['per_day'], 0).' L HSD lebih banyak per hari',
+                                    'kurang' => '2 A/E justru menghabiskan HSD lebih sedikit per hari',
+                                    'sama' => '2 A/E menghabiskan HSD hampir sama dengan 1 A/E'][$verdict];
+                                $uncompared = $extra['long'] - $extra['reports'];
+                                $skipped = array_filter([
+                                    $extra['short'] ? $extra['short'].' hari lainnya tidak dihitung karena 2 A/E menyala bersamaan kurang dari '.$hours.' jam.' : null,
+                                    $verdict !== 'tanpa-pembanding' && $uncompared > 0 ? ($extra['short'] ? 'Ada juga ' : '').$uncompared.' hari yang tidak dihitung karena tidak ditemukan hari pembanding saat 1 A/E digunakan dengan jumlah reefer yang relatif sama.' : null]);
                             @endphp
                             <div class="mt-2 max-w-4xl space-y-1 rounded px-3 py-2 text-sm {{ $verdict === 'lebih' ? 'bg-amber-50 text-amber-900' : 'bg-gray-50 text-gray-800' }}" data-ae-extra="{{ $verdict }}">
                                 @if($verdict === 'tanpa-pembanding')
-                                    <p>{{ $extra['long'] }} hari paralel seharian dengan reefer yang pernah ditangani 1 A/E belum bisa dibandingkan: tidak ada sedikitnya {{ \App\Services\VesselEvidence::MIN_SAME_LOAD_DAYS }} hari 1 A/E dengan jumlah reefer setara.</p>
+                                    <p>Ada {{ $extra['long'] }} hari ketika 2 A/E beroperasi sepanjang hari. Namun, belum cukup data untuk membandingkannya dengan hari ketika hanya 1 A/E beroperasi dan jumlah reefer yang dibawa relatif sama.</p>
                                 @else
-                                    <p class="font-semibold">{{ $extra['reports'] }} hari paralel seharian dengan reefer yang pernah ditangani 1 A/E: HSD A/E {{ ['lebih' => '±'.$fmt($extra['total'], 0).' L lebih banyak', 'kurang' => 'justru lebih sedikit dari hari 1 A/E', 'sama' => 'hampir sama dengan hari 1 A/E'][$verdict] }}</p>
-                                    <p>Pada hari itu kedua A/E jalan paralel {{ \App\Services\VesselEvidence::FULL_PARALLEL_HOURS }} jam atau lebih {{ $reeferText }}, padahal 1 A/E saja pernah membawa sampai {{ $extra['limit'] }} reefer. HSD A/E hari itu rata-rata {{ $fmt($extra['fuel'], 0) }} L per hari, sedangkan hari 1 A/E dengan jumlah reefer setara rata-rata {{ $fmt($extra['base'], 0) }} L ({{ $signedLitres($extra['per_day']) }} L per hari).</p>
+                                    <p class="font-semibold">{{ $title }}</p>
+                                    <p>{{ $extra['reports'] > 1 ? 'Dalam '.$extra['reports'].' hari, k' : 'K' }}apal menggunakan 2 A/E secara bersamaan selama minimal {{ $hours }} jam saat {{ $reeferText }}. Sebagai perbandingan, {{ $extra['limit'] > 0 ? 'kapal pernah membawa '.$extra['limit'].' reefer hanya dengan 1 A/E' : 'kapal juga pernah berlayar tanpa reefer hanya dengan 1 A/E' }}.</p>
+                                    <ul class="list-disc pl-5">
+                                        <li>2 A/E: {{ $fmt($extra['fuel'], 0) }} L HSD per hari</li>
+                                        <li>1 A/E, jumlah reefer relatif sama: {{ $fmt($extra['base'], 0) }} L HSD per hari</li>
+                                        <li>Selisih: {{ $fmt(abs($extra['per_day']), 0) }} L {{ $extra['per_day'] >= 0 ? 'lebih banyak' : 'lebih sedikit' }} per hari saat 2 A/E digunakan{{ $extra['reports'] > 1 ? ', total ±'.$fmt(abs($extra['total']), 0).' L dalam '.$extra['reports'].' hari' : '' }}.</li>
+                                    </ul>
                                 @endif
-                                @if($skipped !== [])<p class="text-xs text-gray-600">Tidak dihitung: {{ implode(', dan ', $skipped) }}.</p>@endif
+                                @if($skipped !== [])<p class="text-xs text-gray-600">{{ implode(' ', $skipped) }}</p>@endif
                             </div>
                         @endif
                     </figure>
@@ -1070,15 +1081,15 @@
                                 @php $exponent = $ev['speed']['exponent']; @endphp
                                 <li data-speed-data>Di laporan kapal ini, BBM M/E per jam {{ $exponent >= 2 ? 'ikut kecepatan yang ditulis, mendekati rumus' : ($exponent >= 0.5 ? 'hanya sebagian ikut kecepatan yang ditulis' : 'hampir tidak ikut kecepatan yang ditulis') }} (eksponen {{ $fmt($exponent, 2) }} dari {{ $ev['speed']['days'] }} laporan berlayar 20–25 jam; rumus memakai 3).@if($exponent < 2) Kecepatan di laporan naik-turun karena arus dan cuaca sementara setelan mesin tetap, jadi data ini belum bisa membuktikan efek mengubah kecepatan mesin.@endif</li>
                             @endif
-                            <li>Uji pada data Okt 2025–Okt 2026: kalau titik normal diambil dari bulan lain, perkiraan pada 1 knot di atas normal bergeser sekitar 11% (1 dari 10 kapal sampai 37%). Speed di laporan ikut naik-turun karena arus dan musim, walaupun BBM per jamnya hampir sama. Jadi anggap hasilnya kisaran, bukan angka pasti.</li>
+                            <li>Uji pada data Okt 2025–Okt 2026: kalau titik normal diambil dari bulan lain, perkiraan pada 1 knot di atas normal bergeser sekitar 11% (1 dari 10 kapal sampai 37%). Speed di laporan ikut naik-turun karena arus dan musim, walaupun BBM per jamnya hampir sama. Jadi anggap hasilnya sebagai kisaran.</li>
                         </ul>
                     </details>
                 @endif
             </div>
             @if(! $simNormal)
-                <p class="mt-2 text-sm text-gray-700" data-simulation="none">Data belum cukup untuk simulasi: {{ $simulation ? 'baru '.$simulation['steady_reports'].' laporan berlayar 20–25 jam yang sah, perlu '.\App\Services\SpeedFuelSimulation::MIN_REPORTS : 'perlu sedikitnya '.\App\Services\SpeedFuelSimulation::MIN_REPORTS.' laporan berlayar 20–25 jam yang sah' }}. Perlebar rentang tanggal untuk menambah data.</p>
+                <p class="mt-2 text-sm text-gray-700" data-simulation="none">Simulasi belum bisa dihitung. {{ $simulation ? 'Baru ada '.$simulation['steady_reports'].' laporan berlayar 20–25 jam yang sah, sedangkan simulasi butuh '.\App\Services\SpeedFuelSimulation::MIN_REPORTS : 'Simulasi butuh sedikitnya '.\App\Services\SpeedFuelSimulation::MIN_REPORTS.' laporan berlayar 20–25 jam yang sah' }}. Perlebar rentang tanggal untuk menambah data.</p>
             @elseif(! $simRoute)
-                <p class="mt-2 text-sm text-gray-700" data-simulation="no-route">Belum ada pelayaran lengkap dengan jarak dan BBM yang sah, jadi lama dan BBM per pelayaran belum bisa dihitung. Perlebar rentang tanggal untuk menambah data.</p>
+                <p class="mt-2 text-sm text-gray-700" data-simulation="no-route">Lama dan BBM per pelayaran belum bisa dihitung. Belum ada pelayaran lengkap yang jarak dan BBM-nya sah. Perlebar rentang tanggal untuk menambah data.</p>
             @else
                 @php
                     // Kecepatan pilihan: normal apa adanya, lainnya dibulatkan ke 0,1 knot supaya kecepatan yang tertulis sama dengan yang dihitung.
@@ -1160,7 +1171,7 @@
                             <button type="submit" class="h-10 rounded border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800 hover:bg-gray-50">Hitung</button>
                         </form>
                     </div>
-                    @if($simOn && $simulation['far'])<p class="pl-[8.5rem] text-sm font-semibold text-amber-800" data-sim-far>Kecepatan ini jauh dari kecepatan normal ({{ $fmt($normal['speed']) }} knot), jadi perkiraannya kurang bisa dipegang.</p>@endif
+                    @if($simOn && $simulation['far'])<p class="pl-[8.5rem] text-sm font-semibold text-amber-800" data-sim-far>Perkiraan ini kurang bisa dipegang. Kecepatannya terlalu jauh dari kecepatan normal kapal ({{ $fmt($normal['speed']) }} knot).</p>@endif
                 </div>
                 <div class="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] gap-x-9 gap-y-6">
                     <div class="min-w-0 space-y-4">

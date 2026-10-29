@@ -142,7 +142,7 @@ class DailyAnomalyScan
             if ($row->$field !== null && (float) $row->$field < 0) {
                 $out[] = $base + ['code' => 'nilai_negatif', 'severity' => 'perlu_konfirmasi',
                     'message' => $field.' dilaporkan '.$this->num((float) $row->$field)
-                        .'. Cek apakah angka ini koreksi atau memakai arti lain. Angkanya belum tentu salah.'];
+                        .'. Cek apakah angka ini koreksi atau memakai arti lain.'];
             }
         }
 

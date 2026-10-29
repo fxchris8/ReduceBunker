@@ -365,7 +365,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->fiveDaysAtTenKnots();
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_speed=14&'.self::PERIOD)->assertOk()
-            ->assertSee('jauh dari kecepatan normal');
+            ->assertSee('terlalu jauh dari kecepatan normal');
     }
 
     public function test_no_complete_passage_means_no_passage_estimate(): void
@@ -378,7 +378,7 @@ class MaritimeAnalysisPageTest extends TestCase
         }
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_speed=12&'.self::PERIOD)->assertOk()
-            ->assertSee('Belum ada pelayaran lengkap dengan jarak dan BBM yang sah')->assertDontSee('data-sim-result', false);
+            ->assertSee('Belum ada pelayaran lengkap yang jarak dan BBM-nya sah')->assertDontSee('data-sim-result', false);
     }
 
     public function test_not_enough_history_gives_no_estimate(): void
@@ -386,7 +386,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->twoFleets();
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_speed=12&'.self::PERIOD)->assertOk()
-            ->assertSee('Data belum cukup untuk simulasi')->assertDontSee('Perkiraan pada 12,0 knot');
+            ->assertSee('Simulasi belum bisa dihitung')->assertDontSee('Perkiraan pada 12,0 knot');
     }
 
     public function test_dates_after_today_cannot_be_picked_and_are_refused_in_indonesian(): void
@@ -652,7 +652,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->sixMonthsWithAJump(fn (int $i) => ['total_rf' => $i % 6, 'ae_hsd' => 50 + 40 * ($i % 6)]);
 
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
-            ->assertSee('data-reefer', false)->assertSee('data-reefer-slope>+40 L<', false)->assertSee('HSD A/E per hari untuk tiap tambahan 1 reefer')
+            ->assertSee('data-reefer', false)->assertSee('data-reefer-slope>+40 L<', false)->assertSee('HSD A/E per hari untuk setiap reefer tambahan')
             ->assertSee('HSD A/E per hari menurut jumlah reefer, laporan berlayar 20–25 jam (L)')->getContent();
 
         // Titik grafik HSD menyebut reefer yang dibawa bulan itu: Januari 0–4 reefer, Juni 1–5 reefer.
@@ -695,7 +695,7 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSeeText('HSD A/E rata-rata 240 L per hari, dari 5 laporan berlayar 20–25 jam.')
             ->assertSee('2 A/E paralel: 3 laporan, rata-rata 7,0 jam paralel')->assertSee('1 A/E: 2 laporan')
             // Tanpa reefer sama sekali: bukan "paling banyak 0 reefer".
-            ->assertSeeText('Tidak membawa reefer pada tanggal ini.')->assertDontSee('paling banyak <strong class="font-semibold">0 reefer', false)->assertDontSee('biasanya 2 A/E')
+            ->assertSeeText('Kapal tidak membawa reefer pada periode ini.')->assertDontSee('paling banyak <strong class="font-semibold">0 reefer', false)->assertDontSee('biasanya 2 A/E')
             // Kartu persentil 95 tidak muncul: semuanya 0 reefer.
             ->assertDontSee('data-ae-p95', false)->assertDontSee('Paling banyak 0 reefer');
     }
@@ -713,7 +713,7 @@ class MaritimeAnalysisPageTest extends TestCase
 
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
             // Fakta saja, tanpa "biasanya".
-            ->assertSeeText('Tanpa paralel (1 A/E) paling banyak 12 reefer (4 Jun 2026). Saat paralel (2 A/E) paling banyak 19 reefer (7 Jun 2026).')
+            ->assertSeeText('Dengan 1 A/E, kapal paling banyak membawa 12 reefer (4 Jun 2026). Dengan 2 A/E paralel, paling banyak 19 reefer (7 Jun 2026).')
             ->assertSee('Jumlah reefer per laporan, menurut A/E yang jalan')->assertSee('Setiap titik adalah laporan satu hari; makin ke kanan, makin banyak reefer hari itu.')->getContent();
 
         // Dua jalur titik: satu titik per laporan; titik paling kanan tiap jalur diberi label.
@@ -732,22 +732,24 @@ class MaritimeAnalysisPageTest extends TestCase
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
             ->assertSee('HSD A/E per hari (laporan 20–25 jam): 1 A/E dibanding 2 A/E paralel')
             ->assertSee('data-hsd-day-scope>(semua laporan di laut)<', false)
-            ->assertSeeText('Tanpa paralel (1 A/E) paling banyak 5 reefer (30 Jan 2026). Saat paralel (2 A/E) paling banyak 10 reefer (30 Mar 2026).')->getContent();
+            ->assertSeeText('Dengan 1 A/E, kapal paling banyak membawa 5 reefer (30 Jan 2026). Dengan 2 A/E paralel, paling banyak 10 reefer (30 Mar 2026).')->getContent();
 
         // Rata-rata per hari: 1 A/E (500 + 20 × reefer, 0–5 reefer) = 550 L; 2 A/E paralel 24 jam = 950 L.
         preg_match_all('#data-ae-bar="([12])" data-mean="([0-9]+)" data-reports="([0-9]+)"#', $html, $bars);
         $this->assertSame([['1', '2'], ['550', '950'], ['30', '30']], [$bars[1], $bars[2], $bars[3]]);
         // Per reefer = HSD A/E ÷ reefer pada laporan yang membawa reefer: 14.000 L ÷ 75 = 187 L; 24.000 L ÷ 150 = 160 L. Tidak pernah negatif.
-        $this->assertMatchesRegularExpression('#data-ae-per-reefer="1">187 L bila seluruh HSD A/E dibagi rata-rata 3,0 reefer<#', $html);
-        $this->assertMatchesRegularExpression('#data-ae-per-reefer="2">160 L bila seluruh HSD A/E dibagi rata-rata 6,0 reefer<#', $html);
+        $this->assertMatchesRegularExpression('#data-ae-per-reefer="1">187 L per reefer \(HSD A/E ÷ rata-rata 3,0 reefer\)<#', $html);
+        $this->assertMatchesRegularExpression('#data-ae-per-reefer="2">160 L per reefer \(HSD A/E ÷ rata-rata 6,0 reefer\)<#', $html);
         $this->assertStringContainsString('30 laporan · paralel rata-rata 24,0 jam', $html);
         // Hari paralel 24 jam dengan reefer 5 atau kurang (0, 2, 4; 15 hari, rata-rata 920 L) dibanding hari 1 A/E di kelompok reefer yang sama:
         // 0 reefer 500 L, 1–5 reefer 560 L, jadi pembanding rata-rata 540 L, +380 L per hari, 15 hari = 5.700 L.
         preg_match('#data-ae-extra="lebih".*?</div>#s', $html, $extra);
-        $this->assertStringContainsString('15 hari paralel seharian dengan reefer yang pernah ditangani 1 A/E: HSD A/E ±5.700 L lebih banyak', $extra[0]);
-        $this->assertStringContainsString('kedua A/E jalan paralel 20 jam atau lebih dengan 0–4 reefer, padahal 1 A/E saja pernah membawa sampai 5 reefer.', $extra[0]);
-        $this->assertStringContainsString('HSD A/E hari itu rata-rata 920 L per hari, sedangkan hari 1 A/E dengan jumlah reefer setara rata-rata 540 L (+380 L per hari).', $extra[0]);
-        $this->assertStringNotContainsString('Tidak dihitung', $extra[0]);
+        $this->assertStringContainsString('2 A/E menghabiskan 380 L HSD lebih banyak per hari', $extra[0]);
+        $this->assertStringContainsString('Dalam 15 hari, kapal menggunakan 2 A/E secara bersamaan selama minimal 20 jam saat membawa 0–4 reefer. Sebagai perbandingan, kapal pernah membawa 5 reefer hanya dengan 1 A/E.', $extra[0]);
+        $this->assertStringContainsString('Selisih: 380 L lebih banyak per hari saat 2 A/E digunakan, total ±5.700 L dalam 15 hari.', $extra[0]);
+        $this->assertStringContainsString('2 A/E: 920 L HSD per hari', $extra[0]);
+        $this->assertStringContainsString('1 A/E, jumlah reefer relatif sama: 540 L HSD per hari', $extra[0]);
+        $this->assertStringNotContainsString('tidak dihitung', $extra[0]);
         $this->assertStringNotContainsString('tiap 1 reefer', $html);
     }
 
@@ -760,8 +762,8 @@ class MaritimeAnalysisPageTest extends TestCase
         // 1 A/E: 31 laporan berisi 0–5 reefer → persentil 95 = 5; 2 A/E: 30 laporan 0, 2, …, 10 reefer → 10.
         preg_match_all('#data-ae-p95-value>([0-9]+)<#', $html, $values);
         $this->assertSame(['5', '10'], $values[1]);
-        $this->assertStringContainsString('95% dari 31 laporan membawa 5 reefer atau kurang. Paling banyak 5 reefer.', $html);
-        $this->assertStringContainsString('bukan kapasitas A/E', $html);
+        $this->assertStringContainsString('Dari 31 laporan, 95% membawa 5 reefer atau kurang. Muatan terbanyak 5 reefer.', $html);
+        $this->assertStringContainsString('kapasitas A/E tidak dihitung di sini', $html);
         $this->assertStringNotContainsString('Batas Beban Normal', $html);
     }
 
@@ -778,7 +780,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->day('FIX', '2026-06-27', ['total_rf' => 0, 'ae_hsd' => 720, 'ae_mfo' => 0, 'raw_payload' => ['ae' => 2, 'ae_pararel_duration' => 3] + self::SAILED]);
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
-            ->assertSeeText('Tanpa paralel (1 A/E) paling banyak 3 reefer (23 Jun 2026). Saat paralel (2 A/E) tidak pernah membawa reefer.')
+            ->assertSeeText('Dengan 1 A/E, kapal paling banyak membawa 3 reefer (23 Jun 2026). Dengan 2 A/E paralel, kapal tidak pernah membawa reefer.')
             ->assertSeeText('Jumlah reefer yang janggal tidak dipakai: 166 reefer (26 Jun 2026). Angka ini jauh di atas semua laporan lain kapal ini.')
             ->assertSee('data-ae-per-reefer="2">tidak membawa reefer<', false)
             ->assertDontSee('data-ae-max2', false);
@@ -795,7 +797,7 @@ class MaritimeAnalysisPageTest extends TestCase
         }
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
-            ->assertSee('A/E kapal ini juga memakai MFO (95% dari BBM A/E di laporan berlayar 20–25 jam). HSD A/E saja tidak mewakili, jadi perbandingan 1 A/E dan 2 A/E tidak ditampilkan.')
+            ->assertSee('Perbandingan 1 A/E dan 2 A/E tidak ditampilkan. A/E kapal ini juga memakai MFO (95% dari BBM A/E di laporan berlayar 20–25 jam), jadi HSD saja tidak mewakili pemakaian A/E.')
             ->assertDontSee('data-ae-fuel', false);
     }
 
