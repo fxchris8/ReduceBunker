@@ -305,17 +305,37 @@ class VesselEvidenceTest extends TestCase
         $this->assertEqualsWithDelta([10, 1000.0, 13.0, 10, 8.0, 125.0], array_values($fuel[2]), 1e-9);
     }
 
-    public function test_ae_fuel_counts_two_ae_days_whose_reefers_one_ae_has_handled(): void
+    public function test_ae_fuel_compares_full_day_parallel_with_one_ae_days_carrying_as_many_reefers(): void
     {
-        // 1 A/E pernah membawa 4 reefer. Hari 2 A/E dengan 4 reefer atau kurang: selisihnya terhadap rata-rata 1 A/E (550 L) dihitung; 8 reefer tidak.
+        // 1 A/E pernah membawa 4 reefer: 10 hari tanpa reefer 500 L, 10 hari 4 reefer 600 L.
+        // 2 A/E paralel 24 jam dengan 2 dan 4 reefer (kelompok 1–5): dibanding hari 1 A/E kelompok 1–5 (600 L), bukan rata-rata semua hari 1 A/E (550 L).
+        // Paralel 2 jam (pola manuver) tidak dihitung; 8 reefer melebihi yang pernah ditangani 1 A/E, jadi tidak ikut.
         $rows = [...array_map(fn (int $i) => $this->row(['reefers' => $i < 10 ? 0 : 4, 'fuel_ae_hsd' => $i < 10 ? 500.0 : 600.0, 'ae_running' => 1, 'ae_parallel_hours' => 0.0]), range(0, 19)),
-            ...array_map(fn (int $i) => $this->row(['reefers' => $i < 3 ? 2 : 8, 'fuel_ae_hsd' => $i < 3 ? 900.0 : 1000.0, 'ae_running' => 2, 'ae_parallel_hours' => 24.0]), range(0, 9))];
+            $this->row(['reefers' => 2, 'fuel_ae_hsd' => 900.0, 'ae_running' => 2, 'ae_parallel_hours' => 24.0]),
+            $this->row(['reefers' => 4, 'fuel_ae_hsd' => 1100.0, 'ae_running' => 2, 'ae_parallel_hours' => 22.0]),
+            $this->row(['reefers' => 0, 'fuel_ae_hsd' => 520.0, 'ae_running' => 2, 'ae_parallel_hours' => 2.0]),
+            $this->row(['reefers' => 0, 'fuel_ae_hsd' => 510.0, 'ae_running' => 2, 'ae_parallel_hours' => null]),
+            $this->row(['reefers' => 8, 'fuel_ae_hsd' => 1500.0, 'ae_running' => 2, 'ae_parallel_hours' => 24.0])];
 
-        $fuel = VesselEvidence::aeByReefer($rows)['fuel'];
+        $extra = VesselEvidence::aeByReefer($rows)['fuel']['extra'];
 
-        $this->assertEqualsWithDelta(['limit' => 4, 'reports' => 3, 'per_day' => 350.0, 'total' => 1050.0], $fuel['extra'], 1e-9);
-        // Kurang dari 5 laporan 1 A/E: pembandingnya terlalu sedikit, tidak dihitung.
-        $this->assertNull(VesselEvidence::aeByReefer([...array_slice($rows, 16, 4), ...array_slice($rows, 20)])['fuel']['extra']);
+        // (900 − 600) + (1.100 − 600) = 800 L dalam 2 hari: +400 L per hari; HSD A/E rata-rata 1.000 L terhadap pembanding 600 L.
+        $this->assertEqualsWithDelta(['limit' => 4, 'long' => 2, 'short' => 2, 'reports' => 2, 'fuel' => 1000.0, 'base' => 600.0,
+            'per_day' => 400.0, 'total' => 800.0, 'pct' => 400 / 6, 'parallel_hours' => 23.0, 'reefers_min' => 2, 'reefers_max' => 4], $extra, 1e-9);
+    }
+
+    public function test_ae_fuel_leaves_a_parallel_day_uncompared_without_three_one_ae_days_of_the_same_reefer_group(): void
+    {
+        // Hari 1 A/E dengan 1–5 reefer hanya 2: hari paralel 4 reefer tidak punya pembanding, jadi tidak ada angka selisih.
+        $rows = [...array_map(fn (int $i) => $this->row(['reefers' => $i < 10 ? 0 : 4, 'fuel_ae_hsd' => 500.0, 'ae_running' => 1, 'ae_parallel_hours' => 0.0]), range(0, 11)),
+            $this->row(['reefers' => 4, 'fuel_ae_hsd' => 1100.0, 'ae_running' => 2, 'ae_parallel_hours' => 24.0])];
+
+        $extra = VesselEvidence::aeByReefer($rows)['fuel']['extra'];
+
+        $this->assertSame([1, 0, 0], [$extra['long'], $extra['short'], $extra['reports']]);
+        $this->assertNull($extra['per_day']);
+        // Tidak ada hari 2 A/E dengan reefer yang pernah ditangani 1 A/E: tidak ada catatan sama sekali.
+        $this->assertNull(VesselEvidence::aeByReefer(array_slice($rows, 0, 12))['fuel']['extra']);
     }
 
     public function test_reefer_counts_flagged_as_typos_leave_the_ae_and_reefer_charts(): void
@@ -413,7 +433,7 @@ class VesselEvidenceTest extends TestCase
 
         $meaning = VesselEvidence::meanings($rows, $this->chart('me_nm', '2026-09', 'atas'))['me_nm']['2026-09'];
 
-        $this->assertSame(['kecepatan', 'wajar: kapal lebih lambat (8,0 knot, biasanya 9,2)'], [$meaning['kind'], $meaning['text']]);
+        $this->assertSame(['kecepatan', 'wajar karena kapal lebih lambat (8,0 knot, biasanya 9,2)'], [$meaning['kind'], $meaning['text']]);
     }
 
     public function test_a_few_odd_days_do_not_make_a_month_read_as_more_fuel_at_the_same_speed(): void

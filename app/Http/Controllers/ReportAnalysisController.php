@@ -18,6 +18,7 @@ use Carbon\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -46,7 +47,9 @@ class ReportAnalysisController extends Controller
         if ($vesselId !== null && ! isset($vessels[$vesselId])) {
             throw ValidationException::withMessages(['vessel_id' => 'Kapal yang dipilih tidak ditemukan. Pilih kapal dari daftar.']);
         }
-        $fleet = $vesselId ? [] : $passages->fleet($start, $end);
+        // Daftar armada dihitung ulang hanya bila data atau kode berubah (VesselPassages::dataVersion); menghitungnya ±1 detik.
+        $fleet = $vesselId ? [] : Cache::remember('maritime.fleet:'.$start->toDateString().'|'.$end->toDateString().'|'.$passages->dataVersion(),
+            now()->addDay(), fn () => $passages->fleet($start, $end));
         $vessel = $vesselId ? $passages->forVessel($vesselId, $start, $end) : null;
         $simNormal = $vessel === null ? null : app(SpeedFuelSimulation::class)->normal($vessel['sea_rows']);
         // Rute simulasi: punya jarak dan BBM dari pelayaran lengkap, urut seperti tabel rute (tersering dulu).

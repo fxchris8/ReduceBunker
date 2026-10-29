@@ -356,6 +356,11 @@ class AtSeaAssessment
                 $eventsByVessel[$event['vessel_id']][] = $event;
             }
         }
+        // Urut tanggal sekali per kapal, supaya intervalEvents cukup mencari rentang tanggalnya (bukan menyisir semua kejadian tiap laporan).
+        foreach ($eventsByVessel as &$vesselEvents) {
+            usort($vesselEvents, fn ($a, $b) => $a['date'] <=> $b['date']);
+        }
+        unset($vesselEvents);
         $incompleteSegments = [];
         foreach ($byVessel as $vesselId => $ids) {
             $vesselEvents = $eventsByVessel[$vesselId] ?? [];
@@ -367,7 +372,7 @@ class AtSeaAssessment
                 $row = $rows[$id];
                 $rows[$id]['context_events'] = $this->intervalEvents($vesselEvents, $row['date'], $row['date']);
                 $between = $previous ? $this->intervalEvents($vesselEvents, $previous['date'], $row['date']) : [];
-                $gap = $previous ? (int) Carbon::parse($previous['date'])->diffInDays(Carbon::parse($row['date'])) : 0;
+                $gap = $previous ? self::dayGap($previous['date'], $row['date']) : 0;
                 // Hanya kejadian di antara kedua tanggal yang menjelaskan jeda; yang bertanggal sama tidak bisa diurutkan.
                 $unexplainedGap = $gap > 1 && array_filter($between, fn ($event) => ! $event['ordering_ambiguous']) === [];
                 $onRoute = $previous && $previous['route_key'] === $route;
@@ -478,13 +483,27 @@ class AtSeaAssessment
         return $this->result($rows, $findings);
     }
 
+    /** Selisih hari kalender dua tanggal Y-m-d (zona waktu tanpa pergantian jam musim panas, jadi satu hari = 86.400 detik). */
+    private static function dayGap(string $before, string $after): int
+    {
+        return intdiv(strtotime($after) - strtotime($before), 86400);
+    }
+
+    /** Kejadian bertanggal $before sampai $after; $events urut tanggal. */
     private function intervalEvents(array $events, string $before, string $after): array
     {
-        $found = [];
-        foreach ($events as $event) {
-            if ($event['date'] < $before || $event['date'] > $after) {
-                continue;
+        [$low, $high] = [0, count($events)];
+        while ($low < $high) {
+            $middle = intdiv($low + $high, 2);
+            if ($events[$middle]['date'] < $before) {
+                $low = $middle + 1;
+            } else {
+                $high = $middle;
             }
+        }
+        $found = [];
+        for ($i = $low, $count = count($events); $i < $count && $events[$i]['date'] <= $after; $i++) {
+            $event = $events[$i];
             // Laporan harian hanya bertanggal, jadi urutan kejadian pada tanggal yang sama tidak bisa dipastikan.
             $event['ordering_ambiguous'] = $event['date'] === $before || $event['date'] === $after;
             $found[] = $event;

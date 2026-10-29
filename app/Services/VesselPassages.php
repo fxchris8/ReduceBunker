@@ -99,6 +99,22 @@ class VesselPassages
         return $fleet;
     }
 
+    /**
+     * Penanda versi data dan kode untuk cache daftar armada: berubah bila ada laporan baru, diperbarui, atau dihapus (sinkron selalu
+     * mengisi updated_at), bila nama kapal, fleet, atau alias pelabuhan berubah, bila kode layanan berubah, dan setiap ganti hari
+     * (laporan tiba/berangkat dibatasi sampai hari ini).
+     */
+    public function dataVersion(): string
+    {
+        $parts = [Carbon::now('Asia/Jakarta')->toDateString(), max(array_map('filemtime', glob(app_path('Services/*.php'))))];
+        foreach (['vessel_consumption_daily' => true, 'voyages' => true, 'voyage_departure_reports' => true,
+            'vessels' => false, 'maritime_vessel_fleets' => false, 'maritime_port_aliases' => false] as $table => $hasId) {
+            $parts[] = json_encode(DB::table($table)->selectRaw('COUNT(*) AS n, MAX(updated_at) AS t'.($hasId ? ', MAX(id) AS i' : ''))->first());
+        }
+
+        return md5(implode('|', $parts));
+    }
+
     /** @return array<string, string> id => nama */
     public function vessels(): array
     {

@@ -25,8 +25,11 @@ final class VesselEvidence
 
     public const MIN_REEFER_DAYS = 20;
 
-    /** Selisih 1 A/E dan 2 A/E dihitung bila sedikitnya sekian laporan 1 A/E. */
-    public const MIN_GROUP_REPORTS = 5;
+    /** Jam paralel yang dihitung "paralel seharian" (usulan; paralel 0–4 jam memakai HSD A/E ±1,1× hari 1 A/E, 20–25 jam ±1,7×). */
+    public const FULL_PARALLEL_HOURS = 20;
+
+    /** Hari 1 A/E di kelompok reefer yang sama yang dibutuhkan sebagai pembanding (usulan, sama dengan pembanding kecepatan). */
+    public const MIN_SAME_LOAD_DAYS = 3;
 
     public const PERMUTATIONS = 999;
 
@@ -394,7 +397,7 @@ final class VesselEvidence
                 "kind" => "kecepatan",
                 "pct" => $pct,
                 "text" =>
-                    "wajar: kapal lebih " .
+                    "wajar karena kapal lebih " .
                     ($now < $usual ? "lambat" : "cepat") .
                     " (" .
                     self::num($now, 1) .
@@ -846,29 +849,11 @@ final class VesselEvidence
                             array_sum(array_column($carrying, "reefers")),
             ];
         }
-        $idle = array_values(
-            array_filter(
-                $days,
-                fn($row) => $row["ae_running"] >= 2 &&
-                    $max !== null &&
-                    $row["reefers"] <= $max,
-            ),
-        );
         $fuel["hsd_share"] =
             $aeTotal > 0
                 ? array_sum(array_column($sailing, "fuel_ae_hsd")) / $aeTotal
                 : null;
-        $fuel["extra"] =
-            $idle === [] || $fuel[1]["reports"] < self::MIN_GROUP_REPORTS
-                ? null
-                : [
-                    "limit" => $max,
-                    "reports" => count($idle),
-                    "per_day" => $mean($idle, "fuel_ae_hsd") - $fuel[1]["mean"],
-                    "total" =>
-                        array_sum(array_column($idle, "fuel_ae_hsd")) -
-                        count($idle) * $fuel[1]["mean"],
-                ];
+        $fuel["extra"] = self::parallelExtra($days, $max);
 
         return [
             "single" => [
@@ -896,6 +881,82 @@ final class VesselEvidence
             ),
             "typos" => $typos,
             "fuel" => $fuel,
+        ];
+    }
+
+    /**
+     * HSD A/E tambahan saat 2 A/E paralel padahal reefernya tidak lebih banyak dari yang pernah ditangani 1 A/E ($limit).
+     * Hanya hari paralel seharian (sedikitnya FULL_PARALLEL_HOURS jam): paralel beberapa jam (biasanya saat manuver) memakai HSD A/E
+     * hampir sama dengan hari 1 A/E. Tiap hari dibanding rata-rata hari 1 A/E di kelompok reefer yang sama (0 | 1–5 | 6–10 …),
+     * karena beban reefer ikut menaikkan HSD A/E; kelompok dengan kurang dari MIN_SAME_LOAD_DAYS hari 1 A/E tidak punya pembanding.
+     * $days = laporan berlayar 20–25 jam ber-HSD A/E sah.
+     *
+     * @return ?array{limit: int, long: int, short: int, reports: int, fuel: ?float, base: ?float, per_day: ?float, total: ?float,
+     *     pct: ?float, parallel_hours: ?float, reefers_min: ?int, reefers_max: ?int} null bila tidak ada hari 2 A/E dengan reefer ≤ $limit
+     */
+    private static function parallelExtra(array $days, ?int $limit): ?array
+    {
+        if ($limit === null) {
+            return null;
+        }
+        // Kunci kelompok = reefer terkecilnya, sama dengan kelompok grafik reefer: 0, 1 (1–5), 6 (6–10), …
+        $group = fn(array $row) => $row["reefers"] === 0
+            ? 0
+            : intdiv($row["reefers"] - 1, 5) * 5 + 1;
+        $handled = array_filter(
+            $days,
+            fn($row) => $row["ae_running"] >= 2 && $row["reefers"] <= $limit,
+        );
+        if ($handled === []) {
+            return null;
+        }
+        $long = array_filter(
+            $handled,
+            fn($row) => ($row["ae_parallel_hours"] ?? 0) >=
+                self::FULL_PARALLEL_HOURS,
+        );
+        $base = [];
+        foreach ($days as $row) {
+            if ($row["ae_running"] === 1) {
+                $base[$group($row)][] = $row["fuel_ae_hsd"];
+            }
+        }
+        $compared = array_values(
+            array_filter(
+                $long,
+                fn($row) => count($base[$group($row)] ?? []) >=
+                    self::MIN_SAME_LOAD_DAYS,
+            ),
+        );
+        $baseOf = fn(array $row) => array_sum($base[$group($row)]) /
+            count($base[$group($row)]);
+        $n = count($compared);
+        $fuelMean = $n
+            ? array_sum(array_column($compared, "fuel_ae_hsd")) / $n
+            : null;
+        $baseMean = $n ? array_sum(array_map($baseOf, $compared)) / $n : null;
+
+        return [
+            "limit" => $limit,
+            "long" => count($long),
+            "short" => count($handled) - count($long),
+            "reports" => $n,
+            "fuel" => $fuelMean,
+            "base" => $baseMean,
+            "per_day" => $n ? $fuelMean - $baseMean : null,
+            "total" => $n ? ($fuelMean - $baseMean) * $n : null,
+            "pct" => $n && $baseMean > 0
+                ? (100 * ($fuelMean - $baseMean)) / $baseMean
+                : null,
+            "parallel_hours" => $n
+                ? array_sum(array_column($compared, "ae_parallel_hours")) / $n
+                : null,
+            "reefers_min" => $n
+                ? min(array_column($compared, "reefers"))
+                : null,
+            "reefers_max" => $n
+                ? max(array_column($compared, "reefers"))
+                : null,
         ];
     }
 
