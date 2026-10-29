@@ -88,6 +88,10 @@ class AtSeaAssessment
             'group' => 'tidak_dipakai', 'effect' => 'HSD laporan itu tidak dipakai',
             'meaning' => 'HSD A/E pada satu laporan lebih dari 0 tetapi di bawah 5 L dan laporan itu juga tidak mencatat MFO A/E (di bawah 5 L), padahal A/E kapal ini biasanya memakai sedikitnya 20 L HSD per jam (nilai tengah laporan berlayar 20–25 jam yang A/E-nya memakai HSD pada periode yang dipilih, perlu sedikitnya 10 laporan). Biasanya salah ketik, misalnya m³ ditulis sebagai liter. HSD A/E 0 tidak ditandai, karena A/E bisa mati dan genset yang jalan.',
             'treatment' => 'Tetap dihitung 1 hari. HSD laporan itu tidak dipakai untuk HSD per hari, grafik HSD, reefer, dan total HSD; MFO, jam, dan jarak tetap dipakai.'],
+        'reefer_tidak_biasa' => ['label' => 'Jumlah reefer jauh di atas semua laporan lain kapal', 'short' => 'Reefer janggal', 'threshold' => 2, 'unit' => 'kali',
+            'group' => 'tidak_dipakai', 'effect' => 'jumlah reefer laporan itu tidak dipakai',
+            'meaning' => 'Jumlah reefer pada satu laporan lebih dari 2 kali, dan sedikitnya 15 lebih banyak dari, jumlah reefer terbanyak di semua laporan lain kapal itu pada periode yang dipilih (perlu sedikitnya 20 laporan). Reefer yang benar-benar dimuat tetap ada di laporan berikutnya selama pelayarannya, jadi angka yang muncul sekali saja biasanya salah ketik, misalnya 166 untuk 6.',
+            'treatment' => 'Tetap dihitung 1 hari dengan BBM, jam, dan jaraknya. Jumlah reefer laporan itu tidak dipakai di bagian A/E dan reefer.'],
         'kecepatan_di_luar_rentang' => ['label' => 'Speed di luar 1–25 knot', 'short' => 'Speed di luar batas', 'threshold' => [1, 25], 'unit' => 'knot',
             'group' => 'speed', 'effect' => 'speed tidak dipakai; BBM, jam, dan jarak tetap',
             'meaning' => 'Speed tertulis di bawah 1 knot atau di atas 25 knot. Kapal yang memang berhenti (speed 0 dan jarak 0) tidak ditandai.',
@@ -449,6 +453,7 @@ class AtSeaAssessment
         $this->unusualFuel($rows, $findings);
         $this->unusualHsd($rows, $findings);
         $this->lowAuxiliaryHsd($rows, $findings);
+        $this->unusualReefers($rows, $findings);
         $this->arrivalRoutes($arrivals, $byVessel, $rows, $findings);
         foreach ($rows as $row) {
             if (! $row['in_period']) {
@@ -463,8 +468,9 @@ class AtSeaAssessment
                 fn ($id) => in_array($codeOf[$id] ?? null, ['bbm_me_nol_berlayar', 'bbm_me_tidak_biasa', 'bbm_me_sangat_rendah'], true));
             // HSD sah: hanya HSD laporan yang salah ketik yang tidak dipakai; MFO, jam, dan jaraknya tetap.
             $row['hsd_ok'] = $row['fuel_ok'] && ! array_filter($row['finding_ids'], fn ($id) => in_array($codeOf[$id] ?? null, ['hsd_tidak_biasa', 'hsd_ae_kecil'], true));
+            $row['reefer_ok'] = ! array_filter($row['finding_ids'], fn ($id) => ($codeOf[$id] ?? null) === 'reefer_tidak_biasa');
             $held = array_keys(array_filter(['speed' => $row['speed_used'] === null, 'jam' => ! $row['hours_ok'], 'jarak' => ! $row['distance_ok'],
-                'BBM' => ! $row['fuel_ok'], 'HSD' => $row['fuel_ok'] && ! $row['hsd_ok']]));
+                'BBM' => ! $row['fuel_ok'], 'HSD' => $row['fuel_ok'] && ! $row['hsd_ok'], 'jumlah reefer' => ! $row['reefer_ok']]));
             $row['usage'] = $held ? 'Tidak dipakai: '.implode(', ', $held).'.' : '';
         }
         unset($row);
@@ -728,6 +734,33 @@ class AtSeaAssessment
                     'HSD di luar mesin utama '.$this->num($value, 0).' L, '.$this->num($value / $p95).' kali angka yang tidak dilampaui 95% laporan kapal ini '
                     .'pada periode ini ('.$this->num($p95, 0).' L dari '.count($hsd).' laporan). Bisa salah ketik digit.');
             }
+        }
+    }
+
+    /**
+     * Jumlah reefer satu laporan dibanding jumlah terbanyak di semua laporan lain kapal itu dalam periode. Muatan nyata muncul di beberapa
+     * laporan berurutan, jadi angka yang hanya sekali dan jauh di atas yang lain (pola PAH 166, laporan lain paling banyak 4) dianggap salah ketik.
+     */
+    private function unusualReefers(array &$rows, array &$findings): void
+    {
+        $byVessel = [];
+        foreach ($rows as $id => $row) {
+            if ($row['in_period']) {
+                $byVessel[$row['vessel_id']][$id] = $row['reefers'];
+            }
+        }
+        foreach ($byVessel as $reefers) {
+            if (count($reefers) < self::HSD_SAMPLE) {
+                continue;
+            }
+            arsort($reefers);
+            [$topId, $second] = [array_key_first($reefers), array_values($reefers)[1]];
+            $top = $reefers[$topId];
+            if ($top <= self::RULES['reefer_tidak_biasa']['threshold'] * $second || $top - $second < 15) {
+                continue;
+            }
+            $this->finding($findings, $rows, 'reefer_tidak_biasa', [$topId], ['reefers' => $top, 'others_max' => $second, 'sample' => count($reefers)],
+                'Jumlah reefer '.$top.', padahal '.(count($reefers) - 1).' laporan lain kapal ini pada periode ini paling banyak '.$second.' reefer. Bisa salah ketik.');
         }
     }
 

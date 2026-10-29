@@ -89,7 +89,8 @@ final class SpeedFuelSimulation
         $sum = fn (string $key) => (float) array_sum(array_column($steady, $key));
         $hours = $sum('hours');
 
-        return ['speed' => $this->median(array_column($steady, 'speed_used')), 'reports' => count($steady),
+        // Nilai tengah sebagai kecepatan normal; rata-rata hanya untuk dibandingkan di "Cara hitung" (hari lambat menariknya turun).
+        return ['speed' => $this->median(array_column($steady, 'speed_used')), 'speed_mean' => $sum('speed_used') / count($steady), 'reports' => count($steady),
             'me_mfo' => $sum('fuel_me_mfo') / $hours, 'me_hsd' => $sum('fuel_me_hsd') / $hours,
             'other_mfo' => ($sum('fuel_mfo') - $sum('fuel_me_mfo')) / $hours,
             'other_hsd' => ($sum('fuel_hsd') - $sum('fuel_me_hsd')) / $hours];

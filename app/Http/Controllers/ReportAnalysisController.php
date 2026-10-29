@@ -25,8 +25,15 @@ use Illuminate\Validation\ValidationException;
 
 class ReportAnalysisController extends Controller
 {
+    /** Pilihan terakhir halaman Kapal, dibuka lagi saat menu samping atau tab "Kapal" membuka URL tanpa parameter. */
+    private const REMEMBERED = ['vessel_id', 'start_date', 'end_date', 'fleet', 'sim_speed', 'sim_route'];
+
     public function index(Request $request, VesselPassages $passages)
     {
+        // Diambil sekali (pull): bila pilihan itu kini gagal divalidasi, kunjungan berikutnya membuka halaman awal, bukan galat berulang.
+        if ($request->query() === [] && ($remembered = $request->session()->pull('maritime.analysis'))) {
+            return redirect()->route('report.analysis', $remembered);
+        }
         // Parameter lama (scope, route_key) sengaja diabaikan: tautan lama tetap terbuka.
         [$start, $end, $vesselId] = $this->period($request);
         $fleetFilter = $request->validate(['fleet' => ['nullable', Rule::in([...VesselPassages::FLEETS, 'tanpa'])]],
@@ -51,6 +58,8 @@ class ReportAnalysisController extends Controller
         $present = array_map(fn ($row) => $row['fleet'] ?? 'tanpa', $fleet);
         $currentBaseline = $vesselId ? FuelBaseline::where('vessel_id', $vesselId)->first() : null;
         $recommendedBaseline = $vessel !== null ? app(BaselineFromMaritimeAnalysis::class)->extractMetrics($vessel['headline'], $vessel['sea_rows'] ?? []) : null;
+        // Hanya pilihan yang lolos validasi yang diingat; angka tetap dihitung ulang dari data setiap kali dibuka.
+        $request->session()->put('maritime.analysis', array_filter($request->only(self::REMEMBERED), fn ($value) => $value !== null && $value !== ''));
 
         return view('pages.report_analysis', [
             'start' => $start->toDateString(), 'end' => $end->toDateString(),

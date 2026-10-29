@@ -247,7 +247,7 @@ class VesselEvidenceTest extends TestCase
             ['running' => null, 'reports' => 1, 'parallel_hours' => null]], VesselEvidence::reefer($rows, 7)['ae']);
     }
 
-    public function test_ae_by_reefer_gives_the_most_reefers_without_parallel_and_where_parallel_starts(): void
+    public function test_ae_by_reefer_gives_the_most_reefers_without_parallel(): void
     {
         // Pola HAP: sampai 10 reefer 1 A/E, 11–15 separuh, mulai 16 paralel; satu hari 1 A/E dengan 45 reefer.
         $day = fn (string $date, int $reefers, ?int $ae, float $parallel = 0.0) => $this->row(['date' => $date, 'reefers' => $reefers,
@@ -259,26 +259,76 @@ class VesselEvidenceTest extends TestCase
 
         $ae = VesselEvidence::aeByReefer($rows);
 
-        $this->assertSame(['max' => 45, 'max_date' => '2026-01-08', 'usual' => 38, 'reports' => 5], $ae['single']);
-        $this->assertSame('16–20', $ae['parallel_from']);
+        $this->assertSame(['max' => 45, 'max_date' => '2026-01-08', 'reports' => 5], $ae['single']);
         $this->assertSame(['0', '1–5', '6–10', '11–15', '16–20', '41–45', '46–50'], array_column($ae['groups'], 'label'));
         $this->assertSame(['label' => '11–15', 'reports' => 2, 'single' => 1, 'double' => 1, 'parallel_hours' => 10.0], $ae['groups'][3]);
         $this->assertSame(['label' => '0', 'reports' => 1, 'single' => 1, 'double' => 0, 'parallel_hours' => null], $ae['groups'][0]);
         // Satu titik per laporan untuk grafik dua jalur.
         $this->assertCount(11, $ae['points']);
         $this->assertSame(['date' => '2026-01-05', 'x' => 13, 'ae' => 2, 'parallel' => 10.0], $ae['points'][4]);
+        $this->assertNull(VesselEvidence::aeByReefer([$this->row(['ae_running' => null])]));
     }
 
-    public function test_ae_by_reefer_says_parallel_from_zero_when_two_ae_run_even_without_reefers(): void
+    public function test_ae_by_reefer_gives_the_most_reefers_with_two_ae_running(): void
     {
-        // Pola HSJ: 2 A/E juga tanpa reefer.
-        $rows = array_map(fn (int $reefers) => $this->row(['reefers' => $reefers, 'ae_running' => 2, 'ae_parallel_hours' => 20.0]), [0, 0, 5, 12, 14, 30]);
-        $rows[] = $this->row(['reefers' => 13, 'ae_running' => 1, 'ae_parallel_hours' => 0.0]);
+        $day = fn (string $date, int $reefers, int $ae) => $this->row(['date' => $date, 'reefers' => $reefers, 'ae_running' => $ae, 'ae_parallel_hours' => $ae === 2 ? 20.0 : 0.0]);
+        // Dua hari sama-sama 46 reefer: tanggal yang ditulis yang terakhir. Di luar periode (70 reefer) tidak ikut.
+        $rows = [$day('2026-01-01', 12, 1), $day('2026-01-02', 46, 2), $day('2026-01-03', 18, 2), $day('2026-01-04', 46, 2),
+            $this->row(['date' => '2025-12-01', 'reefers' => 70, 'ae_running' => 2, 'ae_parallel_hours' => 24.0, 'in_period' => false])];
 
         $ae = VesselEvidence::aeByReefer($rows);
 
-        $this->assertSame(['0', 13], [$ae['parallel_from'], $ae['single']['max']]);
-        $this->assertNull(VesselEvidence::aeByReefer([$this->row(['ae_running' => null])]));
+        $this->assertSame(['max' => 46, 'max_date' => '2026-01-04', 'reports' => 3], $ae['double']);
+        $this->assertSame(['max' => null, 'max_date' => null, 'reports' => 0],
+            VesselEvidence::aeByReefer([$day('2026-01-01', 5, 1)])['double']);
+    }
+
+    public function test_ae_fuel_gives_the_average_hsd_per_day_for_one_and_two_ae_and_per_reefer(): void
+    {
+        // 1 A/E: 10 hari 500 L tanpa reefer, 10 hari 600 L dengan 4 reefer. 2 A/E: 10 hari 1.000 L dengan 8 reefer, paralel 24 jam (5 hari) dan 2 jam (5 hari).
+        $rows = [...array_map(fn (int $i) => $this->row(['reefers' => $i < 10 ? 0 : 4, 'fuel_ae_hsd' => $i < 10 ? 500.0 : 600.0, 'ae_running' => 1, 'ae_parallel_hours' => 0.0]), range(0, 19)),
+            ...array_map(fn (int $i) => $this->row(['reefers' => 8, 'fuel_ae_hsd' => 1000.0, 'ae_running' => 2, 'ae_parallel_hours' => $i < 5 ? 24.0 : 2.0]), range(0, 9)),
+            // Laporan pendek, HSD tidak sah, HSD A/E 0 L, dan tanpa isian A/E tidak ikut rata-rata.
+            $this->row(['reefers' => 3, 'fuel_ae_hsd' => 200.0, 'hours' => 10.0, 'ae_running' => 1]),
+            $this->row(['reefers' => 3, 'fuel_ae_hsd' => 9000.0, 'hsd_ok' => false, 'ae_running' => 2, 'ae_parallel_hours' => 24.0]),
+            $this->row(['reefers' => 3, 'fuel_ae_hsd' => 0.0, 'ae_running' => 1]),
+            $this->row(['reefers' => 3, 'fuel_ae_hsd' => 700.0, 'ae_running' => null])];
+
+        $fuel = VesselEvidence::aeByReefer($rows)['fuel'];
+
+        // 1 A/E: (10 × 500 + 10 × 600) ÷ 20 = 550 L; per reefer = 6.000 L ÷ 40 reefer = 150 L. 2 A/E: 1.000 L, 125 L per reefer, paralel rata-rata 13 jam.
+        $this->assertEqualsWithDelta([20, 550.0, null, 10, 4.0, 150.0], array_values($fuel[1]), 1e-9);
+        $this->assertEqualsWithDelta(1.0, $fuel['hsd_share'], 1e-9);
+        // A/E yang terutama memakai MFO: bagian HSD-nya kecil.
+        $mfo = VesselEvidence::aeByReefer([$this->row(['fuel_ae_mfo' => 1900.0, 'fuel_ae_hsd' => 100.0, 'ae_running' => 1, 'ae_parallel_hours' => 0.0])])['fuel'];
+        $this->assertEqualsWithDelta(0.05, $mfo['hsd_share'], 1e-9);
+        $this->assertEqualsWithDelta([10, 1000.0, 13.0, 10, 8.0, 125.0], array_values($fuel[2]), 1e-9);
+    }
+
+    public function test_ae_fuel_counts_two_ae_days_whose_reefers_one_ae_has_handled(): void
+    {
+        // 1 A/E pernah membawa 4 reefer. Hari 2 A/E dengan 4 reefer atau kurang: selisihnya terhadap rata-rata 1 A/E (550 L) dihitung; 8 reefer tidak.
+        $rows = [...array_map(fn (int $i) => $this->row(['reefers' => $i < 10 ? 0 : 4, 'fuel_ae_hsd' => $i < 10 ? 500.0 : 600.0, 'ae_running' => 1, 'ae_parallel_hours' => 0.0]), range(0, 19)),
+            ...array_map(fn (int $i) => $this->row(['reefers' => $i < 3 ? 2 : 8, 'fuel_ae_hsd' => $i < 3 ? 900.0 : 1000.0, 'ae_running' => 2, 'ae_parallel_hours' => 24.0]), range(0, 9))];
+
+        $fuel = VesselEvidence::aeByReefer($rows)['fuel'];
+
+        $this->assertEqualsWithDelta(['limit' => 4, 'reports' => 3, 'per_day' => 350.0, 'total' => 1050.0], $fuel['extra'], 1e-9);
+        // Kurang dari 5 laporan 1 A/E: pembandingnya terlalu sedikit, tidak dihitung.
+        $this->assertNull(VesselEvidence::aeByReefer([...array_slice($rows, 16, 4), ...array_slice($rows, 20)])['fuel']['extra']);
+    }
+
+    public function test_reefer_counts_flagged_as_typos_leave_the_ae_and_reefer_charts(): void
+    {
+        // Pola PAH 16 Jun 2026: 166 reefer (reefer_ok false) tidak menjadi "paling banyak" dan tidak ikut titik maupun grafik reefer.
+        $rows = array_map(fn (int $i) => $this->row(['date' => sprintf('2026-06-%02d', $i + 1), 'reefers' => $i % 5, 'fuel_ae_hsd' => 500.0 + 10 * ($i % 5),
+            'ae_running' => 1, 'ae_parallel_hours' => 0.0]), range(0, 20));
+        $rows[] = $this->row(['date' => '2026-06-16', 'reefers' => 166, 'reefer_ok' => false, 'fuel_ae_hsd' => 540.0, 'ae_running' => 1, 'ae_parallel_hours' => 0.0]);
+
+        $ae = VesselEvidence::aeByReefer($rows);
+
+        $this->assertSame([4, [['date' => '2026-06-16', 'reefers' => 166]], 21], [$ae['single']['max'], $ae['typos'], count($ae['points'])]);
+        $this->assertSame(21, VesselEvidence::reefer($rows, 7)['days']);
     }
 
     public function test_reefer_is_empty_when_auxiliary_engines_burn_no_hsd(): void
