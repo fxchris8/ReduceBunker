@@ -384,9 +384,9 @@
                 return $scale + compact('top', 'left', 'line');
             };
             // Arti sinyal (VesselEvidence::meanings): bulan di luar kisaran dikelompokkan per arti, deret 8 bulan sebagai "naik/turun sejak".
-            $meaningOf = static fn (string $key, string $month, string $side) => $ev['meanings'][$key][$month] ?? ['kind' => 'sedikit', 'pct' => null, 'text' => 'di '.$side.' biasanya'];
-            $kindShort = ['boros' => 'lebih boros', 'hemat' => 'lebih hemat', 'kecepatan' => 'wajar (kecepatan)', 'reefer' => 'reefer'];
-            $signalParts = static function (string $key, array $chart, bool $long) use ($carbonMonth, $meaningOf, $ev) {
+            $meaningOf = static fn (string $key, string $month, string $side) => $ev['meanings'][$key][$month] ?? ['kind' => 'sedikit', 'pct' => null, 'text' => 'angkanya di '.$side.' kisaran normal'];
+            $kindShort = ['boros' => 'lebih boros', 'hemat' => 'lebih hemat', 'reefer' => 'reefer'];
+            $signalParts = static function (string $key, array $chart, bool $long) use ($carbonMonth, $meaningOf, $ev, $fmt) {
                 $name = fn (string $month, string $format = 'M Y') => $carbonMonth($month)->translatedFormat($long ? str_replace('M', 'F', $format) : $format);
                 // Bulan berurutan dengan arti yang sama digabung ("Agt–Sep 2026"); bulan yang tidak berurutan tetap terpisah.
                 $groups = [];
@@ -404,10 +404,14 @@
                 foreach ($groups as $group) {
                     [$first, $last] = [$group[0], end($group)];
                     $months = $first === $last ? $name($first[0]) : (substr($first[0], 0, 4) === substr($last[0], 0, 4) ? $name($first[0], 'M') : $name($first[0])).'–'.$name($last[0]);
-                    $parts[] = ['side' => $last[1], 'kind' => $last[2]['kind'], 'text' => $months.': '.$last[2]['text']];
+                    // Kalimat "Pada <bulan>, …". Bulan yang hanya dijelaskan kecepatan menyebut angkanya: "kapal memakai 40,3 L/NM, di atas …".
+                    $value = $first === $last ? (collect($chart['points'])->firstWhere('month', $first[0])['value'] ?? null) : null;
+                    $subject = $last[2]['kind'] !== 'kecepatan' ? '' : ($value === null ? 'angkanya '
+                        : 'kapal memakai '.$fmt($value, $key === 'me_nm' ? 1 : 0).' '.['me_nm' => 'L/NM', 'mfo_24h' => 'L MFO per 24 jam', 'hsd_day' => 'L HSD per hari'][$key].', ');
+                    $parts[] = ['side' => $last[1], 'kind' => $last[2]['kind'], 'text' => 'Pada '.$months.', '.$subject.$last[2]['text']];
                 }
                 foreach (array_unique(array_column(array_filter($ev['meanings'][$key] ?? [], fn ($meaning) => $meaning['kind'] === 'geser'), 'text')) as $text) {
-                    $parts[] = ['side' => str_starts_with($text, 'naik') ? 'atas' : 'bawah', 'kind' => 'geser', 'text' => ucfirst($text)];
+                    $parts[] = ['side' => str_ends_with($text, 'naik') ? 'atas' : 'bawah', 'kind' => 'geser', 'text' => $text];
                 }
 
                 return $parts;
@@ -703,7 +707,7 @@
                                             <span class="absolute flex flex-col items-center whitespace-nowrap rounded border border-amber-300 bg-white px-2.5 py-1 shadow-sm"
                                                   style="left: {{ $calloutLeft }}%; top: {{ $calloutTop }}%; transform: translate({{ $calloutShift }})">
                                                 <strong class="text-[13px] font-semibold leading-4 tabular-nums text-gray-900">{{ $fmt($calloutPoint['value'], $metric['decimals']) }} {{ $metric['unit'] }}</strong>
-                                                <span class="text-[11px] font-semibold leading-[14px] text-amber-800" data-callout>{{ $monthName($lastOutside) }} · {{ $meaningOf($key, $lastOutside, $calloutSide)['text'] }}</span>
+                                                <span class="text-[11px] font-semibold leading-[14px] text-amber-800" data-callout>{{ $monthName($lastOutside) }} · {{ ($calloutMeaning = $meaningOf($key, $lastOutside, $calloutSide))['kind'] === 'kecepatan' ? 'kapal lebih '.(str_contains($calloutMeaning['text'], 'lebih lambat') ? 'lambat' : 'cepat') : $calloutMeaning['text'] }}</span>
                                             </span>
                                         @endif
                                         @foreach($chart['points'] as $i => $point)
@@ -734,7 +738,7 @@
                                             $signal = $metric['chart']['signals'][$month['month']] ?? null;
                                             $meaning = $signal ? $meaningOf($key, $month['month'], $signal) : null;
                                         @endphp
-                                        <td class="p-2 text-right">@if($signal)<span class="mr-1.5 rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">{{ $kindShort[$meaning['kind']] ?? $meaning['text'] }}</span>@endif{!! $value === null ? '<span class="text-xs text-gray-500">kurang data</span>' : e($fmt($value, $metric['decimals'])) !!}</td>
+                                        <td class="p-2 text-right">@if($signal && $meaning['kind'] !== 'kecepatan')<span class="mr-1.5 rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">{{ $kindShort[$meaning['kind']] ?? $meaning['text'] }}</span>@endif{!! $value === null ? '<span class="text-xs text-gray-500">kurang data</span>' : e($fmt($value, $metric['decimals'])) !!}</td>
                                     @endforeach
                                 </tr>
                             @endforeach

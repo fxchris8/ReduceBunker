@@ -329,9 +329,10 @@ final class VesselEvidence
                             "kind" => "geser",
                             "pct" => null,
                             "text" =>
-                                ($up ? "naik" : "turun") .
-                                " sejak " .
-                                $name($since),
+                                "Sejak " .
+                                $name($since) .
+                                ", angkanya " .
+                                ($up ? "naik" : "turun"),
                         ];
                     }
                 }
@@ -397,12 +398,15 @@ final class VesselEvidence
                 "kind" => "kecepatan",
                 "pct" => $pct,
                 "text" =>
-                    ($side === "atas" ? "lebih tinggi" : "lebih rendah") .
-                    " karena kapal berlayar lebih " .
+                    "di " .
+                    $side .
+                    " kisaran normal, " .
+                    (($side === "atas") === ($now < $usual) ? "padahal" : "karena") .
+                    " kapal berlayar lebih " .
                     ($now < $usual ? "lambat" : "cepat") .
-                    " (" .
+                    " (rata-rata " .
                     self::num($now, 1) .
-                    " knot; rata-rata bulan lain " .
+                    " knot; bulan lain " .
                     self::num($usual, 1) .
                     " knot)",
             ];
@@ -412,6 +416,7 @@ final class VesselEvidence
             "kind" => $pct > 0 ? "boros" : "hemat",
             "pct" => $pct,
             "text" =>
+                "kapal " .
                 self::num(abs($pct), 0) .
                 "% lebih " .
                 ($pct > 0 ? "boros" : "hemat") .
@@ -450,7 +455,7 @@ final class VesselEvidence
                 "kind" => "reefer",
                 "pct" => null,
                 "text" =>
-                    "naik karena reefer lebih banyak (sampai " .
+                    "HSD naik karena reefer lebih banyak (sampai " .
                     $most .
                     "; bulan lain paling banyak " .
                     $usualMost .
@@ -479,6 +484,7 @@ final class VesselEvidence
                 "kind" => "reefer",
                 "pct" => $pct,
                 "text" =>
+                    "HSD " .
                     ($side === "atas" ? "lebih tinggi" : "lebih rendah") .
                     ", sesuai jumlah reefer yang dibawa",
             ];
@@ -502,7 +508,7 @@ final class VesselEvidence
             "kind" => "sedikit",
             "pct" => null,
             "text" =>
-                "di " .
+                "angkanya di " .
                 $side .
                 " kisaran normal, tetapi hari pembandingnya terlalu sedikit untuk mencari sebabnya",
         ];

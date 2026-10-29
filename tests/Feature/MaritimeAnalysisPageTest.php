@@ -558,7 +558,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertLessThan((float) $band[1], (float) $june[1]);
         $this->assertGreaterThan((float) $band[1], (float) $january[1]);
         $this->assertLessThan((float) $band[1] + (float) $band[2], (float) $january[1]);
-        $this->assertStringContainsString('data-callout>Jun 2026 · 80% lebih boros dari hari lain dengan kecepatan sama<', $chart[0]);
+        $this->assertStringContainsString('data-callout>Jun 2026 · kapal 80% lebih boros dari hari lain dengan kecepatan sama<', $chart[0]);
         // Layar sempit: nama bulan satu huruf supaya dua belas label tidak bertumpuk.
         $this->assertStringContainsString('<span class="max-sm:hidden">Jan</span><span class="sm:hidden">J</span>', $chart[0]);
     }
@@ -569,7 +569,7 @@ class MaritimeAnalysisPageTest extends TestCase
 
         // BBM M/E ditulis 21 L per jam (angka tetap), Juni 37,5 L per jam: dihitung seperti kapal lain, tanpa catatan tambahan.
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
-            ->assertSeeInOrder(['data-tile="me_nm"', 'data-tile-status="signal"', 'Jun 2026: 80% lebih boros dari hari lain dengan kecepatan sama',
+            ->assertSeeInOrder(['data-tile="me_nm"', 'data-tile-status="signal"', 'Pada Jun 2026, kapal 80% lebih boros dari hari lain dengan kecepatan sama',
                 'data-tile="mfo_24h"', 'data-tile-status="signal"', 'data-tile="hsd_day"', 'data-tile-status="calm"'], false)
             ->assertDontSee('Angka tetap dari kru')->assertDontSee('Tidak diukur')->getContent();
 
@@ -909,10 +909,10 @@ class MaritimeAnalysisPageTest extends TestCase
 
         // Juni: BBM M/E 1,8 kali pada kecepatan yang sama; MFO per 24 jam ikut A/E 100 L, jadi nilai tengah beda hariannya +66%.
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
-            ->assertSeeInOrder(['data-tile="me_nm"', 'Jun 2026: 80% lebih boros dari hari lain dengan kecepatan sama', 'data-tile="mfo_24h"',
-                'Jun 2026: 66% lebih boros dari hari lain dengan kecepatan sama', 'data-tile="hsd_day"', 'Semua bulan dalam kisaran normal'], false)
-            ->assertSee('Juni 2026: 80% lebih boros dari hari lain dengan kecepatan sama.')->getContent();
-        $this->assertStringContainsString('data-callout>Jun 2026 · 80% lebih boros dari hari lain dengan kecepatan sama<', $html);
+            ->assertSeeInOrder(['data-tile="me_nm"', 'Pada Jun 2026, kapal 80% lebih boros dari hari lain dengan kecepatan sama', 'data-tile="mfo_24h"',
+                'Pada Jun 2026, kapal 66% lebih boros dari hari lain dengan kecepatan sama', 'data-tile="hsd_day"', 'Semua bulan dalam kisaran normal'], false)
+            ->assertSee('Pada Juni 2026, kapal 80% lebih boros dari hari lain dengan kecepatan sama.')->getContent();
+        $this->assertStringContainsString('data-callout>Jun 2026 · kapal 80% lebih boros dari hari lain dengan kecepatan sama<', $html);
     }
 
     public function test_pages_keep_mfo_and_hsd_apart_as_the_mentor_asked(): void
