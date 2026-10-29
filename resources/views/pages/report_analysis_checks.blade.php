@@ -9,7 +9,7 @@
 <div id="maritime-analysis" class="mx-auto max-w-7xl space-y-5 text-gray-800">
     <header class="border-b border-gray-300 pb-4">
         <h1 class="text-2xl font-bold text-gray-900">Pemeriksaan Data Laporan Maritim</h1>
-        <p class="mt-1 text-sm text-gray-600">Di sini terlihat laporan mana yang dipakai, mana yang perlu dilihat lagi, dan tempat menarik data baru. Tanda di halaman ini menunjuk laporan yang perlu dicek.</p>
+        <p class="mt-1 text-sm text-gray-600">Halaman ini menunjukkan laporan mana yang dipakai dalam perhitungan dan mana yang perlu dicek. Data baru juga bisa ditarik dari sini.</p>
         @if($syncRun && $syncRun->active_key)<p class="mt-2 text-sm text-red-700">Pengambilan data sedang berjalan. <a href="#sync-tools" class="font-semibold underline">Lihat progres</a></p>@endif
         @if(count($dailyAnomalies['revisions'] ?? []) > 0)
             <details data-report-revision="information" class="mt-3 rounded border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
@@ -87,19 +87,19 @@
             $liters = static fn ($value) => number_format(abs((float) $value), 0, ',', '.');
         @endphp
         <h3 id="inventory-title" class="font-bold">Apakah sisa stok BBM sesuai pemakaian?</h3>
-        <p class="mt-1 text-sm text-gray-600">Sisa yang diharapkan = sisa sebelumnya − BBM yang dipakai, lalu dibandingkan dengan sisa yang dilaporkan (ROB). Selisih bisa muncul karena pengisian, koreksi, salah ketik, atau waktu ukur yang berbeda. Penyebab-penyebab itu perlu disingkirkan dulu sebelum menyimpulkan ada BBM yang hilang.</p>
+        <p class="mt-1 text-sm text-gray-600">Bagian ini membandingkan sisa BBM yang dilaporkan (ROB) dengan sisa yang seharusnya, yaitu sisa sebelumnya dikurangi BBM yang dipakai. Selisih bisa muncul karena pengisian, koreksi, salah ketik, atau waktu ukur yang berbeda. Kemungkinan itu perlu dicek dulu sebelum menyimpulkan ada BBM yang hilang.</p>
         <details class="mt-2 text-xs text-gray-600"><summary class="cursor-pointer">Asumsi perhitungan stok</summary><p class="mt-2">{{ $inventory['note'] }}</p></details>
 
         @if ($inventory['comparisons'] === 0)
             <p class="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-gray-700">
-                Belum bisa dihitung karena belum ada dua laporan berurutan yang sama-sama mencatat sisa stok untuk kapal dan jenis BBM yang sama
+                Sisa stok belum bisa dibandingkan. Belum ada dua laporan berurutan yang sama-sama mencatat sisa stok untuk kapal dan jenis BBM yang sama
                 ({{ $inventory['distinct_dates'] }} tanggal laporan pada pilihan ini).
             </p>
         @else
             <p class="mt-3 text-sm text-gray-700">
-                Dari <strong class="tabular-nums">{{ number_format($inventory['comparisons'], 0, ',', '.') }}</strong> perbandingan hari berurutan pada {{ $inventory['vessels_with_data'] }} kapal,
-                <strong class="tabular-nums">{{ round(100 * $inventory['exact'] / $inventory['comparisons']) }}%</strong> cocok (selisih paling banyak {{ $inventory['noise_threshold_l'] }} L).
-                {{ number_format($inventory['skipped'], 0, ',', '.') }} perbandingan dilewati karena ada tanggal tanpa laporan, jadi pemakaian di tanggal itu tidak tercatat.
+                <strong class="tabular-nums">{{ round(100 * $inventory['exact'] / $inventory['comparisons']) }}%</strong> sisa stok cocok dengan pemakaiannya, dengan selisih paling banyak {{ $inventory['noise_threshold_l'] }} L.
+                Angka ini berasal dari <strong class="tabular-nums">{{ number_format($inventory['comparisons'], 0, ',', '.') }}</strong> perbandingan hari berurutan pada {{ $inventory['vessels_with_data'] }} kapal.
+                {{ number_format($inventory['skipped'], 0, ',', '.') }} perbandingan lain dilewati, karena ada tanggal tanpa laporan sehingga pemakaiannya tidak tercatat.
             </p>
             <div class="mt-4 grid gap-3 lg:grid-cols-3">
                 <div class="rounded border border-gray-200 p-3">
@@ -144,9 +144,8 @@
             <h3 id="arrival-completeness-title" class="font-bold">Kelengkapan laporan tiba (Arrival)</h3>
             @if (($management['quality']['total'] ?? 0) > 0)
                 <p class="mt-1 text-sm text-gray-700">
-                    Dari <strong>{{ number_format($management['quality']['total'], 0, ',', '.') }}</strong> laporan tiba pada pilihan ini,
-                    <strong>{{ number_format($management['quality']['used'], 0, ',', '.') }}</strong> ({{ $management['quality']['used_pct'] }}%) lengkap menurut aturan pemeriksaan laporan tiba.
-                    Sisanya perlu dicek; alasannya tercantum di bawah.
+                    <strong>{{ number_format($management['quality']['used'], 0, ',', '.') }}</strong> dari <strong>{{ number_format($management['quality']['total'], 0, ',', '.') }}</strong> laporan tiba ({{ $management['quality']['used_pct'] }}%) sudah lengkap menurut aturan pemeriksaan.
+                    Sisanya perlu dicek, dengan alasan seperti di bawah.
                 </p>
                 <ul class="mt-2 space-y-1 text-sm text-gray-700">
                     @foreach ($management['quality']['reasons'] as $reason)
@@ -165,7 +164,7 @@
         <h3 id="pairing-title" class="font-bold">Apakah laporan berangkat dan tiba sudah tersambung?</h3>
         <p class="mt-1 text-sm text-gray-600">
             Untuk setiap laporan tiba, sistem mencari laporan berangkat kapal yang sama berdasarkan waktu dan rute.
-            "Cocok" berarti lolos aturan pencarian, belum dikonfirmasi mentor.
+            "Cocok" berarti pasangannya lolos aturan pencarian. Pasangan ini belum dikonfirmasi mentor.
         </p>
 
         <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -182,7 +181,7 @@
 
         <p class="mt-3 text-sm text-gray-700">
             <strong>{{ $management['pairing']['verified'] }}</strong> dari
-            {{ number_format($management['pairing']['total'], 0, ',', '.') }} perjalanan antarpelabuhan punya pasangan yang cocok menurut aturan pencarian (belum dikonfirmasi mentor).
+            {{ number_format($management['pairing']['total'], 0, ',', '.') }} perjalanan antarpelabuhan punya pasangan yang cocok.
         </p>
 
         @if ($management['pairing']['voyage_numbers'] !== [])
@@ -215,7 +214,7 @@
 
         <section class="mt-5 border-t pt-4" aria-labelledby="port-observations-title">
             <h3 id="port-observations-title" class="font-bold">Pengamatan laporan harian di pelabuhan (In Port)</h3>
-        <p class="mt-1 text-sm text-gray-600">Catatan biasa: {{ $dailyAnomalies['observations']['stationary_reports'] }} laporan At Sea dengan speed dan jarak nol,
+        <p class="mt-1 text-sm text-gray-600">Hal-hal berikut dicatat, tetapi tidak dianggap masalah: {{ $dailyAnomalies['observations']['stationary_reports'] }} laporan At Sea dengan speed dan jarak nol,
             {{ $dailyAnomalies['observations']['zero_fuel_reports'] }} laporan dengan total konsumsi nol atau kosong, dan
             {{ $dailyAnomalies['observations']['missing_port_position'] }} laporan In Port tanpa posisi. Slip dan catatan kru tidak ditandai otomatis.</p>
         @foreach($dailyAnomalies['findings'] as $finding)
@@ -228,7 +227,7 @@
     <section class="mt-5 border-t pt-4" aria-labelledby="remarks-title">
         <h3 id="remarks-title" class="font-bold">Catatan kru (REMARKS)</h3>
         <p class="mt-1 text-sm text-gray-600">
-            Catatan kru membantu menjelaskan kegiatan kapal, dan adanya catatan tidak berarti kapalnya bermasalah.
+            Catatan kru membantu menjelaskan kegiatan kapal.
             Ringkasan ini hanya mengambil bagian yang bisa dikenali. Catatan lengkapnya ada di laporan sumber.
         </p>
 

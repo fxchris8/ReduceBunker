@@ -17,7 +17,7 @@
     @if($rates['total']['switched'] > 0){{ $rates['total']['switched'] }} laporan saat mesin utama memakai {{ $meType === 'hsd' ? 'MFO' : 'HSD' }} tidak masuk angka ini, tetapi tetap masuk total di laut.@endif</li>
 <li><strong>HSD per hari</strong> {{ $perDay['hsd'] === null ? 'belum bisa dihitung karena belum ada laporan yang BBM-nya sah.'
     : $fmt($perDay['hsd'], 0).' L = '.$fmt($perDay['hsd_l'], 0).' L HSD mesin bantu ÷ '.$perDay['reports'].' laporan (satu laporan dihitung satu hari)'.$partsText($perDay['parts'], 'per hari').'.' }}
-    A/E, boiler, dan genset menyala terus, jadi dihitung per hari, bukan per jam layar. HSD mesin utama (misalnya saat manuver) tidak masuk di sini karena sudah dihitung di BBM M/E per NM.</li>
+    A/E, boiler, dan genset menyala terus, jadi dihitung per hari. HSD mesin utama, misalnya saat manuver, tidak ikut karena sudah masuk BBM M/E per NM.</li>
 @if($rates['coverage']['valid'] < $rates['coverage']['reports'])
     <li>{{ $rates['coverage']['reports'] - $rates['coverage']['valid'] }} dari {{ $rates['coverage']['reports'] }} laporan tidak dipakai untuk BBM M/E per NM karena BBM atau jaraknya tidak sah. Alasannya ada di catatan laporan harian.</li>
 @endif
