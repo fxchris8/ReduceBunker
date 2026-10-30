@@ -22,6 +22,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             AdminSeeder::class,
             VesselSeeder::class,
+            VesselSisterSeeder::class,
             FuelBaselineSeeder::class,
             BaselineRefferSeeder::class,
             BlLNmSeeder::class,

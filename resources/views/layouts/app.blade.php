@@ -65,6 +65,10 @@
                class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('po.baseline') ? 'font-bold underline' : '' }}">
                <i class="fas fa-balance-scale"></i> Baseline Analysis
             </a>
+            <a href="{{ route('vessel-sisters.index') }}"
+               class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('vessel-sisters.*') ? 'font-bold underline' : '' }}">
+               <i class="fas fa-layer-group"></i> Vessel Sister Management
+            </a>
             @can('admin-access')
             <a href="{{ route('users.index') }}"
                class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('users.index') ? 'font-bold underline' : '' }}">

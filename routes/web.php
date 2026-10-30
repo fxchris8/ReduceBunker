@@ -13,6 +13,7 @@ use App\Http\Controllers\BaselineController;
 use App\Http\Controllers\FuelBaselineController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\ReportAnalysisController;
+use App\Http\Controllers\VesselSisterController;
 use App\Http\Middleware\EnsureSsoSessionIsFresh;
 
 Route::middleware('guest')->group(function () {
@@ -69,8 +70,16 @@ Route::middleware(['auth', EnsureSsoSessionIsFresh::class])->group(function () {
     Route::any('/baseline-analysis/{vessel}', [BaselineController::class, 'detail'])->name('po.baseline.detail');
 
     Route::resource('/fuel-baseline', FuelBaselineController::class)->except(['show']);
+    Route::get('/vessel-sisters', [VesselSisterController::class, 'index'])->name('vessel-sisters.index');
 
     Route::middleware('can:admin-access')->group(function () {
+        Route::post('/vessel-sisters/types', [VesselSisterController::class, 'storeType'])->name('vessel-sisters.types.store');
+        Route::put('/vessel-sisters/types/{sisterType}', [VesselSisterController::class, 'updateType'])->name('vessel-sisters.types.update');
+        Route::delete('/vessel-sisters/types/{sisterType}', [VesselSisterController::class, 'destroyType'])->name('vessel-sisters.types.destroy');
+        Route::post('/vessel-sisters/vessels', [VesselSisterController::class, 'storeVessel'])->name('vessel-sisters.vessels.store');
+        Route::patch('/vessel-sisters/vessels/{vessel}/move', [VesselSisterController::class, 'moveVessel'])->name('vessel-sisters.vessels.move');
+        Route::delete('/vessel-sisters/vessels/{vessel}/unassign', [VesselSisterController::class, 'unassignVessel'])->name('vessel-sisters.vessels.unassign');
+
         Route::get('/users', [UserController::class, 'index'])->name('users.index');
         Route::patch('/users/{user}/role', [UserController::class, 'updateRole'])->name('users.updateRole');
         Route::post('/dashboard/daily-detail/update', [SummaryController::class, 'updateDailyDetail'])->name('dashboard.daily-detail.update');
