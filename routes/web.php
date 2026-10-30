@@ -6,13 +6,12 @@ use App\Http\Controllers\BunkerController;
 use App\Http\Controllers\ConsumptionController;
 use App\Http\Controllers\ConsumptionEmailController;
 use App\Http\Controllers\SummaryController;
-use App\Http\Controllers\DetailController;
+// use App\Http\Controllers\DetailController;
 use App\Http\Controllers\PlanningController;
 use App\Http\Controllers\POController;
 use App\Http\Controllers\BaselineController;
 use App\Http\Controllers\FuelBaselineController;
 use App\Http\Controllers\UserController;
-use App\Http\Controllers\ForecastController;
 use App\Http\Controllers\ReportAnalysisController;
 use App\Http\Middleware\EnsureSsoSessionIsFresh;
 
@@ -45,7 +44,6 @@ Route::middleware(['auth', EnsureSsoSessionIsFresh::class])->group(function () {
     // Route::get('/details/bl-ae/{sessionType}', [DetailController::class, 'bl_ae'])->name('details.bl_ae');
 
     Route::any('/refueling-planning', [PlanningController::class, 'show'])->name('po.planning');
-    Route::match(['get', 'post'], '/forecasting', [ForecastController::class, 'index'])->name('forecast.index');
     Route::match(['get', 'post'], '/report-analysis', [ReportAnalysisController::class, 'index'])->name('report.analysis');
     Route::get('/report-analysis/data', [ReportAnalysisController::class, 'data'])->name('report.analysis.data');
     Route::get('/report-analysis/checks', [ReportAnalysisController::class, 'checks'])->name('report.analysis.checks');
@@ -77,7 +75,6 @@ Route::middleware(['auth', EnsureSsoSessionIsFresh::class])->group(function () {
         Route::patch('/users/{user}/role', [UserController::class, 'updateRole'])->name('users.updateRole');
         Route::post('/dashboard/daily-detail/update', [SummaryController::class, 'updateDailyDetail'])->name('dashboard.daily-detail.update');
         Route::post('/dashboard/sync-date', [SummaryController::class, 'syncDate'])->name('dashboard.sync-date');
-        Route::post('/forecasting/train', [ForecastController::class, 'train'])->name('forecast.train');
         Route::post('/report-analysis/sync-all', [ReportAnalysisController::class, 'syncAll'])->name('report.analysis.sync-all');
         Route::get('/report-analysis/sync-status/{id}', [ReportAnalysisController::class, 'syncStatus'])->whereUuid('id')->name('report.analysis.sync-status');
         Route::get('/report-analysis/names', [ReportAnalysisController::class, 'names'])->name('report.analysis.names');

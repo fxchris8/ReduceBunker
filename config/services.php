@@ -51,8 +51,4 @@ return [
         'port_report_id' => (int) env('BUNKER_PORT_REPORT_ID', 14),
     ],
 
-    'forecast' => [
-        'url' => rtrim((string) env('FORECAST_URL', 'http://forecast:8000'), '/'),
-    ],
-
 ];

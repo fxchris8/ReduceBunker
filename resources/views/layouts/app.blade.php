@@ -53,10 +53,6 @@
                class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('po.planning') ? 'font-bold underline' : '' }}">
                <i class="fas fa-gas-pump"></i> Refueling Planning
             </a>
-            <a href="{{ route('forecast.index') }}"
-               class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('forecast.*') ? 'font-bold underline' : '' }}">
-               <i class="fas fa-route"></i> Voyage Forecast
-            </a>
             <a href="{{ route('report.analysis') }}"
                class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('report.analysis*') ? 'font-bold underline' : '' }}">
                <i class="fas fa-ship"></i> Maritime Report Analysis
