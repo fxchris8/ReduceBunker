@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Vessel;
 use App\Models\VesselConsumptionDaily;
+use App\Models\VesselSisterType;
 use App\Services\BunkerAnalysisService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -18,7 +20,10 @@ class SummaryController extends Controller
     {
         $request->validate([
             "report_month" => ["nullable", 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            "tab" => ["nullable", "in:monthly,sister"],
         ]);
+
+        $activeTab = $request->input("tab", "monthly");
 
         $reportMonth = $request->input(
             "report_month",
@@ -180,7 +185,10 @@ class SummaryController extends Controller
             }
         }
 
+        $sisterAnalysisData = $this->buildSisterAnalysisData($monthStart, $monthEnd);
+
         return view("dashboard", [
+            "activeTab" => $activeTab,
             "reportMonth" => $reportMonth,
             "reportMonthLabel" => $monthStart
                 ->locale("id")
@@ -194,6 +202,7 @@ class SummaryController extends Controller
             "hsdBreakdown" => $hsdBreakdown,
             "ytdChartData" => $ytdChartData,
             "topVesselData" => $topVesselData,
+            "sisterAnalysisData" => $sisterAnalysisData,
             "missingDates" => $missingDates,
             "canSyncToday" => !empty($missingDates),
             "lastSyncedAt" => $lastSyncedAt
@@ -480,6 +489,7 @@ class SummaryController extends Controller
             "dashboard_vessel_totals" => $dashboardVesselTotals,
             "dashboard_grand_totals" => $dashboardGrandTotals,
             "dashboard_grand_summary" => $dashboardGrandSummary,
+            "sister_analysis_data" => $this->buildSisterAnalysisData($monthStart, $monthEnd),
         ]);
     }
 
@@ -712,6 +722,385 @@ class SummaryController extends Controller
             "year" => $year,
             "labels" => $labels,
             "metrics" => $metrics,
+        ];
+    }
+
+    private function buildSisterAnalysisData(Carbon $monthStart, Carbon $monthEnd): array
+    {
+        $year = $monthStart->year;
+        $reportMonth = $monthStart->format("Y-m");
+        $yearStart = Carbon::createFromDate($year, 1, 1, "Asia/Jakarta")->startOfDay();
+
+        $ytdMonths = [];
+        $ytdLabels = [];
+        for ($m = 1; $m <= $monthStart->month; $m++) {
+            $dt = Carbon::createFromDate($year, $m, 1, "Asia/Jakarta");
+            $ytdMonths[] = $dt->format("Y-m");
+            $ytdLabels[] = $dt->locale("id")->translatedFormat("M");
+        }
+
+        $sisterTypes = VesselSisterType::with("vessels")
+            ->orderBy("is_non_sister")
+            ->orderBy("sort_order")
+            ->orderBy("id")
+            ->get();
+
+        $rawMonthly = VesselConsumptionDaily::query()
+            ->select("vessel_id")
+            ->selectRaw('DATE_FORMAT(report_date, "%Y-%m") as ym')
+            ->selectRaw("SUM(COALESCE(me_mfo, 0)) as me_mfo")
+            ->selectRaw("SUM(COALESCE(me_hsd, 0)) as me_hsd")
+            ->selectRaw("SUM(COALESCE(ae_mfo, 0)) as ae_mfo")
+            ->selectRaw("SUM(COALESCE(ae_hsd, 0)) as ae_hsd")
+            ->selectRaw("SUM(COALESCE(boiler_hsd, 0)) as boiler_hsd")
+            ->selectRaw("SUM(COALESCE(boiler_mfo, 0)) as boiler_mfo")
+            ->selectRaw("SUM(COALESCE(genset_consum_hsd, 0)) as genset_consum_hsd")
+            ->selectRaw("COUNT(DISTINCT DATE(report_date)) as total_days")
+            ->selectRaw("SUM(CASE WHEN LOWER(session_type) = 'sea' THEN LEAST(24.0, GREATEST(0.0, COALESCE(steam_time, 0))) ELSE 0 END) as eff_steam_time")
+            ->selectRaw("SUM(CASE WHEN LOWER(session_type) = 'sea' AND COALESCE(steam_dist, 0) > 0 THEN COALESCE(steam_dist, 0) ELSE 0 END) as total_steam_dist")
+            ->selectRaw("SUM(CASE WHEN LOWER(session_type) = 'sea' AND COALESCE(steam_dist, 0) > 0 THEN (CASE WHEN COALESCE(me_mfo, 0) > 0 THEN COALESCE(me_mfo, 0) ELSE COALESCE(me_hsd, 0) END) ELSE 0 END) as me_fuel_for_dist")
+            ->whereBetween("report_date", [
+                $yearStart->toDateString(),
+                $monthEnd->toDateString(),
+            ])
+            ->groupBy("vessel_id", "ym")
+            ->get();
+
+        $emptyMetrics = [
+            "total_mfo" => 0.0,
+            "total_hsd" => 0.0,
+            "me_mfo" => 0.0,
+            "me_hsd" => 0.0,
+            "ae_mfo" => 0.0,
+            "ae_hsd" => 0.0,
+            "boiler_hsd" => 0.0,
+            "boiler_mfo" => 0.0,
+            "genset_consum_hsd" => 0.0,
+            "total_me" => 0.0,
+            "total_ae" => 0.0,
+            "total_steam_time" => 0.0,
+            "total_steam_dist" => 0.0,
+            "me_fuel_for_dist" => 0.0,
+            "total_days" => 0,
+            "avg_me_per_hour" => 0.0,
+            "avg_me_per_day" => 0.0,
+            "avg_ae_per_day" => 0.0,
+            "avg_l_nm" => 0.0,
+            "has_data" => false,
+        ];
+
+        $vesselMonthMap = [];
+        foreach ($rawMonthly as $row) {
+            $vid = strtoupper(trim((string) $row->vessel_id));
+            $ym = (string) $row->ym;
+
+            $meMfo = round((float) $row->me_mfo, 2);
+            $meHsd = round((float) $row->me_hsd, 2);
+            $aeMfo = round((float) $row->ae_mfo, 2);
+            $aeHsd = round((float) $row->ae_hsd, 2);
+            $boilerHsd = round((float) $row->boiler_hsd, 2);
+            $boilerMfo = round((float) $row->boiler_mfo, 2);
+            $gensetHsd = round((float) $row->genset_consum_hsd, 2);
+
+            $totalMfo = round($meMfo + $aeMfo + $boilerMfo, 2);
+            $totalHsd = round($meHsd + $aeHsd + $boilerHsd + $gensetHsd, 2);
+            $totalMe = round($meMfo + $meHsd, 2);
+            $totalAe = round($aeMfo + $aeHsd + $gensetHsd, 2);
+
+            $totalDays = (int) $row->total_days;
+            $steamTime = round((float) $row->eff_steam_time, 2);
+            $steamDist = round((float) $row->total_steam_dist, 2);
+            $meFuelForDist = round((float) $row->me_fuel_for_dist, 2);
+
+            $avgMePerHour = $steamTime > 0 ? round($totalMe / $steamTime, 2) : 0.0;
+            $avgMePerDay = round($avgMePerHour * 24.0, 2);
+            $avgAePerDay = $totalDays > 0 ? round($totalAe / $totalDays, 2) : 0.0;
+            $avgLNm = $steamDist > 0 ? round($meFuelForDist / $steamDist, 2) : 0.0;
+
+            $vesselMonthMap[$vid][$ym] = [
+                "total_mfo" => $totalMfo,
+                "total_hsd" => $totalHsd,
+                "me_mfo" => $meMfo,
+                "me_hsd" => $meHsd,
+                "ae_mfo" => $aeMfo,
+                "ae_hsd" => $aeHsd,
+                "boiler_hsd" => $boilerHsd,
+                "boiler_mfo" => $boilerMfo,
+                "genset_consum_hsd" => $gensetHsd,
+                "total_me" => $totalMe,
+                "total_ae" => $totalAe,
+                "total_steam_time" => $steamTime,
+                "total_steam_dist" => $steamDist,
+                "me_fuel_for_dist" => $meFuelForDist,
+                "total_days" => $totalDays,
+                "avg_me_per_hour" => $avgMePerHour,
+                "avg_me_per_day" => $avgMePerDay,
+                "avg_ae_per_day" => $avgAePerDay,
+                "avg_l_nm" => $avgLNm,
+                "has_data" => ($totalDays > 0 || $totalMfo > 0 || $totalHsd > 0),
+            ];
+        }
+
+        $volumeKeys = [
+            "total_mfo",
+            "total_hsd",
+            "me_mfo",
+            "me_hsd",
+            "ae_mfo",
+            "ae_hsd",
+            "boiler_hsd",
+            "boiler_mfo",
+            "genset_consum_hsd",
+            "total_me",
+            "total_ae",
+            "total_steam_time",
+            "total_steam_dist",
+        ];
+
+        $rateKeys = [
+            "avg_me_per_hour",
+            "avg_me_per_day",
+            "avg_ae_per_day",
+            "avg_l_nm",
+        ];
+
+        $ytdMetricMap = [
+            "mfo" => "total_mfo",
+            "hsd" => "total_hsd",
+            "me_mfo" => "me_mfo",
+            "ae_mfo" => "ae_mfo",
+            "me_hsd" => "me_hsd",
+            "ae_hsd" => "ae_hsd",
+            "avg_me_per_hour" => "avg_me_per_hour",
+            "avg_ae_per_day" => "avg_ae_per_day",
+            "avg_l_nm" => "avg_l_nm",
+        ];
+
+        $typesPayload = [];
+        $regularTypesCount = 0;
+        $activeRegularTypesCount = 0;
+        $totalSisterVesselsCount = 0;
+        $activeSisterVesselsCount = 0;
+        $sisterTotalMfo = 0.0;
+        $sisterTotalHsd = 0.0;
+        $nonSisterTotalMfo = 0.0;
+        $nonSisterTotalHsd = 0.0;
+
+        foreach ($sisterTypes as $sisterType) {
+            $isNonSister = (bool) $sisterType->is_non_sister;
+            $vessels = $sisterType->vessels;
+            $vesselCount = $vessels->count();
+            $activeVesselCount = 0;
+
+            $groupTotals = array_fill_keys($volumeKeys, 0.0);
+            $groupTotals["total_days"] = 0;
+
+            $rateBuckets = array_fill_keys($rateKeys, []);
+
+            $vesselsPayload = [];
+
+            foreach ($vessels as $vessel) {
+                $vid = strtoupper(trim((string) $vessel->vessel_id));
+                $currentMetrics = $vesselMonthMap[$vid][$reportMonth] ?? $emptyMetrics;
+
+                if ($currentMetrics["has_data"]) {
+                    $activeVesselCount++;
+                }
+
+                foreach ($volumeKeys as $vk) {
+                    $groupTotals[$vk] = round($groupTotals[$vk] + (float) $currentMetrics[$vk], 2);
+                }
+                $groupTotals["total_days"] += (int) $currentMetrics["total_days"];
+
+                foreach ($rateKeys as $rk) {
+                    if ($currentMetrics[$rk] > 0) {
+                        $rateBuckets[$rk][] = (float) $currentMetrics[$rk];
+                    }
+                }
+
+                $vesselYtd = [];
+                foreach ($ytdMetricMap as $ytdKey => $sourceKey) {
+                    $series = [];
+                    foreach ($ytdMonths as $ym) {
+                        $mData = $vesselMonthMap[$vid][$ym] ?? $emptyMetrics;
+                        $series[] = (float) $mData[$sourceKey];
+                    }
+                    $vesselYtd[$ytdKey] = $series;
+                }
+
+                $vesselsPayload[] = [
+                    "vessel_id" => $vid,
+                    "vessel_name" => $vessel->vessel_name,
+                    "vc_main_power" => $vessel->vc_main_power,
+                    "has_data" => $currentMetrics["has_data"],
+                    "metrics" => $currentMetrics,
+                    "deviations" => [],
+                    "ytd" => $vesselYtd,
+                ];
+            }
+
+            $groupAverages = [];
+            foreach ($volumeKeys as $vk) {
+                $groupAverages[$vk] = $activeVesselCount > 0
+                    ? round($groupTotals[$vk] / $activeVesselCount, 2)
+                    : 0.0;
+            }
+            $groupAverages["total_days"] = $activeVesselCount > 0
+                ? round($groupTotals["total_days"] / $activeVesselCount, 1)
+                : 0.0;
+
+            foreach ($rateKeys as $rk) {
+                $vals = $rateBuckets[$rk];
+                $groupAverages[$rk] = count($vals) > 0
+                    ? round(array_sum($vals) / count($vals), 2)
+                    : 0.0;
+            }
+
+            $deviationKeys = array_merge($volumeKeys, $rateKeys);
+            foreach ($vesselsPayload as &$vItem) {
+                $devs = [];
+                foreach ($deviationKeys as $dk) {
+                    $vVal = (float) ($vItem["metrics"][$dk] ?? 0);
+                    $gAvg = (float) ($groupAverages[$dk] ?? 0);
+                    if ($vItem["has_data"] && $vVal > 0 && $gAvg > 0) {
+                        $devs[$dk] = round((($vVal - $gAvg) / $gAvg) * 100.0, 1);
+                    } else {
+                        $devs[$dk] = null;
+                    }
+                }
+                $vItem["deviations"] = $devs;
+            }
+            unset($vItem);
+
+            // Group YTD series (total & average per active vessel per month)
+            $ytdGroupTotal = [];
+            $ytdGroupAvg = [];
+            foreach ($ytdMetricMap as $ytdKey => $sourceKey) {
+                $totalSeries = [];
+                $avgSeries = [];
+                $isRate = in_array($sourceKey, $rateKeys, true);
+
+                foreach ($ytdMonths as $mIdx => $ym) {
+                    $mSum = 0.0;
+                    $mCount = 0;
+                    foreach ($vessels as $vessel) {
+                        $vid = strtoupper(trim((string) $vessel->vessel_id));
+                        $mData = $vesselMonthMap[$vid][$ym] ?? $emptyMetrics;
+                        $val = (float) $mData[$sourceKey];
+                        $mSum += $val;
+                        if ($isRate) {
+                            if ($val > 0) {
+                                $mCount++;
+                            }
+                        } else {
+                            if ($mData["has_data"]) {
+                                $mCount++;
+                            }
+                        }
+                    }
+                    $totalSeries[] = round($mSum, 2);
+                    $avgSeries[] = $mCount > 0 ? round($mSum / $mCount, 2) : 0.0;
+                }
+
+                $ytdGroupTotal[$ytdKey] = $totalSeries;
+                $ytdGroupAvg[$ytdKey] = $avgSeries;
+            }
+
+            if (!$isNonSister) {
+                $regularTypesCount++;
+                if ($activeVesselCount > 0) {
+                    $activeRegularTypesCount++;
+                }
+                $totalSisterVesselsCount += $vesselCount;
+                $activeSisterVesselsCount += $activeVesselCount;
+                $sisterTotalMfo = round($sisterTotalMfo + $groupTotals["total_mfo"], 2);
+                $sisterTotalHsd = round($sisterTotalHsd + $groupTotals["total_hsd"], 2);
+            } else {
+                $nonSisterTotalMfo = round($nonSisterTotalMfo + $groupTotals["total_mfo"], 2);
+                $nonSisterTotalHsd = round($nonSisterTotalHsd + $groupTotals["total_hsd"], 2);
+            }
+
+            $typesPayload[] = [
+                "id" => $sisterType->id,
+                "name" => $sisterType->name,
+                "description" => $sisterType->description,
+                "is_non_sister" => $isNonSister,
+                "vessel_count" => $vesselCount,
+                "active_vessel_count" => $activeVesselCount,
+                "totals" => $groupTotals,
+                "averages" => $groupAverages,
+                "mfo_breakdown" => [
+                    "boiler" => $groupTotals["boiler_mfo"],
+                    "me" => $groupTotals["me_mfo"],
+                    "ae" => $groupTotals["ae_mfo"],
+                ],
+                "hsd_breakdown" => [
+                    "boiler" => $groupTotals["boiler_hsd"],
+                    "me" => $groupTotals["me_hsd"],
+                    "ae" => $groupTotals["ae_hsd"],
+                    "genset" => $groupTotals["genset_consum_hsd"],
+                ],
+                "ytd_group" => [
+                    "total" => $ytdGroupTotal,
+                    "avg" => $ytdGroupAvg,
+                ],
+                "vessels" => $vesselsPayload,
+            ];
+        }
+
+        $regularActiveTypes = array_values(array_filter(
+            $typesPayload,
+            fn($t) => !$t["is_non_sister"] && $t["active_vessel_count"] > 0
+        ));
+
+        $highestMfoType = null;
+        if (!empty($regularActiveTypes)) {
+            $sortedByAvgMfo = $regularActiveTypes;
+            usort($sortedByAvgMfo, fn($a, $b) => $b["averages"]["total_mfo"] <=> $a["averages"]["total_mfo"]);
+            $top = $sortedByAvgMfo[0];
+            if ($top["averages"]["total_mfo"] > 0) {
+                $highestMfoType = [
+                    "id" => $top["id"],
+                    "name" => $top["name"],
+                    "total_mfo" => $top["totals"]["total_mfo"],
+                    "avg_mfo" => $top["averages"]["total_mfo"],
+                ];
+            }
+        }
+
+        $bestLnmType = null;
+        $typesWithLnm = array_values(array_filter(
+            $regularActiveTypes,
+            fn($t) => $t["averages"]["avg_l_nm"] > 0
+        ));
+        if (!empty($typesWithLnm)) {
+            usort($typesWithLnm, fn($a, $b) => $a["averages"]["avg_l_nm"] <=> $b["averages"]["avg_l_nm"]);
+            $best = $typesWithLnm[0];
+            $bestLnmType = [
+                "id" => $best["id"],
+                "name" => $best["name"],
+                "avg_l_nm" => $best["averages"]["avg_l_nm"],
+            ];
+        }
+
+        return [
+            "year" => $year,
+            "report_month" => $reportMonth,
+            "report_month_label" => $monthStart->locale("id")->translatedFormat("F Y"),
+            "ytd_labels" => $ytdLabels,
+            "kpi" => [
+                "total_sister_types" => $regularTypesCount,
+                "active_sister_types" => $activeRegularTypesCount,
+                "total_sister_vessels" => $totalSisterVesselsCount,
+                "active_sister_vessels" => $activeSisterVesselsCount,
+                "sister_total_mfo" => $sisterTotalMfo,
+                "sister_total_hsd" => $sisterTotalHsd,
+                "non_sister_total_mfo" => $nonSisterTotalMfo,
+                "non_sister_total_hsd" => $nonSisterTotalHsd,
+                "highest_mfo_type" => $highestMfoType,
+                "best_lnm_type" => $bestLnmType,
+            ],
+            "types" => $typesPayload,
         ];
     }
 
