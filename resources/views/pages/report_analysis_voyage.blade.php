@@ -105,4 +105,5 @@
     @endif
 </div>
 @include('pages.partials.maritime_page_styles')
+@include('pages.partials.maritime_soft_nav')
 @endsection

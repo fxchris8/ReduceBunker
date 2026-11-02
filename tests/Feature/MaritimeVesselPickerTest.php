@@ -41,10 +41,10 @@ class MaritimeVesselPickerTest extends TestCase
         $html = $this->actingAs($this->user())->get(route('report.analysis.checks', ['start_date' => '2026-07-01', 'end_date' => '2026-07-31', 'vessel_id' => 'FIA']))
             ->assertOk()->getContent();
 
-        $this->assertMatchesRegularExpression('#aria-current="page"[^>]*>A</a>#', $html);
+        $this->assertMatchesRegularExpression('#aria-current="page"[^>]*>Fleet A</a>#', $html);
         $this->assertMatchesRegularExpression('#aria-current="page"[^>]*>KM FIXTURE A \(FIA\)</a>#', $html);
         // Tombol terpilih bergaya sama dengan tombol fleet di halaman Kapal (gelap), bukan merah.
-        $this->assertMatchesRegularExpression('#aria-current="page"\s*class="[^"]*bg-gray-900[^"]*">A</a>#', $html);
+        $this->assertMatchesRegularExpression('#aria-current="page"\s*class="[^"]*bg-gray-900[^"]*">Fleet A</a>#', $html);
         $this->assertStringNotContainsString('bg-red-700 font-semibold text-white', $html);
     }
 
@@ -58,8 +58,8 @@ class MaritimeVesselPickerTest extends TestCase
         $this->twoFleetsWithSpeedFindings();
 
         $html = $this->actingAs($this->user())->get(route('report.analysis.data', ['type' => 'sea'] + self::PERIOD + ['fleet' => 'G']))->assertOk()
-            ->assertSee('KM FIXTURE G (FIG)')->assertSee('<td class="p-2">FIG</td>', false)
-            ->assertDontSee('<td class="p-2">FIA</td>', false)->assertSee('dari 1 baris')
+            ->assertSee('KM FIXTURE G (FIG)')->assertViewHas('records', fn ($records) => $records->pluck('vessel_id')->unique()->values()->all() === ['FIG'])
+            ->assertSee('dari 1 baris')
             ->assertSee('type="hidden" name="fleet" value="G"', false)->getContent();
 
         // Kode kapal tidak lagi diketik; hanya tersimpan tersembunyi untuk tombol Terapkan.
@@ -75,7 +75,7 @@ class MaritimeVesselPickerTest extends TestCase
         $vesselLink = route('report.analysis.data', $query + ['fleet' => 'G', 'vessel_id' => 'FIG']);
         $this->assertStringContainsString(e($vesselLink), $html);
 
-        $html = $this->get($vesselLink)->assertOk()->assertSee('<td class="p-2">FIG</td>', false)->assertDontSee('<td class="p-2">FIA</td>', false)->getContent();
+        $html = $this->get($vesselLink)->assertOk()->assertViewHas('records', fn ($records) => $records->pluck('vessel_id')->unique()->values()->all() === ['FIG'])->getContent();
         $this->assertMatchesRegularExpression('#aria-current="page"[^>]*>KM FIXTURE G \(FIG\)</a>#', $html);
     }
 
@@ -86,8 +86,7 @@ class MaritimeVesselPickerTest extends TestCase
         $this->fixtureDaily(['vessel_id' => 'FIX', 'report_date' => '2026-06-11', 'departure' => 'JAKARTA', 'destination' => 'SURABAYA']);
 
         $this->actingAs($this->user())->get(route('report.analysis.data', ['type' => 'sea'] + self::PERIOD + ['fleet' => 'tanpa']))->assertOk()
-            ->assertSee('<td class="p-2">FIX</td>', false)->assertDontSee('<td class="p-2">FIG</td>', false)
-            ->assertDontSee('<td class="p-2">FIA</td>', false);
+            ->assertViewHas('records', fn ($records) => $records->pluck('vessel_id')->unique()->values()->all() === ['FIX']);
     }
 
     public function test_unknown_fleet_on_source_tab_is_rejected(): void

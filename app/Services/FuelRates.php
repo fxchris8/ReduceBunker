@@ -5,6 +5,9 @@ namespace App\Services;
 /** Laju BBM dari laporan At Sea: jumlah ÷ jumlah, hanya dari angka yang sah. */
 final class FuelRates
 {
+    /** Sumber HSD per hari (mesin bantu): kunci => nama di halaman. HSD mesin utama tidak termasuk, karena sudah masuk BBM M/E per NM. */
+    public const HSD_SOURCES = ['ae' => 'A/E', 'boiler' => 'boiler', 'genset' => 'genset'];
+
     /**
      * @param  iterable<array<string, mixed>>  $rows  baris AtSeaAssessment
      * @return array{per_nm: array, per_24h: array, per_day: array, total: array, coverage: array{valid: int, reports: int}} per_nm juga memuat BBM M/E per NM (me) dan rinciannya (me_mfo, me_hsd) beserta liter, jarak, dan jumlah laporannya;
@@ -23,7 +26,7 @@ final class FuelRates
         // HSD per hari = HSD mesin bantu, boiler, dan genset ÷ jumlah laporan. HSD mesin utama sudah masuk BBM M/E per NM, jadi tidak
         // dihitung dua kali, dan hari ganti BBM ikut. Laporan yang hanya HSD-nya salah ketik (hsd_tidak_biasa) tidak ikut; MFO-nya tetap.
         $byHsd = array_filter($valid, fn ($row) => $row['hsd_ok'] ?? true);
-        $auxHsd = (float) array_sum(array_map(fn ($row) => $row['fuel_hsd'] - $row['fuel_me_hsd'], $byHsd));
+        $auxHsd = (float) array_sum(array_map(fn ($row) => self::auxHsd($row), $byHsd));
         $litres = fn (array $rows, array $parts) => array_map(fn ($part) => (float) array_sum(array_column($rows, 'fuel_'.$part)), $parts);
         $mfoParts = $litres($byHours, ['me' => 'me_mfo', 'ae' => 'ae_mfo', 'boiler' => 'boiler_mfo']);
         $hsdParts = $litres($byHsd, ['ae' => 'ae_hsd', 'boiler' => 'boiler_hsd', 'genset' => 'genset_hsd']);
@@ -48,6 +51,26 @@ final class FuelRates
                 'reports' => count($valid), 'switched' => count($valid) - count($byDay)],
             'coverage' => ['valid' => count($byNm), 'reports' => count($rows)],
         ];
+    }
+
+    /**
+     * HSD per hari dari sumber terpilih (HSD_SOURCES): liter sumber itu ÷ laporan yang sama dengan angka kartu. Null = semua sumber,
+     * yaitu angka kartu apa adanya. Null juga bila tidak ada laporan.
+     */
+    public static function hsdDay(array $perDay, ?array $sources = null): ?float
+    {
+        if ($sources === null) {
+            return $perDay['hsd'];
+        }
+
+        return $perDay['reports'] > 0 ? (float) array_sum(array_map(fn (string $source) => $perDay['parts_l'][$source], $sources)) / $perDay['reports'] : null;
+    }
+
+    /** HSD mesin bantu satu laporan: semua sumber (HSD total − HSD M/E), atau jumlah sumber terpilih saja. */
+    public static function auxHsd(array $row, ?array $sources = null): float
+    {
+        return $sources === null ? (float) ($row['fuel_hsd'] - $row['fuel_me_hsd'])
+            : (float) array_sum(array_map(fn (string $source) => $row['fuel_'.$source.'_hsd'] ?? 0, $sources));
     }
 
     /** Jenis BBM yang paling banyak dipakai mesin utama pada laporan-laporan ini: 'mfo' atau 'hsd'. */

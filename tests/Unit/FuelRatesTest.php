@@ -21,6 +21,21 @@ class FuelRatesTest extends TestCase
         $this->assertSame(['valid' => 2, 'reports' => 2], $rates['coverage']);
     }
 
+    public function test_hsd_day_sums_only_the_selected_sources(): void
+    {
+        $parts = ['fuel_ae_hsd' => 100, 'fuel_boiler_hsd' => 50, 'fuel_genset_hsd' => 20];
+        $rates = FuelRates::of([
+            $this->row(['fuel_hsd' => 170] + $parts),
+            $this->row(['fuel_hsd' => 130, 'fuel_ae_hsd' => 80, 'fuel_boiler_hsd' => 50, 'fuel_genset_hsd' => 0]),
+        ]);
+
+        // Tanpa pilihan: angka kartu yang sudah ada, (170 + 130) ÷ 2. Dengan pilihan: hanya sumber itu, dibagi laporan yang sama.
+        $this->assertSame([150.0, 100.0, 50.0, 0.0], [FuelRates::hsdDay($rates['per_day']), FuelRates::hsdDay($rates['per_day'], ['ae', 'genset']),
+            FuelRates::hsdDay($rates['per_day'], ['boiler']), FuelRates::hsdDay($rates['per_day'], [])]);
+        $this->assertNull(FuelRates::hsdDay(FuelRates::of([$this->row(['fuel_ok' => false])])['per_day'], ['ae']));
+        $this->assertSame([120.0, 170.0], [FuelRates::auxHsd($this->row($parts), ['ae', 'genset']), FuelRates::auxHsd($this->row(['fuel_hsd' => 170] + $parts))]);
+    }
+
     public function test_invalid_numbers_are_left_out_per_rate(): void
     {
         $rates = FuelRates::of([

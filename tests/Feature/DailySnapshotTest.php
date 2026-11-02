@@ -112,6 +112,6 @@ class DailySnapshotTest extends TestCase
         ]))->assertOk()->assertSeeText('yang dipakai versi terbaru')->assertSeeText('_source_reports')->assertSeeText('Aturan saat ini tidak menemukan masalah');
         $this->get(route('report.analysis.data', [
             'type' => 'port', 'vessel_id' => 'DAILYTEST', 'flagged_only' => 1,
-        ]))->assertOk()->assertSeeText('dari 0 baris')->assertDontSee('<td class="p-2">DAILYTEST</td>', false);
+        ]))->assertOk()->assertViewHas('records', fn ($records) => $records->total() === 0)->assertSeeText('Tidak ada laporan yang cocok dengan pencarian ini.');
     }
 }

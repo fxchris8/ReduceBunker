@@ -35,8 +35,14 @@ class MaritimeAnalysisPageTest extends TestCase
     {
         $this->twoFleets();
 
-        $this->actingAs($this->user())->get('/report-analysis?fleet=G&'.self::PERIOD)->assertOk()
-            ->assertSee('SPIL FIXTURE')->assertDontSee('KM FIXTURE A');
+        $html = $this->actingAs($this->user())->get('/report-analysis?fleet=G&'.self::PERIOD)->assertOk()
+            ->assertSee('SPIL FIXTURE')->assertDontSee('KM FIXTURE A')->getContent();
+
+        // Tombol bertuliskan "Fleet A", nilai saringannya tetap kode fleet.
+        preg_match('#<nav aria-label="Pilih fleet".*?</nav>#s', $html, $nav);
+        $this->assertMatchesRegularExpression('#href="[^"]*fleet=A[^"]*"[^>]*>Fleet A</a>#', $nav[0]);
+        $this->assertMatchesRegularExpression('#href="[^"]*fleet=G[^"]*"\s+aria-current="page"[^>]*>Fleet G</a>#', $nav[0]);
+        $this->assertStringContainsString('>Semua</a>', $nav[0]);
     }
 
     public function test_vessel_without_fleet_is_listed_under_tanpa_fleet(): void
@@ -446,12 +452,12 @@ class MaritimeAnalysisPageTest extends TestCase
     {
         $this->fourMonthsTwoRoutes();
 
-        // M/E MFO 500 L atau 600 L per 24 jam: 21 L/jam yang sama pada 22 dari 42 hari berlayar penuh (52%). Tanpa catatan di kartu; polanya hanya di Cara hitung.
+        // M/E MFO 500 L atau 600 L per 24 jam: 20,8 L/jam (500 ÷ 24) pada 22 dari 42 hari berlayar penuh (52%). Tanpa catatan di kartu; polanya hanya di Cara hitung.
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::SPRING)->assertOk()
             ->assertDontSee('Angka tetap dari kru')
-            ->assertSee('Kru menulis BBM M/E MFO dengan angka tetap 21 L per jam, pada 52% dari 42 laporan berlayar 20–25 jam')->assertDontSee('Tidak diukur')
-            // Hanya polanya yang disebut; kesimpulan "bukan hasil ukur" tidak ditulis seolah fakta.
-            ->assertSee('Pola angka kru:')->assertDontSee('hitungan kru, bukan hasil ukur')->assertDontSee('Diukur atau dihitung kru')
+            ->assertSee('BBM M/E MFO tetap 20,8 L per jam di 52% dari 42 laporan berlayar 20–25 jam')->assertDontSee('Tidak diukur')
+            // Hanya polanya yang disebut; kesimpulan "bukan hasil ukur" tidak ditulis seolah fakta, dan penulisnya tidak disebut.
+            ->assertSee('Angka BBM M/E tetap:')->assertDontSee('Kru menulis')->assertDontSee('hitungan kru, bukan hasil ukur')->assertDontSee('Diukur atau dihitung kru')
             ->assertDontSee('Seberapa bisa dipercaya')->assertDontSee('Yang menonjol')->assertDontSee('data-route-bar', false)->getContent();
         $this->assertSame(0, substr_count($html, 'data-tile-note='));
     }
@@ -538,12 +544,12 @@ class MaritimeAnalysisPageTest extends TestCase
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
             ->assertSeeInOrder(['data-tile="me_nm"', 'data-tile-status="signal"', 'data-tile="hsd_day"', 'data-tile-status="calm"', 'Semua bulan dalam kisaran normal'], false)
             ->assertSee('data-month-chart="hsd_day"', false)
-            ->assertSee('Kru tidak menulis BBM M/E dengan angka tetap')->assertDontSee('tampak diukur')->getContent();
+            ->assertSee('Angka BBM M/E tetap:')->assertSee('Tidak ditemukan. Yang diperiksa')->assertDontSee('tampak diukur')->getContent();
 
         preg_match('#data-month-chart="me_nm".*?(?=data-month-chart=)#s', $html, $chart);
         preg_match_all('#data-point="([0-9-]+)"#', $chart[0], $months);
         $this->assertSame(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06'], $months[1]);
-        $this->assertSame(1, substr_count($chart[0], 'data-signal="atas"'));
+        $this->assertSame(1, substr_count($chart[0], 'data-outside="atas"'));
         // Keterangan titik BBM M/E per NM menyebut rincian MFO dan HSD bulan itu; titik HSD per hari menyebut mesinnya (di sini hanya boiler).
         $this->assertMatchesRegularExpression('#title="Jun 2026: [0-9,]+ L/NM \(MFO [0-9,]+ \+ HSD 0\)#', $chart[0]);
         preg_match('#data-month-chart="hsd_day".*?(?=data-view="tabel")#s', $html, $hsdChart);
@@ -563,6 +569,44 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertStringContainsString('<span class="max-sm:hidden">Jan</span><span class="sm:hidden">J</span>', $chart[0]);
     }
 
+    public function test_monthly_chart_marks_only_months_outside_the_band_not_a_run_of_eight_inside_it(): void
+    {
+        // Pola ORU: Jan–Sep 20,0/20,2 L/NM, semuanya di dalam kisaran (17,23–21,73) tetapi 9 bulan di atas rata-rata 19,48; Okt 14,0 di luar.
+        $this->tenMonthsOfMeMfo([4800, 4848, 4800, 4848, 4800, 4848, 4800, 4848, 4800, 3360]);
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&start_date=2026-01-01&end_date=2026-10-31')->assertOk()->getContent();
+
+        preg_match('#data-month-chart="me_nm".*?(?=data-month-chart=)#s', $html, $chart);
+        preg_match_all('~data-point="([0-9-]+)"[^>]*#b45309~', $chart[0], $marked);
+        $this->assertSame(['2026-10'], $marked[1]);
+        $this->assertSame(1, substr_count($chart[0], 'Bulan di luar kisaran normal'));
+        preg_match('~data-point="2026-01"[^>]*title="([^"]*)"~', $chart[0], $january);
+        $this->assertStringNotContainsString('Sejak', $january[1]);
+        // Deret 9 bulan tetap diceritakan di kalimat grafik, bukan sebagai titik di luar kisaran.
+        $this->assertStringContainsString('Sejak Okt 2026, angkanya turun', $chart[0]);
+        preg_match('#data-tile="me_nm".*?</button>#s', $html, $tile);
+        $this->assertSame(1, substr_count($tile[0], '#b45309'));
+        preg_match('#data-view="tabel".*?</table>#s', $html, $table);
+        preg_match_all('#<tr class="border-b border-gray-100"><td class="p-2">([^<]+)</td>(.*?)</tr>#s', $table[0], $rows);
+        $badged = array_values(array_filter($rows[1], fn ($month, $i) => str_contains($rows[2][$i], 'bg-amber-100'), ARRAY_FILTER_USE_BOTH));
+        $this->assertSame(['Okt 2026'], $badged);
+    }
+
+    public function test_monthly_chart_without_months_outside_the_band_has_no_out_of_range_marks(): void
+    {
+        // Jan–Agu 20,0/20,2 L/NM di atas rata-rata 19,94, lalu Sep 19,2 dan Okt 19,4: semuanya di dalam kisaran 19,17–20,71.
+        $this->tenMonthsOfMeMfo([4800, 4848, 4800, 4848, 4800, 4848, 4800, 4848, 4608, 4656]);
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&start_date=2026-01-01&end_date=2026-10-31')->assertOk()->getContent();
+
+        preg_match('#data-month-chart="me_nm".*?(?=data-month-chart=)#s', $html, $chart);
+        $this->assertStringNotContainsString('#b45309', $chart[0]);
+        $this->assertStringNotContainsString('Bulan di luar kisaran normal', $chart[0]);
+        $this->assertStringContainsString('Sejak Sep 2026, angkanya turun', $chart[0]);
+        preg_match('#data-tile="me_nm".*?</button>#s', $html, $tile);
+        $this->assertStringNotContainsString('#b45309', $tile[0]);
+    }
+
     public function test_fixed_number_vessel_is_compared_like_any_other_vessel(): void
     {
         $this->sixMonthsWithAJump();
@@ -575,7 +619,7 @@ class MaritimeAnalysisPageTest extends TestCase
 
         preg_match('#data-month-chart="me_nm".*?(?=data-month-chart=)#s', $html, $chart);
         $this->assertSame(1, substr_count($chart[0], 'data-band'));
-        $this->assertSame(1, substr_count($chart[0], 'data-signal="atas"'));
+        $this->assertSame(1, substr_count($chart[0], 'data-outside="atas"'));
     }
 
     public function test_months_with_few_reports_are_drawn_with_their_count_and_months_without_any_say_so(): void
@@ -751,6 +795,278 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertStringContainsString('1 A/E, jumlah reefer relatif sama: 540 L HSD per hari', $extra[0]);
         $this->assertStringNotContainsString('tidak dihitung', $extra[0]);
         $this->assertStringNotContainsString('tiap 1 reefer', $html);
+    }
+
+    public function test_checks_page_lists_vessels_whose_crew_writes_me_fuel_with_a_fixed_number(): void
+    {
+        $this->crewFixture();
+
+        $html = $this->actingAs($this->user())->get('/report-analysis/checks?start_date=2026-06-01&end_date=2026-06-30')->assertOk()->getContent();
+
+        preg_match('#<details id="angka-kru"[^>]*>.*?</details>\s*(?=<details id="data-coverage")#s', $html, $panel);
+        $this->assertStringNotContainsString(' open', substr($panel[0], 0, strpos($panel[0], '>')));
+        $this->assertStringContainsString('BBM M/E dengan angka tetap', $panel[0]);
+        $this->assertStringContainsString('1 dari 2 kapal yang bisa diperiksa · 1 kapal belum cukup laporan', $panel[0]);
+        $this->assertStringContainsString('Pemakaian BBM mesin utama biasanya naik kalau kapal lebih cepat.', $panel[0]);
+        $this->assertStringNotContainsString('ditulis kru', $panel[0]);
+        preg_match('#data-crew-vessel="FIX".*?</tr>#s', $panel[0], $row);
+        $this->assertStringContainsString('337,5 L per jam layar', $row[0]);
+        // Kecepatan di 18 laporan yang sama dengan angka tetap: 8 / 9,5 / 11 knot.
+        $this->assertStringContainsString('8,0–11,0 knot', $row[0]);
+        $this->assertStringContainsString('18 dari 20', $row[0]);
+        $this->assertStringContainsString('Jun 2026: 18 dari 20 laporan cocok', $row[0]);
+        $this->assertMatchesRegularExpression('#href="[^"]*/report-analysis/checks\?[^"]*vessel_id=FIX[^"]*\#angka-kru"#', $row[0]);
+        $this->assertStringNotContainsString('data-crew-vessel="FXB"', $panel[0]);
+    }
+
+    public function test_checks_vessel_view_shows_each_report_against_the_crew_formula(): void
+    {
+        $this->crewFixture();
+
+        $html = $this->actingAs($this->user())->get('/report-analysis/checks?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()->getContent();
+
+        preg_match('#<details id="angka-kru"[^>]*>.*?</details>\s*(?=<details id="data-coverage")#s', $html, $panel);
+        $this->assertStringContainsString(' open', substr($panel[0], 0, strpos($panel[0], '>')));
+        $this->assertStringContainsString('data-crew-status="tetap"', $panel[0]);
+        $this->assertStringContainsString('BBM M/E MFO tetap 337,5 L per jam layar di 18 dari 20 laporan (90%)', $panel[0]);
+        $this->assertStringContainsString('Pemakaian BBM mesin utama biasanya naik kalau kapal lebih cepat. Di laporan-laporan ini kecepatannya berubah, tetapi BBM M/E-nya tetap di satu angka.', $panel[0]);
+        $this->assertStringContainsString('Kecepatan: 8,0–11,0 knot', $panel[0]);
+        $this->assertStringContainsString('BBM per jam: 337,48–337,50 L', $panel[0]);
+        $this->assertStringContainsString('Waktu: pertama 1 Jun 2026, terakhir 18 Jun 2026. Sedikitnya separuh laporan cocok pada Jun 2026', $panel[0]);
+        $this->assertStringContainsString('Cara mencocokkan: BBM M/E MFO = 337,5 L × jam layar. Contoh 1 Jun 2026: 337,5 × 24 jam = 8.100 L. Laporan menulis 8.100 L.', $panel[0]);
+        $this->assertStringNotContainsString('Rumus kru', $panel[0]);
+        $this->assertStringNotContainsString('Kru menulis', $panel[0]);
+        $this->assertStringContainsString('Ada 2 laporan At Sea lain yang tidak dicek, karena jam layarnya di luar 20–25 jam atau angkanya tidak sah.', $panel[0]);
+        $this->assertStringContainsString('vessel_consumption_daily', $panel[0]);
+        $this->assertStringContainsString('report_id 16', $panel[0]);
+        $this->assertMatchesRegularExpression('#Data diambil.*?WIB#s', $panel[0]);
+        preg_match_all('#<tr data-crew-report[^>]*>(.*?)</tr>#s', $panel[0], $reports);
+        $this->assertCount(20, $reports[1]);
+        $missed = array_values(array_filter($reports[1], fn ($row) => str_contains($row, '>tidak<')));
+        $this->assertCount(2, $missed);
+        // 21 jam: 7.052 L tertulis, 335,81 L/jam, rumus 337,5 × 21 = 7.087,5 L, selisih -35,5 L.
+        foreach (['7.052', '335,81', '7.087,5', '-35,5'] as $cell) {
+            $this->assertStringContainsString('>'.$cell.'<', $missed[0]);
+        }
+        $this->assertMatchesRegularExpression('#href="[^"]*/report-analysis/data\?[^"]*type=sea[^"]*"#', $reports[1][0]);
+    }
+
+    public function test_checks_vessel_view_writes_an_unchanging_rate_without_trailing_zeros(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        // 4.080 L setiap 24 jam (170 L/jam) pada 8 / 9,5 / 11 knot.
+        foreach (range(1, 20) as $d) {
+            $speed = [8, 9.5, 11][$d % 3];
+            $this->day('FIX', sprintf('2026-06-%02d', $d), ['me_mfo' => 4080, 'steam_time' => 24, 'ship_speed' => $speed, 'steam_dist' => 24 * $speed,
+                'distance_to_go' => 5000 - 200 * $d]);
+        }
+
+        $this->actingAs($this->user())->get('/report-analysis/checks?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
+            ->assertSee('BBM M/E MFO tetap 170 L per jam layar di 20 dari 20 laporan (100%)')
+            ->assertSee('BBM per jam: selalu 170 L')->assertSee('Kecepatan: 8,0–11,0 knot');
+    }
+
+    public function test_maritime_pages_are_sent_gzipped_when_the_browser_accepts_it(): void
+    {
+        $this->sixMonthsOfHsd();
+        $url = '/report-analysis?vessel_id=FIX&'.self::HALF_YEAR;
+
+        $plain = $this->actingAs($this->user())->get($url)->assertOk();
+        $zipped = $this->actingAs($this->user())->withHeaders(['Accept-Encoding' => 'gzip, deflate, br'])->get($url)->assertOk();
+
+        $this->assertNull($plain->headers->get('Content-Encoding'));
+        $this->assertSame('gzip', $zipped->headers->get('Content-Encoding'));
+        $this->assertStringContainsString('Accept-Encoding', (string) $zipped->headers->get('Vary'));
+        $html = gzdecode($zipped->getContent());
+        $this->assertStringContainsString('data-rate="hsd-day">203<', $html);
+        $this->assertLessThan(strlen($html) / 4, strlen($zipped->getContent()));
+        // Unduhan Excel tidak ikut dikompres ulang.
+        $this->actingAs($this->user())->withHeaders(['Accept-Encoding' => 'gzip'])->get('/report-analysis/checks/export?'.self::HALF_YEAR)
+            ->assertOk()->assertHeaderMissing('Content-Encoding');
+    }
+
+    public function test_vessel_and_checks_pages_reuse_their_calculation_until_the_data_changes(): void
+    {
+        $this->sixMonthsOfHsd();
+        $url = '/report-analysis?vessel_id=FIX&'.self::HALF_YEAR;
+        $queries = function (callable $request): int {
+            $count = 0;
+            DB::listen(function () use (&$count) { $count++; });
+            $request();
+            DB::flushQueryLog();
+
+            return $count;
+        };
+
+        $first = $queries(fn () => $this->actingAs($this->user())->get($url)->assertOk()->assertSee('data-rate="hsd-day">203<', false));
+        // Pilihan sumber HSD lain untuk kapal dan tanggal yang sama memakai hitungan yang sudah ada.
+        $again = $queries(fn () => $this->actingAs($this->user())->get($url.'&hsd=ae')->assertOk()->assertSee('data-rate="hsd-day">133<', false));
+        $this->assertLessThan($first, $again);
+        $this->actingAs($this->user())->get('/report-analysis/checks?vessel_id=FIX&'.self::HALF_YEAR)->assertOk();
+
+        // Laporan baru langsung terhitung: A/E 1.000 L pada 10 Juni, (5.000 + 1.550 + 620) ÷ 31 laporan = 231 L per hari.
+        $this->day('FIX', '2026-06-10', ['ae_hsd' => 1000, 'boiler_hsd' => 50, 'genset_consum_hsd' => 20, 'steam_dist' => 241, 'distance_to_go' => 300]);
+        $this->actingAs($this->user())->get($url)->assertOk()->assertDontSee('data-rate="hsd-day">203<', false)->assertSee('data-rate="hsd-day">231<', false);
+        $this->actingAs($this->user())->get('/report-analysis/checks?vessel_id=FIX&start_date=2026-06-10&end_date=2026-06-10')->assertOk()
+            ->assertSee('data-coverage-vessel="FIX" data-missing="0"', false);
+    }
+
+    public function test_hsd_card_counts_only_the_selected_sources(): void
+    {
+        $this->sixMonthsOfHsd();
+
+        $all = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()->getContent();
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&hsd=boiler,genset&'.self::HALF_YEAR)->assertOk()->getContent();
+
+        // Semua sumber: A/E 133,3 + boiler 50 + genset 20 = 203 L per hari, dan Juni (A/E 300 L) di luar kisaran.
+        $this->assertStringContainsString('data-rate="hsd-day">203<', $all);
+        preg_match('#data-month-chart="hsd_day".*?(?=data-view="tabel")#s', $all, $allChart);
+        $this->assertStringContainsString('data-outside="atas"', $allChart[0]);
+        // Boiler dan genset saja: 70 L per hari, A/E tidak dihitung, Juni tidak lagi di luar kisaran.
+        $this->assertStringContainsString('data-rate="hsd-day">70<', $html);
+        $this->assertMatchesRegularExpression('#data-hsd-split>boiler 50 \+ genset 20 · A/E tidak dihitung<#', $html);
+        $this->assertMatchesRegularExpression('#<button[^>]*data-tile="hsd_day"[^>]*aria-pressed="true"#', $html);
+        preg_match('#data-month-chart="hsd_day".*?(?=data-view="tabel")#s', $html, $chart);
+        $this->assertStringNotContainsString('data-outside=', $chart[0]);
+        $this->assertStringContainsString('Rata-rata periode 70 L', $chart[0]);
+        preg_match_all('#data-month-value="[0-9-]+">([0-9.,]+)<#', $chart[0], $values);
+        $this->assertSame(array_fill(0, 6, '70'), $values[1]);
+        foreach (['ae' => ['false', 'ae,boiler,genset'], 'boiler' => ['true', 'genset'], 'genset' => ['true', 'boiler']] as $source => [$pressed, $next]) {
+            preg_match('#<button[^>]*data-hsd-source="'.$source.'"[^>]*>#', $html, $chip);
+            $this->assertStringContainsString('aria-pressed="'.$pressed.'"', $chip[0]);
+            $this->assertStringContainsString('value="'.$next.'"', $chip[0]);
+        }
+        // Pilih semua = alamat tanpa ?hsd=, sama dengan halaman biasa.
+        $this->assertMatchesRegularExpression('#<a href="[^"]*/report-analysis\?vessel_id=FIX&amp;start_date=2026-01-01&amp;end_date=2026-06-30"[^>]*data-hsd-all[^>]*>Pilih semua</a>#', $html);
+        $this->assertMatchesRegularExpression('#<button[^>]*name="hsd" value="none"[^>]*>Kosongkan</button>#', $html);
+        // Pilihan ikut terbawa saat periode diganti. Total di laut tidak berubah.
+        $this->assertStringContainsString('<input type="hidden" name="hsd" value="boiler,genset">', $html);
+        preg_match('#data-total="hsd">([0-9.]+)<#', $all, $totalAll);
+        preg_match('#data-total="hsd">([0-9.]+)<#', $html, $totalFiltered);
+        $this->assertSame($totalAll[1], $totalFiltered[1]);
+    }
+
+    public function test_hsd_card_without_sources_shows_an_empty_state(): void
+    {
+        $this->sixMonthsOfHsd();
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&hsd=none&'.self::HALF_YEAR)->assertOk()
+            ->assertSee('data-hsd-split>Pilih sedikitnya satu sumber HSD<', false)
+            ->assertSeeText('Tidak ada sumber HSD yang dipilih. Pilih A/E, boiler, atau genset untuk menghitung HSD per hari.')->getContent();
+
+        preg_match('#<button[^>]*data-tile="hsd_day".*?</button>#s', $html, $tile);
+        $this->assertStringNotContainsString('data-rate="hsd-day"', $tile[0]);
+        preg_match('#data-month-chart="hsd_day".*?(?=data-view="tabel")#s', $html, $chart);
+        $this->assertStringNotContainsString('data-band', $chart[0]);
+        $this->assertSame(3, substr_count($html, 'aria-pressed="false" data-hsd-source='));
+    }
+
+    public function test_hsd_filter_rejects_unknown_sources(): void
+    {
+        $this->sixMonthsOfHsd();
+
+        foreach (['hsd=me', 'hsd=ae,,genset', 'hsd[]=ae'] as $query) {
+            $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.$query.'&'.self::HALF_YEAR)
+                ->assertSessionHasErrors(['hsd' => 'Sumber HSD tidak dikenal. Pilih A/E, boiler, atau genset.']);
+        }
+    }
+
+    public function test_vessel_page_names_the_crew_constant_and_links_to_its_reports(): void
+    {
+        $this->crewFixture();
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()->getContent();
+
+        preg_match('#<li data-pattern-check>.*?</li>#s', $html, $line);
+        $this->assertStringContainsString('BBM M/E MFO tetap 337,5 L per jam di 90% dari 20 laporan berlayar 20–25 jam, padahal kecepatannya berubah antara 8,0 dan 11,0 knot.', $line[0]);
+        $this->assertMatchesRegularExpression('#<a [^>]*href="[^"]*/report-analysis/checks\?vessel_id=FIX&amp;start_date=2026-06-01&amp;end_date=2026-06-30\#angka-kru"[^>]*>Lihat laporan aslinya di Pemeriksaan data</a>#', $line[0]);
+    }
+
+    public function test_checks_vessel_view_without_fixed_numbers_says_what_was_checked(): void
+    {
+        $this->crewFixture();
+
+        $this->actingAs($this->user())->get('/report-analysis/checks?vessel_id=FXB&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
+            ->assertSeeText('BBM M/E MFO tidak tetap di satu angka pada 1 Jun 2026 – 30 Jun 2026. Yang dicek 20 laporan berlayar 20–25 jam: per jam layar, per hari, dan per NM.')
+            ->assertSee('data-crew-status="tidak"', false)->assertDontSee('data-crew-report', false);
+        $this->actingAs($this->user())->get('/report-analysis/checks?vessel_id=FXC&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
+            ->assertSee('data-crew-status="kurang"', false)
+            ->assertSeeText('Belum bisa diperiksa, karena laporan berlayar 20–25 jam dengan mesin utama memakai MFO baru 5 (perlu 20).');
+        $this->actingAs($this->user())->get('/report-analysis/checks?vessel_id=FIX&start_date=2026-08-01&end_date=2026-08-31')->assertOk()
+            ->assertSeeText('Tidak ada laporan At Sea untuk FIX pada 1 Agt 2026 – 31 Agt 2026.');
+    }
+
+    public function test_crew_panel_notes_reports_taken_before_the_revision_deadline(): void
+    {
+        $this->crewFixture();
+        DB::table('vessel_consumption_daily')->where('vessel_id', 'FIX')->where('report_date', '2026-06-22')->update(['synced_at' => '2026-06-22 11:00:00']);
+
+        $this->actingAs($this->user())->get('/report-analysis/checks?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
+            ->assertSeeText('Laporan 22 Jun 2026 diambil pukul 11.00 WIB, sebelum batas revisi 15.00. Isinya mungkin masih berubah sampai diambil ulang.');
+        DB::table('vessel_consumption_daily')->where('vessel_id', 'FIX')->where('report_date', '2026-06-22')->update(['synced_at' => '2026-06-23 09:00:00']);
+        $this->actingAs($this->user())->get('/report-analysis/checks?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
+            ->assertDontSee('data-crew-stale', false);
+    }
+
+    public function test_checks_page_shows_dates_without_reports_per_vessel_and_unsynced_dates(): void
+    {
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        $this->fixtureVessel('FXB', 'SPIL KEDUA');
+        // FIX: At Sea 1–3 dan 6–10 Jun, In Port 4 Jun, jadi hanya 5 Jun yang kosong. FXB lengkap 1–10 Jun. 11–12 Jun kosong untuk semua kapal.
+        foreach ([1, 2, 3, 6, 7, 8, 9, 10] as $d) {
+            $this->day('FIX', sprintf('2026-06-%02d', $d));
+        }
+        $this->day('FIX', '2026-06-04', ['session_type' => 'port']);
+        foreach (range(1, 10) as $d) {
+            $this->day('FXB', sprintf('2026-06-%02d', $d));
+        }
+
+        $html = $this->actingAs($this->user())->get('/report-analysis/checks?start_date=2026-06-01&end_date=2026-06-12')->assertOk()->getContent();
+
+        preg_match('#<details[^>]*data-coverage.*?</details>#s', $html, $section);
+        $this->assertStringContainsString('Belum di-sync: 11–12 Jun 2026 (2 hari).', $section[0]);
+        $this->assertMatchesRegularExpression('#data-coverage-vessel="FIX" data-missing="1"#', $section[0]);
+        $this->assertMatchesRegularExpression('#data-coverage-vessel="FXB" data-missing="0"#', $section[0]);
+        $this->assertStringContainsString('title="5 Jun 2026 (1 hari)"', $section[0]);
+        // Kapal dengan tanggal kosong paling banyak di atas.
+        $this->assertLessThan(strpos($section[0], 'data-coverage-vessel="FXB"'), strpos($section[0], 'data-coverage-vessel="FIX"'));
+    }
+
+    public function test_default_period_is_six_months_with_quick_period_links(): void
+    {
+        $today = today('Asia/Jakarta');
+        $sixMonths = $today->copy()->subMonthsNoOverflow(6)->addDay()->toDateString();
+        $html = $this->actingAs($this->user())->get('/report-analysis?fleet=G')->assertOk()
+            ->assertSee('name="start_date" value="'.$sixMonths.'"', false)->getContent();
+
+        preg_match_all('#<a href="[^"]*start_date=([0-9-]+)&amp;end_date=([0-9-]+)[^"]*"[^>]*data-period="([^"]+)"#', $html, $links);
+        $this->assertSame(['3 bulan', '6 bulan', 'Sejak 1 Jan', '1 tahun', '2 tahun'], $links[3]);
+        $this->assertSame([
+            $today->copy()->subMonthsNoOverflow(3)->addDay()->toDateString(), $sixMonths, $today->copy()->startOfYear()->toDateString(),
+            $today->copy()->subYear()->addDay()->toDateString(), $today->copy()->subYears(2)->addDay()->toDateString(),
+        ], $links[1]);
+        $this->assertSame(array_fill(0, 5, $today->toDateString()), $links[2]);
+        // Pilihan cepat mempertahankan fleet yang dipilih dan menandai periode yang sedang tampil.
+        $this->assertStringContainsString('fleet=G', $html);
+        $this->assertMatchesRegularExpression('#aria-current="true"[^>]*data-period="6 bulan"#', $html);
+    }
+
+    public function test_ae_extra_box_names_the_date_and_hours_of_a_single_parallel_day(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        // Tiga hari 1 A/E (4 reefer, 700 L), satu hari 2 A/E paralel 24 jam (1.400 L), satu hari 2 A/E paralel 2,5 jam.
+        foreach ([[1, 0, 700], [1, 0, 700], [1, 0, 700], [2, 24, 1400], [2, 2.5, 720]] as $i => [$ae, $parallel, $hsd]) {
+            $this->day('FIX', sprintf('2026-06-%02d', $i + 1), ['total_rf' => 4, 'ae_hsd' => $hsd, 'ae_mfo' => 0,
+                'raw_payload' => ['ae' => $ae, 'ae_pararel_duration' => $parallel] + self::SAILED]);
+        }
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()->getContent();
+
+        preg_match('#data-ae-extra="lebih".*?</div>#s', $html, $extra);
+        $this->assertStringContainsString('Pada 4 Jun 2026, kapal menggunakan 2 A/E secara bersamaan selama 24 jam saat membawa 4 reefer.', $extra[0]);
+        $this->assertStringNotContainsString('minimal', $extra[0]);
     }
 
     public function test_ae_section_gives_the_reefers_carried_on_95_percent_of_reports(): void
@@ -1034,6 +1350,54 @@ class MaritimeAnalysisPageTest extends TestCase
     }
 
     /** Enam bulan tanpa pola angka tetap (BBM M/E per jam 17/20/24 L pada 9/10/11 knot); Juni 1,8 kali pada kecepatan yang sama. */
+    /** Jan–Jun 2026, 5 laporan berlayar per bulan: HSD A/E 100 L (Juni 300 L), boiler 50 L, genset 20 L. */
+    private function sixMonthsOfHsd(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        foreach (['01', '02', '03', '04', '05', '06'] as $month) {
+            foreach (range(1, 5) as $day) {
+                $this->day('FIX', sprintf('2026-%s-%02d', $month, $day), ['ae_hsd' => $month === '06' ? 300 : 100, 'boiler_hsd' => 50, 'genset_consum_hsd' => 20,
+                    'steam_dist' => 240 + $day / 10, 'distance_to_go' => 1500 - 250 * $day]);
+            }
+        }
+    }
+
+    /**
+     * FIX: BBM M/E ditulis 337,5 L per jam (1–15 Jun 8.100 L/24 jam, 16–18 Jun 7.762 L/23 jam), 19–20 Jun 7.052 L/21 jam (tidak cocok),
+     * 21–22 Jun laporan 6 jam (tidak dicek). FXB: 20 hari BBM berbeda-beda. FXC: hanya 5 hari berlayar penuh.
+     */
+    private function crewFixture(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert([['vessel_id' => 'FIX', 'fleet' => 'G'], ['vessel_id' => 'FXB', 'fleet' => 'G'], ['vessel_id' => 'FXC', 'fleet' => 'G']]);
+        foreach (['FIX' => 'SPIL FIXTURE', 'FXB' => 'SPIL KEDUA', 'FXC' => 'SPIL KETIGA'] as $id => $name) {
+            $this->fixtureVessel($id, $name);
+        }
+        foreach (range(1, 22) as $d) {
+            [$hours, $litres] = match (true) { $d <= 15 => [24, 8100], $d <= 18 => [23, 7762], $d <= 20 => [21, 7052], default => [6, 2000] };
+            // Kecepatan berganti 8 / 9,5 / 11 knot, jadi BBM per NM tidak tetap: polanya per jam, bukan per NM.
+            $speed = [8, 9.5, 11][$d % 3];
+            $this->day('FIX', sprintf('2026-06-%02d', $d), ['me_mfo' => $litres, 'steam_time' => $hours, 'ship_speed' => $speed, 'steam_dist' => $hours * $speed,
+                'distance_to_go' => 5000 - 250 * $d]);
+        }
+        foreach (range(1, 20) as $d) {
+            $this->day('FXB', sprintf('2026-06-%02d', $d), ['me_mfo' => 7000 + 61 * $d, 'steam_dist' => 240 + $d / 10, 'distance_to_go' => 3000 - 100 * $d]);
+        }
+        foreach (range(1, 5) as $d) {
+            $this->day('FXC', sprintf('2026-06-%02d', $d), ['me_mfo' => 8100, 'steam_dist' => 240 + $d / 10, 'distance_to_go' => 3000 - 100 * $d]);
+        }
+    }
+
+    /** Satu laporan At Sea berlayar 24 jam, 240 NM, tiap tanggal 1 Jan–Okt 2026, dengan BBM M/E MFO yang diberikan (L). */
+    private function tenMonthsOfMeMfo(array $meMfo): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        foreach ($meMfo as $i => $litres) {
+            $this->day('FIX', sprintf('2026-%02d-01', $i + 1), ['me_mfo' => $litres, 'distance_to_go' => 1000]);
+        }
+    }
+
     private function sixMonthsBusierAtTheSameSpeed(): void
     {
         DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);

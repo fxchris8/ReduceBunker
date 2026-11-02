@@ -42,4 +42,5 @@ document.querySelectorAll('[data-alias]').forEach(function (button) {
 });
 </script>
 @include('pages.partials.maritime_page_styles')
+@include('pages.partials.maritime_soft_nav')
 @endsection

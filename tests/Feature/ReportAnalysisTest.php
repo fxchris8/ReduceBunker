@@ -44,7 +44,7 @@ class ReportAnalysisTest extends TestCase
 
         $html = $this->actingAs($this->user())->get('/report-analysis/checks?'.http_build_query(['vessel_id' => 'FIX'] + $period + ['finding_code' => 'kecepatan_di_luar_rentang']))
             ->assertOk()->assertDontSee('<select name="vessel_id"', false)->assertDontSee('<select name="finding_code"', false)
-            ->assertSee('type="hidden" name="vessel_id" value="FIX"', false)->assertSee('Jenis: Speed di luar 1–25 knot')
+            ->assertSee('type="hidden" name="vessel_id" value="FIX"', false)->assertSee('Jenis: Speed ditulis di bawah 1 knot atau di atas 25 knot')
             // FIX tidak punya fleet: kapalnya aktif di bawah "Tanpa fleet" dan dilepas lewat "Semua kapal".
             ->assertSee(e(route('report.analysis.checks', $period + ['finding_code' => 'kecepatan_di_luar_rentang', 'fleet' => 'tanpa'])), false)
             ->getContent();
@@ -93,7 +93,8 @@ class ReportAnalysisTest extends TestCase
     public function test_crew_notes_use_information_styling_and_management_avoids_unproven_verdicts(): void
     {
         DB::table('voyages')->where('source_key', 'FIX-departure-used')->update(['remarks' => '12.00 LT: OHN']);
-        $this->actingAs($this->user())->get('/report-analysis/checks?vessel_id=FIX')
+        // Fixture berlayar Jan 2026, di luar default 6 bulan.
+        $this->actingAs($this->user())->get('/report-analysis/checks?vessel_id=FIX&start_date=2025-12-01')
             ->assertOk()->assertSee('data-crew-notes="information"', false)
             ->assertSee('Singkatan kru yang belum dikenali')
             ->assertDontSee('Kode event yang maknanya belum dikonfirmasi')
@@ -386,7 +387,7 @@ class ReportAnalysisTest extends TestCase
         $this->get('/report-analysis/data?type=voyage&vessel_id=FIX&start_date=2026-03-29&end_date=2026-03-29&flagged_only=1')
             ->assertOk()->assertSee('HSD M/E sama dengan ROB')->assertSee('1256');
         $this->get('/report-analysis/data?type=sea&vessel_id=FIX&start_date=2026-03-30&end_date=2026-03-30&flagged_only=1')->assertOk()
-            ->assertSee('Speed tertulis tidak cocok dengan jarak ÷ jam')->assertSee('sedangkan jarak ÷ jam');
+            ->assertSee('Speed yang ditulis tidak sesuai dengan jarak dan jam layar')->assertSee('sedangkan jarak ÷ jam');
         $this->get('/report-analysis/data?type=port')->assertOk()->assertSee('Aturan saat ini tidak menemukan masalah')
             ->assertDontSee('Belum dinilai otomatis');
         $this->get('/report-analysis/data?type=departure')->assertOk()
@@ -532,7 +533,7 @@ class ReportAnalysisTest extends TestCase
 
     public function test_future_arrivals_outside_selected_period_do_not_pollute_its_quality_counts(): void
     {
-        $start = today('Asia/Jakarta')->subYear()->addDay()->startOfDay();
+        $start = today('Asia/Jakarta')->subMonthsNoOverflow(6)->addDay()->startOfDay();
         $expected = DB::table('voyages')->where('arrival_at', '>=', $start->toDateTimeString())
             ->where('arrival_at', '>', today('Asia/Jakarta')->endOfDay()->toDateTimeString())->count();
         $this->assertGreaterThan(0, $expected);

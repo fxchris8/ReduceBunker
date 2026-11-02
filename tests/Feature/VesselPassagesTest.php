@@ -600,7 +600,7 @@ class VesselPassagesTest extends TestCase
     public function test_passage_with_invalid_fuel_leaves_only_the_fuel_median(): void
     {
         foreach (['2026-06-01' => 500, '2026-06-05' => 0] as $date => $meMfo) {
-            // 5 Jun: BBM mesin utama 0 padahal berlayar, jadi BBM pelayaran itu kurang dari sebenarnya.
+            // 5 Jun: Kapal berlayar, tetapi BBM mesin utama ditulis 0, jadi BBM pelayaran itu kurang dari sebenarnya.
             $this->sea($date, 'JAKARTA', 'SURABAYA', 10, ['me_mfo' => $meMfo]);
             $this->fixtureDaily(['report_date' => Carbon::parse($date)->addDay()->toDateString(), 'session_type' => 'port']);
         }
@@ -714,7 +714,7 @@ class VesselPassagesTest extends TestCase
 
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&start_date=2026-06-01&end_date=2026-06-30')->assertOk()
             ->assertSee('24,0 jam dari 1 laporan')->assertSee('240,0 NM dari 1 laporan')
-            ->assertSee('diambil dari speed yang ditulis kru di 1 laporan: 10,00 knot')
+            ->assertSee('diambil dari speed yang tertulis di 1 laporan: 10,00 knot')
             ->assertSee('Hanya ada 1 pelayaran lengkap, jadi hari, jarak, dan BBM per pelayaran sama dengan angka pelayaran itu')
             ->assertDontSee('÷ 1 =')->assertDontSee('= 24,0.')->assertDontSee('Pembanding: jarak ÷ jam');
     }

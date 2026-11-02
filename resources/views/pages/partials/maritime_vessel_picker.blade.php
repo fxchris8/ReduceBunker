@@ -18,7 +18,7 @@
         <span class="font-semibold text-gray-700">Fleet:</span>
         @foreach(array_merge([null], $fleetCodes) as $code)
             <a href="{{ route($pickerRoute, $pickerQuery + array_filter(['fleet' => $code])) }}" @if($activeFleet === $code) aria-current="page" @endif
-               class="{{ $chip }} {{ $chipState($activeFleet === $code) }}">{{ $code === null ? 'Semua' : ($code === 'tanpa' ? 'Tanpa fleet' : $code) }}</a>
+               class="{{ $chip }} {{ $chipState($activeFleet === $code) }}">{{ $code === null ? 'Semua' : ($code === 'tanpa' ? 'Tanpa fleet' : 'Fleet '.$code) }}</a>
         @endforeach
     </div>
     @if($activeFleet !== null)

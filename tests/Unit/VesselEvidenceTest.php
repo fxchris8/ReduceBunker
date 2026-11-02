@@ -19,6 +19,46 @@ class VesselEvidenceTest extends TestCase
         $this->assertSame(24, $patterns[0]['days']);
     }
 
+    public function test_hourly_constant_is_found_to_a_tenth_of_a_litre(): void
+    {
+        // Pola OSA: 8.100 L untuk 24 jam (337,5 L/jam), 7.762 L untuk 23 jam (337,48), dan dua hari 7.052 L untuk 21 jam (335,81, tidak cocok).
+        $rows = [...array_fill(0, 15, $this->row(['fuel_me_mfo' => 8100.0])), ...array_fill(0, 3, $this->row(['hours' => 23.0, 'fuel_me_mfo' => 7762.0])),
+            ...array_fill(0, 2, $this->row(['hours' => 21.0, 'fuel_me_mfo' => 7052.0]))];
+
+        $pattern = VesselEvidence::patterns($rows, 'mfo')[0];
+
+        $this->assertSame(['per_jam', 337.5, 18, 20], [$pattern['code'], $pattern['value'], $pattern['matched'], $pattern['days']]);
+        $this->assertEqualsWithDelta(0.9, $pattern['share'], 1e-9);
+        $this->assertTrue(VesselEvidence::patternMatches($rows[15], $pattern, 'mfo'));
+        $this->assertFalse(VesselEvidence::patternMatches($rows[18], $pattern, 'mfo'));
+    }
+
+    public function test_constant_reports_its_spread_and_the_speeds_it_held_at(): void
+    {
+        // 337,5 L/jam di 18 laporan pada 8–11 knot (satu tanpa speed sah). Dua laporan 335,81 L/jam pada 14 knot tidak cocok, jadi tidak ikut.
+        $rows = [...array_map(fn (int $i) => $this->row(['fuel_me_mfo' => 8100.0, 'speed_used' => [8.0, 9.5, 11.0][$i % 3]]), range(0, 14)),
+            ...array_fill(0, 2, $this->row(['hours' => 23.0, 'fuel_me_mfo' => 7762.0])),
+            $this->row(['hours' => 23.0, 'fuel_me_mfo' => 7762.0, 'speed_used' => null]),
+            ...array_fill(0, 2, $this->row(['hours' => 21.0, 'fuel_me_mfo' => 7052.0, 'speed_used' => 14.0]))];
+
+        $pattern = VesselEvidence::patterns($rows, 'mfo')[0];
+
+        $this->assertEqualsWithDelta(7762 / 23, $pattern['low'], 1e-9);
+        $this->assertEqualsWithDelta(337.5, $pattern['high'], 1e-9);
+        $this->assertSame(['low' => 8.0, 'high' => 11.0, 'reports' => 17], $pattern['speed']);
+        $this->assertNull(VesselEvidence::patterns(array_map(fn ($row) => ['speed_used' => null] + $row, $rows), 'mfo')[0]['speed']);
+    }
+
+    public function test_hourly_constant_tolerates_crew_rounding_within_half_a_litre(): void
+    {
+        // 306 L/jam: 7.344 L untuk 24 jam, dan 7.190 L untuk 23,5 jam (kru membulatkan ke puluhan, 305,96 L/jam).
+        $rows = [...array_fill(0, 12, $this->row(['fuel_me_mfo' => 7344.0])), ...array_fill(0, 10, $this->row(['hours' => 23.5, 'fuel_me_mfo' => 7190.0]))];
+
+        $pattern = VesselEvidence::patterns($rows, 'mfo')[0];
+
+        $this->assertSame(['per_jam', 306.0, 22], [$pattern['code'], $pattern['value'], $pattern['matched']]);
+    }
+
     public function test_fuel_written_in_proportion_to_distance_is_found_as_litres_per_nm(): void
     {
         $rows = array_map(fn (int $i) => $this->row(['nm' => 200 + $i * 7, 'fuel_me_mfo' => 72 * (200 + $i * 7)]), range(0, 23));
@@ -75,6 +115,60 @@ class VesselEvidenceTest extends TestCase
         // Sinyal deret 8 bulan, bukan di luar batas: halaman tidak boleh menyebutnya "di luar kisaran".
         $this->assertSame([], $result['outside']);
         $this->assertNull(VesselEvidence::xmr(['2026-01' => 1, '2026-02' => 2, '2026-03' => 3, '2026-04' => 4, '2026-05' => 5]));
+    }
+
+    public function test_range_side_includes_both_limits_at_the_shown_precision(): void
+    {
+        // Kisaran MFO per 24 jam ORU: 37.407,777–39.562,270 L, tampil tanpa desimal (37.408–39.562).
+        $cases = [[37406.9, 'bawah'], [37407.5, null], [37407.777, null], [38485.0, null], [39562.270, null], [39562.4, null], [39562.5, 'atas'], [39600.0, 'atas']];
+        foreach ($cases as [$value, $want]) {
+            $this->assertSame($want, VesselEvidence::side($value, 37407.777, 39562.270, 0), (string) $value);
+        }
+        // BBM M/E per NM ORU: 106,184–120,376 L/NM, tampil satu desimal (106,2–120,4).
+        foreach ([[106.14, 'bawah'], [106.15, null], [120.44, null], [120.45, 'atas']] as [$value, $want]) {
+            $this->assertSame($want, VesselEvidence::side($value, 106.184, 120.376, 1), (string) $value);
+        }
+        // Tanpa ketelitian tampil: angka apa adanya, batasnya tetap masuk kisaran.
+        $this->assertSame(['atas', null, null], [VesselEvidence::side(39562.4, 37407.777, 39562.270),
+            VesselEvidence::side(39562.270, 37407.777, 39562.270), VesselEvidence::side(37407.777, 37407.777, 39562.270)]);
+    }
+
+    public function test_months_compare_each_metric_at_its_shown_precision(): void
+    {
+        // Juni 0,06 di atas batas atas 145,5392 (= 100 + 2,66 × 85,6 ÷ 5): sama dengan batas bila tampil tanpa desimal, di atasnya bila satu desimal.
+        $values = ['2026-01' => 100.0, '2026-02' => 110.0, '2026-03' => 100.0, '2026-04' => 110.0, '2026-05' => 100.0, '2026-06' => 145.6];
+        $months = array_map(fn (string $month, float $value) => ['month' => $month, 'rates' => [
+            'per_nm' => ['reports' => 5, 'me_reports' => 5, 'me' => $value],
+            'per_24h' => ['reports' => 5, 'mfo' => $value],
+            'per_day' => ['reports' => 5, 'hsd' => $value]]], array_keys($values), $values);
+        $rates = ['per_nm' => ['me' => 100.0], 'per_24h' => ['mfo' => 100.0], 'per_day' => ['hsd' => 100.0]];
+
+        $result = VesselEvidence::months($months, $rates);
+
+        $this->assertSame(['2026-06' => 'atas'], $result['me_nm']['outside']);
+        $this->assertSame([], $result['mfo_24h']['outside']);
+        $this->assertSame([], $result['hsd_day']['outside']);
+    }
+
+    public function test_months_draw_hsd_from_the_selected_sources(): void
+    {
+        // Juni A/E naik tajam (900 L per hari), boiler tetap 50 L, genset 0.
+        $month = fn (string $m, float $ae) => ['month' => $m, 'rates' => [
+            'per_nm' => ['reports' => 5, 'me_reports' => 5, 'me' => 80.0], 'per_24h' => ['reports' => 5, 'mfo' => 24000.0],
+            'per_day' => ['reports' => 5, 'hsd' => $ae + 50, 'hsd_l' => 5 * ($ae + 50), 'parts_l' => ['ae' => 5 * $ae, 'boiler' => 250.0, 'genset' => 0.0]]]];
+        $months = [$month('2026-01', 500), $month('2026-02', 510), $month('2026-03', 490), $month('2026-04', 505), $month('2026-05', 495), $month('2026-06', 900)];
+        $rates = ['per_nm' => ['me' => 80.0], 'per_24h' => ['mfo' => 24000.0],
+            'per_day' => ['reports' => 30, 'hsd' => 3700 / 6, 'hsd_l' => 18500.0, 'parts_l' => ['ae' => 17000.0, 'boiler' => 1500.0, 'genset' => 0.0]]];
+
+        $this->assertSame(['2026-06' => 'atas'], VesselEvidence::months($months, $rates)['hsd_day']['outside']);
+        $boiler = VesselEvidence::months($months, $rates, ['boiler'])['hsd_day'];
+        $this->assertSame([50.0, 50.0, []], [$boiler['center'], $boiler['points'][5]['value'], $boiler['outside']]);
+        // Sumber yang selalu 0: pita 0–0 tanpa galat. Tanpa sumber: tidak ada grafik HSD.
+        $genset = VesselEvidence::months($months, $rates, ['genset'])['hsd_day'];
+        $this->assertSame([0.0, 0.0, []], [$genset['lower'], $genset['upper'], $genset['outside']]);
+        $this->assertNull(VesselEvidence::months($months, $rates, [])['hsd_day']);
+        // Grafik lain tidak ikut berubah.
+        $this->assertSame(VesselEvidence::months($months, $rates)['me_nm'], VesselEvidence::months($months, $rates, ['boiler'])['me_nm']);
     }
 
     public function test_months_use_every_month_with_a_valid_report_and_center_on_the_period_rate(): void
@@ -321,7 +415,7 @@ class VesselEvidenceTest extends TestCase
 
         // (900 − 600) + (1.100 − 600) = 800 L dalam 2 hari: +400 L per hari; HSD A/E rata-rata 1.000 L terhadap pembanding 600 L.
         $this->assertEqualsWithDelta(['limit' => 4, 'long' => 2, 'short' => 2, 'reports' => 2, 'fuel' => 1000.0, 'base' => 600.0,
-            'per_day' => 400.0, 'total' => 800.0, 'pct' => 400 / 6, 'parallel_hours' => 23.0, 'reefers_min' => 2, 'reefers_max' => 4], $extra, 1e-9);
+            'per_day' => 400.0, 'total' => 800.0, 'pct' => 400 / 6, 'parallel_hours' => 23.0, 'reefers_min' => 2, 'reefers_max' => 4, 'date' => null], $extra, 1e-9);
     }
 
     public function test_ae_fuel_leaves_a_parallel_day_uncompared_without_three_one_ae_days_of_the_same_reefer_group(): void
