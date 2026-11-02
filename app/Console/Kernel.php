@@ -8,19 +8,10 @@ use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
 class Kernel extends ConsoleKernel
 {
     /**
-     * Define the application's command schedule.
+     * Tidak ada jadwal: sync dijalankan manual dari Pemeriksaan data (Perbarui Data Laporan) atau perintah bunker:sync-*.
      */
     protected function schedule(Schedule $schedule): void
     {
-        $schedule->command('bunker:sync-daily')
-            ->dailyAt('15:10')
-            ->timezone('Asia/Jakarta')
-            ->withoutOverlapping();
-
-        $schedule->command('bunker:sync-summary')
-            ->dailyAt('15:15')
-            ->timezone('Asia/Jakarta')
-            ->withoutOverlapping();
     }
 
     /**
