@@ -3,10 +3,15 @@
 namespace App\Services;
 
 use App\Models\FuelBaseline;
+use App\Models\Vessel;
+use App\Services\MaritimeCache;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class BaselineFromMaritimeAnalysis
 {
+    public const TOLERANCE_PERCENT = 15.0;
+
     public function __construct(private VesselPassages $passages) {}
 
     /**
@@ -162,7 +167,8 @@ class BaselineFromMaritimeAnalysis
         Carbon $end,
     ): array {
         $current = FuelBaseline::where("vessel_id", $vesselId)->first();
-        $passages = $this->passages->forVessel($vesselId, $start, $end);
+        $period = $start->toDateString().'|'.$end->toDateString().'|'.$this->passages->dataVersion();
+        $passages = MaritimeCache::remember('maritime.vessel:'.$vesselId.'|'.$period, fn () => $this->passages->forVessel($vesselId, $start, $end));
         $recommended = $this->extractMetrics(
             $passages["headline"],
             $passages["sea_rows"] ?? [],
@@ -176,6 +182,111 @@ class BaselineFromMaritimeAnalysis
     }
 
     /**
+     * Membandingkan baseline saat ini dengan nilai rekomendasi/analisis maritim
+     * dan mendeteksi deviasi yang melebihi batas toleransi 15%.
+     *
+     * @param  \App\Models\FuelBaseline|null  $current
+     * @param  array<string, mixed>  $metrics
+     * @return array{
+     *     is_new: bool,
+     *     tolerance_limit: float,
+     *     has_warning: bool,
+     *     warnings: list<string>,
+     *     items: array<string, array{
+     *         key: string,
+     *         label: string,
+     *         unit: string,
+     *         current: ?int,
+     *         new: ?int,
+     *         diff: ?int,
+     *         percent: ?float,
+     *         exceeds_tolerance: bool
+     *     }>
+     * }
+     */
+    public function compareWithTolerance(?FuelBaseline $current, array $metrics): array
+    {
+        $definitions = [
+            'static_bl_me' => [
+                'label' => 'ME (Main Engine)',
+                'unit' => 'L/hours',
+                'val' => $metrics['mePerHour'] ?? $metrics['static_bl_me'] ?? null,
+            ],
+            'static_bl_ae' => [
+                'label' => 'AE (Auxiliary Engine)',
+                'unit' => 'L/hours',
+                'val' => $metrics['aePerHour'] ?? $metrics['static_bl_ae'] ?? null,
+            ],
+            'bl_l_nm' => [
+                'label' => 'BL L/Nm',
+                'unit' => 'L/Nm',
+                'val' => $metrics['blNm'] ?? $metrics['bl_l_nm'] ?? null,
+            ],
+            'speed' => [
+                'label' => 'Speed (Kecepatan)',
+                'unit' => 'Knot',
+                'val' => $metrics['speed'] ?? null,
+            ],
+            'bl_ae_1_reffer' => [
+                'label' => 'AE 1 Reefer (Max 1 AE)',
+                'unit' => 'Reefer',
+                'val' => array_key_exists('bl_ae_1_reffer', $metrics)
+                    ? ($metrics['bl_ae_1_reffer'] !== null && $metrics['bl_ae_1_reffer'] !== '' ? (int) $metrics['bl_ae_1_reffer'] : null)
+                    : ($metrics['blAe1Reefer'] ?? null),
+            ],
+            'ae_parallel_2' => [
+                'label' => 'AE 2 Reefer (Parallel)',
+                'unit' => 'Reefer',
+                'val' => array_key_exists('ae_parallel_2', $metrics)
+                    ? ($metrics['ae_parallel_2'] !== null && $metrics['ae_parallel_2'] !== '' ? (int) $metrics['ae_parallel_2'] : null)
+                    : ($metrics['aeParallel2'] ?? null),
+            ],
+        ];
+
+        $items = [];
+        $hasWarning = false;
+        $warnings = [];
+
+        foreach ($definitions as $key => $def) {
+            $old = $current ? ($current->{$key} !== null ? (int) $current->{$key} : null) : null;
+            $new = $def['val'] !== null && $def['val'] !== '' ? (int) $def['val'] : null;
+            $diff = null;
+            $pct = null;
+            $exceeds = false;
+
+            if ($current !== null && $old !== null && $old > 0 && $new !== null) {
+                $diff = $new - $old;
+                $pct = round(($diff / $old) * 100, 1);
+                if (abs($pct) > self::TOLERANCE_PERCENT) {
+                    $exceeds = true;
+                    $hasWarning = true;
+                    $sign = $diff > 0 ? '+' : '';
+                    $warnings[] = "{$def['label']}: {$sign}{$pct}% (Saat ini: {$old} {$def['unit']}, Baru: {$new} {$def['unit']})";
+                }
+            }
+
+            $items[$key] = [
+                'key' => $key,
+                'label' => $def['label'],
+                'unit' => $def['unit'],
+                'current' => $old,
+                'new' => $new,
+                'diff' => $diff,
+                'percent' => $pct,
+                'exceeds_tolerance' => $exceeds,
+            ];
+        }
+
+        return [
+            'is_new' => $current === null,
+            'tolerance_limit' => self::TOLERANCE_PERCENT,
+            'has_warning' => $hasWarning,
+            'warnings' => $warnings,
+            'items' => $items,
+        ];
+    }
+
+    /**
      * Menerapkan hasil analisis maritim ke tabel fuel_baselines untuk satu kapal.
      *
      * @param  array<string, mixed>|null  $customValues
@@ -185,12 +296,22 @@ class BaselineFromMaritimeAnalysis
         Carbon $start,
         Carbon $end,
         ?array $customValues = null,
+        ?string $vesselName = null,
+        ?FuelBaseline $existing = null,
     ): FuelBaseline {
+        $cleanVesselId = substr(strtoupper(trim($vesselId)), 0, 3);
+
+        // Pastikan kapal terdaftar di master tabel vessels untuk memenuhi foreign key constraint
+        Vessel::firstOrCreate(
+            ['vessel_id' => $cleanVesselId],
+            ['vessel_name' => $vesselName ?: $cleanVesselId]
+        );
+
         $metrics =
             $customValues ??
-            $this->getPreviewForVessel($vesselId, $start, $end)["recommended"];
+            $this->getPreviewForVessel($cleanVesselId, $start, $end)["recommended"];
 
-        $existing = FuelBaseline::where("vessel_id", $vesselId)->first();
+        $existing = $existing ?? FuelBaseline::where("vessel_id", $cleanVesselId)->first();
 
         $staticMe = isset($metrics["mePerHour"])
             ? (int) $metrics["mePerHour"]
@@ -239,7 +360,7 @@ class BaselineFromMaritimeAnalysis
         ];
 
         if ($existing === null) {
-            $data["vessel_id"] = $vesselId;
+            $data["vessel_id"] = $cleanVesselId;
             $data["density"] = $meType === "MFO" ? 991 : 850;
             $data["ss_multiplier_me"] = 2;
             $data["ss_multiplier_ae"] = 2;
@@ -247,6 +368,150 @@ class BaselineFromMaritimeAnalysis
             $data["dynamic_bl_me"] = 0;
         }
 
-        return FuelBaseline::updateOrCreate(["vessel_id" => $vesselId], $data);
+        return FuelBaseline::updateOrCreate(["vessel_id" => $cleanVesselId], $data);
+    }
+
+    /**
+     * Mengambil preview komparasi baseline untuk semua kapal yang memiliki data analisis At Sea.
+     *
+     * @return array{
+     *     total_vessels: int,
+     *     new_vessels_count: int,
+     *     normal_vessels_count: int,
+     *     warning_vessels_count: int,
+     *     has_tolerance_warning: bool,
+     *     tolerance_limit: float,
+     *     warnings_summary: list<string>,
+     *     vessels: list<array<string, mixed>>
+     * }
+     */
+    public function getAllPreview(Carbon $start, Carbon $end): array
+    {
+        $period = $start->toDateString().'|'.$end->toDateString().'|'.$this->passages->dataVersion();
+        $fleet = MaritimeCache::remember('maritime.fleet_baseline_v2:'.$period, fn () => $this->passages->fleetForBaseline($start, $end));
+
+        $allBaselines = FuelBaseline::all()->keyBy('vessel_id');
+
+        $vessels = [];
+        $newCount = 0;
+        $normalCount = 0;
+        $warningCount = 0;
+        $warningsSummary = [];
+
+        foreach ($fleet as $item) {
+            $vesselId = $item['id'];
+            $vesselName = $item['name'];
+            $current = $allBaselines[$vesselId] ?? null;
+            $recommended = $this->extractMetrics($item['headline'], $item['sea_rows']);
+            $comparison = $this->compareWithTolerance($current, $recommended);
+
+            if ($current === null) {
+                $status = 'new';
+                $newCount++;
+            } elseif ($comparison['has_warning']) {
+                $status = 'warning';
+                $warningCount++;
+                $warningsSummary[] = "{$vesselName} ({$vesselId}): " . implode(', ', array_map(fn($w) => explode(' (Saat ini:', $w)[0], $comparison['warnings']));
+            } else {
+                $status = 'normal';
+                $normalCount++;
+            }
+
+            $vessels[] = [
+                'vessel_id' => $vesselId,
+                'vessel_name' => $vesselName,
+                'status' => $status,
+                'exists' => $current !== null,
+                'current' => $current ? [
+                    'static_bl_me' => $current->static_bl_me,
+                    'static_bl_ae' => $current->static_bl_ae,
+                    'bl_l_nm' => $current->bl_l_nm,
+                    'speed' => $current->speed,
+                    'bl_ae_1_reffer' => $current->bl_ae_1_reffer,
+                    'ae_parallel_2' => $current->ae_parallel_2,
+                    'me_fuel_type' => $current->me_fuel_type,
+                    'ae_fuel_type' => $current->ae_fuel_type,
+                ] : null,
+                'recommended' => $recommended,
+                'comparison' => $comparison['items'],
+                'has_warning' => $comparison['has_warning'],
+                'warnings' => $comparison['warnings'],
+            ];
+        }
+
+        return [
+            'total_vessels' => count($vessels),
+            'new_vessels_count' => $newCount,
+            'normal_vessels_count' => $normalCount,
+            'warning_vessels_count' => $warningCount,
+            'has_tolerance_warning' => $warningCount > 0,
+            'tolerance_limit' => self::TOLERANCE_PERCENT,
+            'warnings_summary' => $warningsSummary,
+            'vessels' => $vessels,
+        ];
+    }
+
+    /**
+     * Menerapkan hasil analisis maritim untuk semua kapal sekaligus.
+     *
+     * @return array{total_updated: int, total_created: int, total: int, warning_vessels: list<string>}
+     */
+    public function applyForAllVessels(Carbon $start, Carbon $end): array
+    {
+        $preview = $this->getAllPreview($start, $end);
+        $updated = 0;
+        $created = 0;
+        $warnings = [];
+
+        DB::transaction(function () use ($preview, $start, $end, &$updated, &$created, &$warnings) {
+            // Daftarkan sekaligus kapal yang belum ada di master vessels dalam 1 query bulk insert
+            $existingVesselIds = Vessel::pluck('vessel_id')->all();
+            $missingIds = array_diff(array_column($preview['vessels'], 'vessel_id'), $existingVesselIds);
+            if (!empty($missingIds)) {
+                $now = now();
+                $rows = [];
+                foreach ($preview['vessels'] as $item) {
+                    if (in_array($item['vessel_id'], $missingIds, true)) {
+                        $rows[] = [
+                            'vessel_id' => $item['vessel_id'],
+                            'vessel_name' => $item['vessel_name'] ?: $item['vessel_id'],
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ];
+                    }
+                }
+                Vessel::insert($rows);
+            }
+
+            $allBaselines = FuelBaseline::all()->keyBy('vessel_id');
+
+            foreach ($preview['vessels'] as $item) {
+                if ($item['exists']) {
+                    $updated++;
+                } else {
+                    $created++;
+                }
+
+                if ($item['has_warning']) {
+                    $warnings[] = $item['vessel_name'] . ' (' . $item['vessel_id'] . ')';
+                }
+
+                $this->applyForVessel(
+                    $item['vessel_id'],
+                    $start,
+                    $end,
+                    $item['recommended'],
+                    $item['vessel_name'],
+                    $allBaselines[$item['vessel_id']] ?? null
+                );
+            }
+        });
+
+        return [
+            'total_updated' => $updated,
+            'total_created' => $created,
+            'total' => count($preview['vessels']),
+            'warning_vessels' => $warnings,
+        ];
     }
 }

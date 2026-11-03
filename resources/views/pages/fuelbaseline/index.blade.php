@@ -86,10 +86,20 @@
         <div class="bg-gray-50 px-4 py-4 border-b flex items-center justify-between">
             <h1 class="text-xl font-bold">Baseline Management</h1>
             @can('admin-access')
-            <a href="{{ route('fuel-baseline.create') }}"
-               class="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 text-sm font-semibold">
-                + Add Fuel Baseline
-            </a>
+            <div class="flex items-center gap-2">
+                <button type="button"
+                        onclick="openPullMaritimeModal()"
+                        class="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-md text-sm font-semibold shadow-sm transition inline-flex items-center gap-1.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    Tarik dari Maritime Analysis
+                </button>
+                <a href="{{ route('fuel-baseline.create') }}"
+                   class="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 text-sm font-semibold">
+                    + Add Fuel Baseline
+                </a>
+            </div>
             @endcan
         </div>
 
@@ -100,7 +110,7 @@
                 </div>
             @endif
 
-            <form method="GET" action="{{ route('fuel-baseline.index') }}" id="filterForm">
+            <form method="GET" action="{{ route('fuel-baseline.index') }}" id="filterForm" class="relative z-30">
                 <input type="hidden" name="per_page"  value="{{ $perPage }}">
                 <input type="hidden" name="sort_by"   id="sortByInput"  value="{{ $sortBy }}">
                 <input type="hidden" name="sort_dir"  id="sortDirInput" value="{{ $sortDir }}">
@@ -131,7 +141,7 @@
                             @endif
                         </div>
                         <div class="w-px h-5 bg-gray-300"></div>
-                        <div class="relative">
+                        <div class="relative z-40">
                             <button type="button" onclick="toggleFilterDropdown()"
                                     class="flex items-center gap-2 border border-gray-300 rounded-lg px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-100 transition">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-gray-500" viewBox="0 0 24 24"
@@ -161,7 +171,7 @@
                                 </span>
                             </button>
                             <div id="filterDropdown"
-                                class="hidden absolute top-10 left-0 z-20 bg-white border border-gray-200 rounded-lg shadow-lg w-52 py-1">
+                                class="hidden absolute top-10 left-0 z-50 bg-white border border-gray-200 rounded-lg shadow-xl w-52 py-1">
                                 <div class="flex items-center justify-between px-3 py-2 border-b border-gray-100">
                                     <span class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Sort By</span>
                                     <button type="button" onclick="closeFilterDropdown()"
@@ -380,6 +390,176 @@
         </div>
     </div>
 </div>
+
+@can('admin-access')
+{{-- Modal Tarik Baseline dari Maritime Analysis (Untuk Semua Kapal) --}}
+<div id="pullMaritimeModal" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="maritime-modal-title" role="dialog" aria-modal="true">
+    <div class="absolute inset-0 bg-gray-900/50" onclick="closePullMaritimeModal()"></div>
+
+    <div class="relative flex min-h-full items-center justify-center p-4" onclick="closePullMaritimeModal()">
+        <div class="w-full max-w-5xl rounded-lg bg-white shadow-xl" onclick="event.stopPropagation()">
+
+            {{-- Modal Header --}}
+            <div class="flex items-center justify-between px-5 py-4 border-b">
+                <div>
+                    <h3 class="text-lg font-semibold text-gray-900" id="maritime-modal-title">Tarik Baseline dari Maritime Report Analysis</h3>
+                    <p class="text-sm text-gray-500">Memperbarui rekomendasi Static Baseline (ME, AE, BL, Speed, Reefer) untuk seluruh armada kapal.</p>
+                </div>
+                <button type="button" onclick="closePullMaritimeModal()" class="text-gray-400 hover:text-gray-600 p-1 rounded" aria-label="Tutup modal">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="px-5 py-4">
+                {{-- Periode Tanggal Analisis (Untuk Seluruh Kapal) --}}
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-4">
+                    <div class="flex items-center">
+                        <div class="flex items-center gap-2 w-full sm:w-auto">
+                            <div class="flex items-center gap-1.5 text-xs text-slate-600">
+                                <label for="maritimeStartDate" class="font-medium">Mulai:</label>
+                                <input type="date" id="maritimeStartDate" value="{{ $defaultStartDate }}" max="{{ today('Asia/Jakarta')->toDateString() }}"
+                                       class="border border-gray-300 rounded-lg px-2.5 py-1 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                            </div>
+                            <div class="flex items-center gap-1.5 text-xs text-slate-600">
+                                <label for="maritimeEndDate" class="font-medium">S/D:</label>
+                                <input type="date" id="maritimeEndDate" value="{{ $defaultEndDate }}" max="{{ today('Asia/Jakarta')->toDateString() }}"
+                                       class="border border-gray-300 rounded-lg px-2.5 py-1 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                            </div>
+                            <button type="button" onclick="fetchMaritimePreview()"
+                                    class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3 py-1.5 rounded-lg text-xs shadow-sm transition inline-flex items-center gap-1">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                </svg>
+                                <span>Muat Ulang</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Loading State --}}
+                <div id="maritimeLoadingState" class="py-12 text-center">
+                    <div class="inline-block w-9 h-9 border-3 border-emerald-600 border-t-transparent rounded-full animate-spin mb-3"></div>
+                    <p class="text-sm font-semibold text-gray-700">Menganalisis data pelayaran seluruh armada kapal...</p>
+                    <p class="text-xs text-gray-400 mt-1">Menghitung kecepatan, laju ME, laju AE, dan reefer untuk seluruh kapal...</p>
+                </div>
+
+                {{-- Error State --}}
+                <div id="maritimeErrorState" class="hidden mb-4 rounded-lg bg-red-50 border border-red-200 p-4 text-xs text-red-800">
+                    <div class="flex items-center gap-2 font-bold text-red-900 mb-1">
+                        <svg class="h-4 w-4 text-red-600 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.586l1.293 1.293a1 1 0 001.414-1.414L11.586 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"/>
+                        </svg>
+                        <span>Gagal Memuat Data</span>
+                    </div>
+                    <p id="maritimeErrorMessage">Terjadi kesalahan saat mengambil data analisis.</p>
+                </div>
+
+                {{-- Form Konten Hasil Preview --}}
+                <form method="POST" action="{{ route('fuel-baseline.pull-maritime') }}" id="pullMaritimeForm" class="hidden">
+                    @csrf
+                    <input type="hidden" name="start_date" id="hiddenStartDate">
+                    <input type="hidden" name="end_date" id="hiddenEndDate">
+
+
+                    {{-- Warning Alert Box (> 15% tolerance) --}}
+                    <div id="maritimeToleranceAlert" class="hidden mb-4 rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-amber-950 shadow-sm">
+                        <div class="flex items-center gap-2 font-bold text-amber-900 text-sm">
+                            <svg class="h-5 w-5 text-amber-600 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+                            </svg>
+                            <span>Peringatan: Terdapat <span id="warningVesselCountText">0</span> Kapal yang Melebihi Batas Toleransi 15%</span>
+                        </div>
+                        <p class="text-xs text-amber-800 mt-1">
+                            Kapal-kapal berikut sudah terdaftar di Baseline Management, namun memiliki deviasi hasil analisis maritim melebihi <strong>15%</strong> dibanding baseline saat ini:
+                        </p>
+                        <div class="overflow-y-auto mt-2 pr-1" style="max-height: 72px;">
+                            <ul id="maritimeWarningList" class="list-disc list-inside text-xs text-amber-900 space-y-0.5 font-semibold"></ul>
+                        </div>
+                    </div>
+
+                    {{-- Filter Tabs & Search Bar --}}
+                    <div class="flex flex-col sm:flex-row items-center justify-between gap-2.5 mb-3">
+                        <div class="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0 text-xs">
+                            <button type="button" onclick="setFleetFilter('all')" id="tabBtn_all"
+                                    class="px-3 py-1.5 rounded-lg font-semibold bg-emerald-600 text-white transition">
+                                Semua (<span id="tabCount_all">0</span>)
+                            </button>
+                            <button type="button" onclick="setFleetFilter('warning')" id="tabBtn_warning"
+                                    class="px-3 py-1.5 rounded-lg font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 transition">
+                                ⚠️ Peringatan >15% (<span id="tabCount_warning">0</span>)
+                            </button>
+                            <button type="button" onclick="setFleetFilter('normal')" id="tabBtn_normal"
+                                    class="px-3 py-1.5 rounded-lg font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 transition">
+                                ✓ Normal (<span id="tabCount_normal">0</span>)
+                            </button>
+                            <button type="button" onclick="setFleetFilter('new')" id="tabBtn_new"
+                                    class="px-3 py-1.5 rounded-lg font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 transition">
+                                Baru (<span id="tabCount_new">0</span>)
+                            </button>
+                        </div>
+                        <div class="w-full sm:w-60">
+                            <input type="text" id="fleetSearchInput" oninput="filterFleetTable()" placeholder="Cari kode / nama kapal..."
+                                   class="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        </div>
+                    </div>
+
+                    {{-- Tabel Seluruh Armada Kapal --}}
+                    <div class="border rounded-lg overflow-hidden mb-4">
+                      <div class="overflow-auto" style="max-height: calc(100vh - 620px); min-height: 180px;">
+                        <table class="min-w-full divide-y divide-gray-200 text-xs text-center border-collapse">
+                            <thead class="bg-gray-100 text-[11px] font-semibold uppercase text-gray-600 tracking-wider sticky top-0 z-10">
+                                <tr>
+                                    <th class="px-3 py-2.5 text-left border-r border-gray-200">Kapal</th>
+                                    <th class="px-3 py-2.5 border-r border-gray-200">Status</th>
+                                    <th class="px-3 py-2.5 border-r border-gray-200">ME (L/h)</th>
+                                    <th class="px-3 py-2.5 border-r border-gray-200">AE (L/h)</th>
+                                    <th class="px-3 py-2.5 border-r border-gray-200">BL L/Nm</th>
+                                    <th class="px-3 py-2.5 border-r border-gray-200">Speed (Kn)</th>
+                                    <th class="px-3 py-2.5 border-r border-gray-200">Reefer 1 / 2</th>
+                                    <th class="px-3 py-2.5">BBM</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100 bg-white" id="fleetTableBody">
+                                {{-- Baris armada kapal di-generate via JavaScript --}}
+                            </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    {{-- Konfirmasi Toleransi Checkbox --}}
+                    <div id="toleranceConfirmContainer" class="hidden mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-300">
+                        <label class="flex items-start gap-2.5 cursor-pointer">
+                            <input type="checkbox" id="confirmToleranceCheckbox" onchange="updateConfirmButtonState()"
+                                   class="mt-0.5 h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500">
+                            <span class="text-xs font-semibold text-amber-900 leading-snug">
+                                Saya telah memeriksa daftar perubahan dan menyetujui penerapan baseline untuk seluruh kapal, termasuk kapal dengan perubahan yang melebihi batas toleransi 15%.
+                            </span>
+                        </label>
+                    </div>
+
+                    {{-- Footer Buttons --}}
+                    <div class="pt-4 border-t flex items-center justify-end gap-2">
+                        <button type="button" onclick="closePullMaritimeModal()"
+                                class="px-4 py-2 bg-gray-600 text-white text-sm font-medium rounded-md hover:bg-gray-700">
+                            Batal
+                        </button>
+                        <button type="submit" id="pullMaritimeSubmitBtn"
+                                class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-md disabled:opacity-50 disabled:cursor-not-allowed">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                            </svg>
+                            <span id="submitBtnText">Terapkan Baseline untuk Semua Kapal</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+@endcan
 @endsection
 
 <script>
@@ -500,9 +680,297 @@ function closeMissingVesselsModal() {
     document.body.classList.remove('overflow-hidden');
 }
 
+// Maritime Preview & Pull Modal (Semua Kapal)
+let allMaritimeFleetData = null;
+let currentFleetFilter = 'all';
+
+function openPullMaritimeModal() {
+    const modal = document.getElementById('pullMaritimeModal');
+    if (!modal) return;
+
+    modal.classList.remove('hidden');
+    document.body.classList.add('overflow-hidden');
+
+    if (!allMaritimeFleetData) {
+        fetchMaritimePreview();
+    }
+}
+
+function closePullMaritimeModal() {
+    const modal = document.getElementById('pullMaritimeModal');
+    if (!modal) return;
+
+    modal.classList.add('hidden');
+    document.body.classList.remove('overflow-hidden');
+}
+
+function fetchMaritimePreview() {
+    const startDateInput = document.getElementById('maritimeStartDate');
+    const endDateInput = document.getElementById('maritimeEndDate');
+    if (!startDateInput || !endDateInput) return;
+
+    const startDate = startDateInput.value;
+    const endDate = endDateInput.value;
+
+    const loadingState = document.getElementById('maritimeLoadingState');
+    const errorState = document.getElementById('maritimeErrorState');
+    const form = document.getElementById('pullMaritimeForm');
+
+    if (errorState) errorState.classList.add('hidden');
+    if (form) form.classList.add('hidden');
+    if (loadingState) loadingState.classList.remove('hidden');
+
+    const params = new URLSearchParams({
+        start_date: startDate,
+        end_date: endDate,
+    });
+
+    fetch(`{{ route('fuel-baseline.preview-maritime') }}?${params.toString()}`, {
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'Accept': 'application/json',
+        }
+    })
+    .then(res => {
+        if (!res.ok) throw new Error('Gagal memuat data analisis maritim armada.');
+        return res.json();
+    })
+    .then(data => {
+        if (loadingState) loadingState.classList.add('hidden');
+
+        if (!data.success) {
+            document.getElementById('maritimeErrorMessage').textContent = data.message || 'Terjadi kesalahan saat memuat data armada.';
+            if (errorState) errorState.classList.remove('hidden');
+            return;
+        }
+
+        allMaritimeFleetData = data;
+        renderMaritimeFleetPreview(data);
+    })
+    .catch(err => {
+        if (loadingState) loadingState.classList.add('hidden');
+        const errorMsg = document.getElementById('maritimeErrorMessage');
+        if (errorMsg) errorMsg.textContent = err.message || 'Terjadi gangguan jaringan saat memuat data armada.';
+        if (errorState) errorState.classList.remove('hidden');
+    });
+}
+
+function renderMaritimeFleetPreview(data) {
+    document.getElementById('hiddenStartDate').value = data.start_date;
+    document.getElementById('hiddenEndDate').value = data.end_date;
+    
+    // Tab counts
+    document.getElementById('tabCount_all').textContent = data.total_vessels || 0;
+    document.getElementById('tabCount_warning').textContent = data.warning_vessels_count || 0;
+    document.getElementById('tabCount_normal').textContent = data.normal_vessels_count || 0;
+    document.getElementById('tabCount_new').textContent = data.new_vessels_count || 0;
+
+    // Warning Alert Box
+    const alertBox = document.getElementById('maritimeToleranceAlert');
+    const warningListUl = document.getElementById('maritimeWarningList');
+    const warningCountEl = document.getElementById('warningVesselCountText');
+    const confirmContainer = document.getElementById('toleranceConfirmContainer');
+
+    if (data.has_tolerance_warning && data.warning_vessels_count > 0) {
+        warningCountEl.textContent = data.warning_vessels_count;
+        warningListUl.innerHTML = (data.warnings_summary || []).map(w => `<li>${w}</li>`).join('');
+        alertBox.classList.remove('hidden');
+        confirmContainer.classList.remove('hidden');
+    } else {
+        alertBox.classList.add('hidden');
+        confirmContainer.classList.add('hidden');
+        const checkbox = document.getElementById('confirmToleranceCheckbox');
+        if (checkbox) checkbox.checked = false;
+    }
+
+    const submitBtnText = document.getElementById('submitBtnText');
+    if (submitBtnText) {
+        submitBtnText.textContent = `Terapkan Baseline untuk Semua Kapal (${data.total_vessels || 0})`;
+    }
+
+    renderFleetRows();
+    updateConfirmButtonState();
+
+    document.getElementById('pullMaritimeForm').classList.remove('hidden');
+}
+
+function setFleetFilter(filter) {
+    currentFleetFilter = filter;
+    ['all', 'warning', 'normal', 'new'].forEach(f => {
+        const btn = document.getElementById(`tabBtn_${f}`);
+        if (!btn) return;
+        if (f === filter) {
+            btn.className = 'px-3 py-1.5 rounded-lg font-semibold bg-emerald-600 text-white transition';
+        } else {
+            btn.className = 'px-3 py-1.5 rounded-lg font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 transition';
+        }
+    });
+    renderFleetRows();
+}
+
+function filterFleetTable() {
+    renderFleetRows();
+}
+
+function renderFleetRows() {
+    if (!allMaritimeFleetData || !allMaritimeFleetData.vessels) return;
+
+    const tbody = document.getElementById('fleetTableBody');
+    if (!tbody) return;
+
+    const searchInput = document.getElementById('fleetSearchInput');
+    const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+
+    let vessels = allMaritimeFleetData.vessels;
+
+    if (currentFleetFilter !== 'all') {
+        vessels = vessels.filter(v => v.status === currentFleetFilter);
+    }
+
+    if (query) {
+        vessels = vessels.filter(v =>
+            (v.vessel_id && v.vessel_id.toLowerCase().includes(query)) ||
+            (v.vessel_name && v.vessel_name.toLowerCase().includes(query))
+        );
+    }
+
+    tbody.innerHTML = '';
+
+    if (vessels.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="8" class="px-4 py-8 text-center text-gray-400 text-xs">
+                    Tidak ada kapal yang sesuai dengan filter atau kata kunci.
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    vessels.forEach(v => {
+        const tr = document.createElement('tr');
+        tr.className = v.has_warning ? 'bg-amber-50/50 hover:bg-amber-100/50' : 'hover:bg-slate-50';
+
+        let badgeHtml = '';
+        if (v.status === 'warning') {
+            badgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300">⚠️ >15%</span>`;
+        } else if (v.status === 'normal') {
+            badgeHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 text-emerald-800">✓ Normal</span>`;
+        } else {
+            badgeHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-100 text-blue-800">Baru</span>`;
+        }
+
+        const comp = v.comparison || {};
+        const rec = v.recommended || {};
+        const cur = v.current;
+
+        // ME
+        let meHtml = `<strong class="text-blue-700">${rec.mePerHour ?? '—'}</strong>`;
+        if (cur && cur.static_bl_me !== null) {
+            const mePct = comp.static_bl_me ? comp.static_bl_me.percent : null;
+            const meWarn = comp.static_bl_me && comp.static_bl_me.exceeds_tolerance;
+            const sign = mePct > 0 ? '+' : '';
+            meHtml = `<span class="text-gray-400">${cur.static_bl_me}</span> ➔ <strong class="text-blue-700">${rec.mePerHour ?? '—'}</strong> ${mePct !== null ? `<span class="${meWarn ? 'text-amber-700 font-bold' : 'text-gray-500'}">(${sign}${mePct}%)</span>` : ''}`;
+        }
+
+        // AE
+        let aeHtml = `<strong class="text-blue-700">${rec.aePerHour ?? '—'}</strong>`;
+        if (cur && cur.static_bl_ae !== null) {
+            const aePct = comp.static_bl_ae ? comp.static_bl_ae.percent : null;
+            const aeWarn = comp.static_bl_ae && comp.static_bl_ae.exceeds_tolerance;
+            const sign = aePct > 0 ? '+' : '';
+            aeHtml = `<span class="text-gray-400">${cur.static_bl_ae}</span> ➔ <strong class="text-blue-700">${rec.aePerHour ?? '—'}</strong> ${aePct !== null ? `<span class="${aeWarn ? 'text-amber-700 font-bold' : 'text-gray-500'}">(${sign}${aePct}%)</span>` : ''}`;
+        }
+
+        // BL
+        let blHtml = `<strong>${rec.blNm ?? '—'}</strong>`;
+        if (cur && cur.bl_l_nm !== null) {
+            blHtml = `<span class="text-gray-400">${cur.bl_l_nm}</span> ➔ <strong>${rec.blNm ?? '—'}</strong>`;
+        }
+
+        // Speed
+        let speedHtml = `<strong>${rec.speed ?? '—'}</strong>`;
+        if (cur && cur.speed !== null) {
+            speedHtml = `<span class="text-gray-400">${cur.speed}</span> ➔ <strong>${rec.speed ?? '—'}</strong>`;
+        }
+
+        // Reefer
+        const r1New = rec.blAe1Reefer !== null && rec.blAe1Reefer !== undefined ? rec.blAe1Reefer : '—';
+        const r2New = rec.aeParallel2 !== null && rec.aeParallel2 !== undefined ? rec.aeParallel2 : '—';
+        let reeferHtml = '';
+
+        if (cur && (cur.bl_ae_1_reffer !== null || cur.ae_parallel_2 !== null)) {
+            const r1Cur = cur.bl_ae_1_reffer !== null ? cur.bl_ae_1_reffer : '—';
+            const r2Cur = cur.ae_parallel_2 !== null ? cur.ae_parallel_2 : '—';
+            const r1Warn = comp.bl_ae_1_reffer && comp.bl_ae_1_reffer.exceeds_tolerance;
+            const r2Warn = comp.ae_parallel_2 && comp.ae_parallel_2.exceeds_tolerance;
+            const r1Pct = comp.bl_ae_1_reffer ? comp.bl_ae_1_reffer.percent : null;
+            const r2Pct = comp.ae_parallel_2 ? comp.ae_parallel_2.percent : null;
+
+            reeferHtml = `
+                <div class="text-[11px] leading-tight text-left">
+                    <span class="text-gray-400">1 AE:</span> ${r1Cur} ➔ <strong class="text-blue-700">${r1New}</strong>
+                    ${r1Pct !== null ? `<span class="${r1Warn ? 'text-amber-700 font-bold' : 'text-gray-500'}">(${r1Pct > 0 ? '+' : ''}${r1Pct}%)</span>` : ''}
+                </div>
+                <div class="text-[11px] leading-tight text-left mt-0.5">
+                    <span class="text-gray-400">2 AE:</span> ${r2Cur} ➔ <strong class="text-blue-700">${r2New}</strong>
+                    ${r2Pct !== null ? `<span class="${r2Warn ? 'text-amber-700 font-bold' : 'text-gray-500'}">(${r2Pct > 0 ? '+' : ''}${r2Pct}%)</span>` : ''}
+                </div>
+            `;
+        } else {
+            reeferHtml = `<div class="text-[11px] leading-tight text-left"><span class="text-gray-400">1 AE:</span> <strong class="text-blue-700">${r1New}</strong></div><div class="text-[11px] leading-tight text-left mt-0.5"><span class="text-gray-400">2 AE:</span> <strong class="text-blue-700">${r2New}</strong></div>`;
+        }
+
+        // Fuel Type
+        const fuelHtml = `${rec.meFuelType ?? 'MFO'} / ${rec.aeFuelType ?? 'HSD'}`;
+
+        tr.innerHTML = `
+            <td class="px-3 py-2 text-left border-r border-gray-100 whitespace-nowrap">
+                <span class="font-bold text-gray-900">${v.vessel_id}</span>
+                <span class="text-gray-500 text-[11px] block truncate max-w-[140px]">${v.vessel_name}</span>
+            </td>
+            <td class="px-3 py-2 border-r border-gray-100 whitespace-nowrap">${badgeHtml}</td>
+            <td class="px-3 py-2 border-r border-gray-100 whitespace-nowrap tabular-nums">${meHtml}</td>
+            <td class="px-3 py-2 border-r border-gray-100 whitespace-nowrap tabular-nums">${aeHtml}</td>
+            <td class="px-3 py-2 border-r border-gray-100 whitespace-nowrap tabular-nums">${blHtml}</td>
+            <td class="px-3 py-2 border-r border-gray-100 whitespace-nowrap tabular-nums">${speedHtml}</td>
+            <td class="px-3 py-2 border-r border-gray-100 whitespace-nowrap tabular-nums">${reeferHtml}</td>
+            <td class="px-3 py-2 whitespace-nowrap text-gray-600">${fuelHtml}</td>
+        `;
+
+        tbody.appendChild(tr);
+    });
+}
+
+function updateConfirmButtonState() {
+    const submitBtn = document.getElementById('pullMaritimeSubmitBtn');
+    if (!submitBtn) return;
+
+    const confirmContainer = document.getElementById('toleranceConfirmContainer');
+    const hasToleranceWarning = confirmContainer && !confirmContainer.classList.contains('hidden');
+
+    if (hasToleranceWarning) {
+        const checkbox = document.getElementById('confirmToleranceCheckbox');
+        const isConfirmed = checkbox && checkbox.checked;
+        submitBtn.disabled = !isConfirmed;
+        if (isConfirmed) {
+            submitBtn.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
+            submitBtn.classList.add('bg-amber-600', 'hover:bg-amber-700');
+        } else {
+            submitBtn.classList.remove('bg-amber-600', 'hover:bg-amber-700');
+            submitBtn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+        }
+    } else {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('bg-amber-600', 'hover:bg-amber-700');
+        submitBtn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+    }
+}
+
 document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
         closeMissingVesselsModal();
+        closePullMaritimeModal();
     }
 });
 </script>

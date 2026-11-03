@@ -100,6 +100,42 @@ class VesselPassages
     }
 
     /**
+     * Mengambil data analisis maritim At Sea untuk semua kapal untuk kebutuhan baseline.
+     *
+     * @return array<int, array{id: string, name: string, headline: array, sea_rows: array}>
+     */
+    public function fleetForBaseline(Carbon $start, Carbon $end): array
+    {
+        $names = DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all();
+        $assessment = $this->assessment->forPeriod($start, $end);
+        $arrivals = $this->arrivals($start, $end)->groupBy('vessel_id');
+        $portDays = $this->portDays($start, $end);
+        $fleet = [];
+
+        foreach (collect($assessment['rows_by_id'])->groupBy('vessel_id') as $vesselId => $rows) {
+            $rows = collect(FuelRates::markSwitched($rows->all()));
+            $passages = $this->passages(['rows_by_id' => $rows->all(), 'findings' => $assessment['findings']],
+                $arrivals[$vesselId] ?? collect(), $start, $end);
+            $seaItems = collect($passages['items'])->where('source_type', 'sea')->values()->all();
+            if (empty($seaItems)) {
+                continue;
+            }
+            $inPeriod = $rows->where('in_period', true)->values()->all();
+            $headline = $this->headline($passages, $portDays[$vesselId] ?? 0, $inPeriod);
+            $fleet[] = [
+                'id' => $vesselId,
+                'name' => $names[$vesselId] ?? $vesselId,
+                'headline' => $headline,
+                'sea_rows' => $inPeriod,
+            ];
+        }
+
+        usort($fleet, fn ($a, $b) => strcmp($a['name'], $b['name']));
+
+        return $fleet;
+    }
+
+    /**
      * Penanda versi data dan kode untuk cache daftar armada: berubah bila ada laporan baru, diperbarui, atau dihapus (sinkron selalu
      * mengisi updated_at), bila nama kapal, fleet, atau alias pelabuhan berubah, bila kode layanan berubah, dan setiap ganti hari
      * (laporan tiba/berangkat dibatasi sampai hari ini).

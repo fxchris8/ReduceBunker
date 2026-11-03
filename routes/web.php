@@ -91,5 +91,7 @@ Route::middleware(['auth', EnsureSsoSessionIsFresh::class])->group(function () {
         Route::post('/report-analysis/names', [ReportAnalysisController::class, 'confirmName'])->name('report.analysis.names.confirm');
         Route::post('/report-analysis/sync-daily', [ReportAnalysisController::class, 'syncDaily'])->name('report.analysis.sync-daily');
         Route::post('/report-analysis/apply-baseline', [ReportAnalysisController::class, 'applyBaseline'])->name('report.analysis.apply-baseline');
+        Route::get('/fuel-baseline/preview-maritime', [FuelBaselineController::class, 'previewMaritime'])->name('fuel-baseline.preview-maritime');
+        Route::post('/fuel-baseline/pull-maritime', [FuelBaselineController::class, 'pullMaritime'])->name('fuel-baseline.pull-maritime');
     });
 });
