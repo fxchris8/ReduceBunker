@@ -17,7 +17,7 @@ class MaritimeReportService
     public function analyze(array $filters = []): array
     {
         $end = Carbon::parse($filters['end_date'] ?? today('Asia/Jakarta')->toDateString())->endOfDay();
-        $start = Carbon::parse($filters['start_date'] ?? $end->copy()->subYear()->addDay()->toDateString())->startOfDay();
+        $start = Carbon::parse($filters['start_date'] ?? $end->copy()->subMonthsNoOverflow(6)->addDay()->toDateString())->startOfDay();
         $specs = $this->shipParticulars();
         $names = DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all();
         $catalog = DB::table('voyages')->select('vessel_id')

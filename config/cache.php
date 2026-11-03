@@ -55,6 +55,13 @@ return [
             'lock_path' => storage_path('framework/cache/data'),
         ],
 
+        // Hitungan analisis maritim (MaritimeCache): folder sendiri supaya file lamanya bisa dibersihkan tanpa menyentuh cache lain.
+        // Selalu file, kecuali CACHE_DRIVER=array (saat tes): tes tidak menulis file dan tidak saling mewarisi hasil hitungan.
+        'maritime' => [
+            'driver' => env('CACHE_DRIVER') === 'array' ? 'array' : 'file',
+            'path' => storage_path('framework/cache/maritime'),
+        ],
+
         'memcached' => [
             'driver' => 'memcached',
             'persistent_id' => env('MEMCACHED_PERSISTENT_ID'),

@@ -86,8 +86,8 @@ class MaritimeAnomalyResumeTest extends TestCase
         $this->cumulativeAndZeroSpeedReports();
 
         $html = $this->get('/report-analysis/checks?'.$this->query())->assertOk()
-            ->assertSee('Jam dan jarak diduga kumulatif')
-            ->assertSee('Speed tertulis 0, padahal ada jarak dan jam')
+            ->assertSee('Jam dan jarak ditulis sebagai total sejak berangkat')
+            ->assertSee('Kapal bergerak, tetapi speed ditulis 0')
             ->assertSee('Rincian per kapal')
             ->assertDontSee('"support"', false)
             ->assertDontSee('Rincian bukti sumber')
@@ -107,10 +107,10 @@ class MaritimeAnomalyResumeTest extends TestCase
         $this->assertSame(['Ringkasan', 'Per kapal', 'Daftar laporan'], $book->getSheetNames());
         $summary = collect($book->getSheetByName('Ringkasan')->toArray(null, true, false))->keyBy(0);
         // Kolom: kejadian, laporan terkait, kapal. Satu rangkaian kumulatif = 1 kejadian, 3 laporan.
-        $this->assertSame([1, 3, 1], array_slice($summary['Jam dan jarak diduga kumulatif'], 2, 3));
+        $this->assertSame([1, 3, 1], array_slice($summary['Jam dan jarak ditulis sebagai total sejak berangkat'], 2, 3));
         // Jam 48 dan 72 bagian dari rangkaian kumulatif (dibaca per hari), jadi bukan temuan jam lebih dari 25.
-        $this->assertSame([0, 0, 0], array_slice($summary['Jam layar lebih dari 25 jam'], 2, 3));
-        $this->assertSame([0, 0, 0], array_slice($summary['Tanggal tanpa laporan'], 2, 3));
+        $this->assertSame([0, 0, 0], array_slice($summary['Kapal berlayar lebih dari 25 jam dalam satu laporan'], 2, 3));
+        $this->assertSame([0, 0, 0], array_slice($summary['Tidak ada laporan pada tanggal di tengah pelayaran'], 2, 3));
         $vessels = $book->getSheetByName('Per kapal')->toArray(null, true, false);
         $this->assertSame(['FIX', 'SPIL FIXTURE', 4, 4], array_slice($vessels[1], 0, 4));
         $list = $book->getSheetByName('Daftar laporan');
@@ -159,7 +159,7 @@ class MaritimeAnomalyResumeTest extends TestCase
 
         $this->assertSame(['steam_time', 'durasi_pendek', 'jeda_laporan'], $codes[1]);
         $list = $this->export($this->query())->getSheetByName('Daftar laporan');
-        $this->assertSame(['Jam layar lebih dari 25 jam', 'Laporan kurang dari 1 jam', 'Tanggal tanpa laporan', 'Tanggal tanpa laporan'],
+        $this->assertSame(['Kapal berlayar lebih dari 25 jam dalam satu laporan', 'Kapal berlayar kurang dari 1 jam dalam satu laporan', 'Tidak ada laporan pada tanggal di tengah pelayaran', 'Tidak ada laporan pada tanggal di tengah pelayaran'],
             array_map(fn ($cell) => $list->getCell($cell)->getValue(), ['A2', 'A3', 'A4', 'A5']));
     }
 
@@ -243,7 +243,7 @@ class MaritimeAnomalyResumeTest extends TestCase
             file_put_contents($path, $response->streamedContent());
             $book = IOFactory::load($path);
             $this->assertSame(53, $book->getSheetByName('Daftar laporan')->getHighestRow());
-            $this->assertSame('Speed tertulis 0, padahal ada jarak dan jam', $book->getSheetByName('Daftar laporan')->getCell('A53')->getValue());
+            $this->assertSame('Kapal bergerak, tetapi speed ditulis 0', $book->getSheetByName('Daftar laporan')->getCell('A53')->getValue());
         } finally {
             unlink($path);
         }
@@ -272,7 +272,7 @@ class MaritimeAnomalyResumeTest extends TestCase
         $ids = DB::table('vessel_consumption_daily')->where('vessel_id', 'FIX')->pluck('id')->all();
         $this->get('/report-analysis/data?type=sea&flagged_only=1&'.$this->query())
             ->assertOk()->assertViewHas('records', fn ($r) => $r->total() === 3)
-            ->assertSee('Jam dan jarak diduga kumulatif')->assertDontSee('dugaan_kumulatif:')
+            ->assertSee('Jam dan jarak ditulis sebagai total sejak berangkat')->assertDontSee('dugaan_kumulatif:')
             ->assertViewHas('flags', function ($flags) use ($ids) {
                 foreach ($ids as $id) {
                     if (! in_array('dugaan_kumulatif', array_column($flags[$id] ?? [], 'type'), true)) {

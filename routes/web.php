@@ -14,6 +14,7 @@ use App\Http\Controllers\FuelBaselineController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\ReportAnalysisController;
 use App\Http\Controllers\VesselSisterController;
+use App\Http\Middleware\CompressHtml;
 use App\Http\Middleware\EnsureSsoSessionIsFresh;
 
 Route::middleware('guest')->group(function () {
@@ -45,12 +46,12 @@ Route::middleware(['auth', EnsureSsoSessionIsFresh::class])->group(function () {
     // Route::get('/details/bl-ae/{sessionType}', [DetailController::class, 'bl_ae'])->name('details.bl_ae');
 
     Route::any('/refueling-planning', [PlanningController::class, 'show'])->name('po.planning');
-    Route::match(['get', 'post'], '/report-analysis', [ReportAnalysisController::class, 'index'])->name('report.analysis');
-    Route::get('/report-analysis/data', [ReportAnalysisController::class, 'data'])->name('report.analysis.data');
-    Route::get('/report-analysis/checks', [ReportAnalysisController::class, 'checks'])->name('report.analysis.checks');
+    Route::match(['get', 'post'], '/report-analysis', [ReportAnalysisController::class, 'index'])->middleware(CompressHtml::class)->name('report.analysis');
+    Route::get('/report-analysis/data', [ReportAnalysisController::class, 'data'])->middleware(CompressHtml::class)->name('report.analysis.data');
+    Route::get('/report-analysis/checks', [ReportAnalysisController::class, 'checks'])->middleware(CompressHtml::class)->name('report.analysis.checks');
     Route::get('/report-analysis/checks/export', [ReportAnalysisController::class, 'exportChecks'])->name('report.analysis.checks.export');
     Route::get('/report-analysis/api-status', [ReportAnalysisController::class, 'apiStatus'])->name('report.analysis.api-status');
-    Route::get('/report-analysis/voyage/{id}', [ReportAnalysisController::class, 'show'])->name('report.analysis.voyage');
+    Route::get('/report-analysis/voyage/{id}', [ReportAnalysisController::class, 'show'])->middleware(CompressHtml::class)->name('report.analysis.voyage');
     Route::post('/refueling/download', [PlanningController::class, 'download'])->name('file.refueling.download');
 
     Route::get('/po', [POController::class, 'index'])->name('po.po_dashboard');
@@ -86,7 +87,7 @@ Route::middleware(['auth', EnsureSsoSessionIsFresh::class])->group(function () {
         Route::post('/dashboard/sync-date', [SummaryController::class, 'syncDate'])->name('dashboard.sync-date');
         Route::post('/report-analysis/sync-all', [ReportAnalysisController::class, 'syncAll'])->name('report.analysis.sync-all');
         Route::get('/report-analysis/sync-status/{id}', [ReportAnalysisController::class, 'syncStatus'])->whereUuid('id')->name('report.analysis.sync-status');
-        Route::get('/report-analysis/names', [ReportAnalysisController::class, 'names'])->name('report.analysis.names');
+        Route::get('/report-analysis/names', [ReportAnalysisController::class, 'names'])->middleware(CompressHtml::class)->name('report.analysis.names');
         Route::post('/report-analysis/names', [ReportAnalysisController::class, 'confirmName'])->name('report.analysis.names.confirm');
         Route::post('/report-analysis/sync-daily', [ReportAnalysisController::class, 'syncDaily'])->name('report.analysis.sync-daily');
         Route::post('/report-analysis/apply-baseline', [ReportAnalysisController::class, 'applyBaseline'])->name('report.analysis.apply-baseline');

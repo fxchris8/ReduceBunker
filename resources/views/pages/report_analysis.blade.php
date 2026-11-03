@@ -107,9 +107,11 @@
 
     <div class="flex flex-wrap items-end justify-between gap-4">
         @include('pages.partials.maritime_nav')
-        <form method="GET" action="{{ route('report.analysis') }}" class="flex flex-wrap items-end gap-2" aria-label="Periode">
+        <form method="GET" action="{{ route('report.analysis') }}" class="flex flex-wrap items-end justify-end gap-2" aria-label="Periode">
+            @include('pages.partials.period_presets', ['route' => 'report.analysis', 'keep' => ['vessel_id' => $vesselId, 'fleet' => $fleetFilter]])
             @if($vesselId)<input type="hidden" name="vessel_id" value="{{ $vesselId }}">@endif
             @if($fleetFilter)<input type="hidden" name="fleet" value="{{ $fleetFilter }}">@endif
+            @if($hsdParam)<input type="hidden" name="hsd" value="{{ $hsdParam }}">@endif
             <label class="flex flex-col gap-1 text-xs font-semibold text-gray-700">Dari tanggal
                 <input type="date" name="start_date" value="{{ $start }}" max="{{ today()->toDateString() }}" required class="h-11 rounded border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900">
             </label>
@@ -138,7 +140,7 @@
             <nav aria-label="Pilih fleet" class="flex flex-wrap gap-1.5 text-sm">
                 @foreach(array_merge([null], $fleetCodes) as $code)
                     <a href="{{ route('report.analysis', $period + array_filter(['fleet' => $code])) }}" @if($fleetFilter === $code) aria-current="page" @endif
-                       class="inline-flex min-h-[36px] items-center rounded-full border px-3.5 font-semibold {{ $fleetFilter === $code ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-700 hover:border-gray-500' }}">{{ $code === null ? 'Semua' : ($code === 'tanpa' ? 'Tanpa fleet' : $code) }}</a>
+                       class="inline-flex min-h-[36px] items-center rounded-full border px-3.5 font-semibold {{ $fleetFilter === $code ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-700 hover:border-gray-500' }}">{{ $code === null ? 'Semua' : $fleetLabel($code) }}</a>
                 @endforeach
             </nav>
         </div>
@@ -353,21 +355,39 @@
             $monthRates = collect($vessel['months'])->keyBy('month');
             $reefersByMonth = collect($vessel['sea_rows'])->filter(fn ($row) => $row['fuel_ok'] && ($row['hsd_ok'] ?? true) && ($row['reefer_ok'] ?? true))
                 ->groupBy(fn ($row) => substr($row['date'], 0, 7))->map(fn ($rows) => ['avg' => $rows->avg('reefers'), 'max' => $rows->max('reefers')]);
-            $patternText = $pattern === null ? null : 'Kru menulis BBM M/E '.strtoupper($ev['me_fuel']).' '.match ($pattern['code']) {
-                'per_jam' => 'dengan angka tetap '.$fmt($pattern['value'], 0).' L per jam',
-                'per_hari' => 'dengan angka tetap '.$fmt($pattern['value'], 0).' L per hari',
-                default => 'sebanding jarak, sekitar '.$fmt($pattern['value']).' L per NM',
-            }.', pada '.round(100 * $pattern['share']).'% dari '.$pattern['days'].' laporan berlayar 20–25 jam. Karena itu, naik-turunnya per bulan atau per rute hanya mengikuti jam dan jarak yang ditulis kru.';
+            // Yang janggal dari angka tetap: BBM tidak berubah walaupun kecepatan di laporan yang sama berubah (VesselEvidence::patterns, speed).
+            $patternSpeed = $pattern['speed'] ?? null;
+            $patternText = $pattern === null ? null : 'BBM M/E '.strtoupper($ev['me_fuel']).' tetap '.match ($pattern['code']) {
+                // Desimal sama dengan panel Pemeriksaan data (337,5 L per jam, 71,99 L per NM), supaya kedua halaman menulis angka yang sama.
+                'per_jam' => $fmt($pattern['value'], fmod($pattern['value'], 1) != 0 ? 1 : 0).' L per jam',
+                'per_hari' => $fmt($pattern['value'], 0).' L per hari',
+                default => 'sekitar '.$fmt($pattern['value'], 2).' L per NM',
+            }.' di '.round(100 * $pattern['share']).'% dari '.$pattern['days'].' laporan berlayar 20–25 jam'.match (true) {
+                $patternSpeed === null => '',
+                $fmt($patternSpeed['low'], 1) === $fmt($patternSpeed['high'], 1) => ', pada kecepatan yang sama, '.$fmt($patternSpeed['low'], 1).' knot',
+                default => ', padahal kecepatannya berubah antara '.$fmt($patternSpeed['low'], 1).' dan '.$fmt($patternSpeed['high'], 1).' knot',
+            }.'. Karena itu, naik-turunnya per bulan atau per rute hanya mengikuti jam dan jarak yang ditulis.';
+            // Filter sumber HSD (?hsd=, ReportAnalysisController::hsdSources): hanya kartu, grafik, dan tabel HSD per hari yang ikut.
+            // Total di laut, A/E dan reefer, rute, armada, dan baseline tetap memakai semua sumber.
+            $hsdChosen = $hsdSources ?? array_keys(\App\Services\FuelRates::HSD_SOURCES);
+            $hsdParts = static fn (array $parts) => array_intersect_key($parts, array_flip($hsdChosen));
+            $hsdLeftOut = array_values(array_diff_key(\App\Services\FuelRates::HSD_SOURCES, array_flip($hsdChosen)));
+            $hsdSplit = match (true) {
+                $hsdSources === null => $engineParts($h['rates']['per_day']['parts']),
+                $hsdSources === [] => 'Pilih sedikitnya satu sumber HSD',
+                default => implode(' + ', array_map(fn ($source) => \App\Services\FuelRates::HSD_SOURCES[$source].' '.$fmt($h['rates']['per_day']['parts'][$source] ?? 0, 0), $hsdChosen))
+                    .' · '.implode(' dan ', $hsdLeftOut).' tidak dihitung',
+            };
             $metrics = [
-                'me_nm' => ['label' => 'BBM M/E per NM', 'unit' => 'L/NM', 'decimals' => 1, 'fuel' => $meType, 'chart' => $ev['months']['me_nm'],
+                'me_nm' => ['label' => 'BBM M/E per NM', 'unit' => 'L/NM', 'decimals' => \App\Services\VesselEvidence::DECIMALS['me_nm'], 'fuel' => $meType, 'chart' => $ev['months']['me_nm'],
                     'value' => $meNm($h['rates']), 'split' => $meSplit($h['rates']['per_nm'], $hsdVessel),
                     'help' => 'BBM mesin utama (MFO dan HSD) dibagi jarak, dari laporan yang BBM dan jaraknya sah. Rinciannya tertulis di bawah angka.'],
-                'mfo_24h' => ['label' => 'MFO per 24 jam layar', 'unit' => 'L', 'decimals' => 0, 'fuel' => 'mfo', 'chart' => $noMfo ? null : $ev['months']['mfo_24h'],
+                'mfo_24h' => ['label' => 'MFO per 24 jam layar', 'unit' => 'L', 'decimals' => \App\Services\VesselEvidence::DECIMALS['mfo_24h'], 'fuel' => 'mfo', 'chart' => $noMfo ? null : $ev['months']['mfo_24h'],
                     'value' => $rateNum($h['rates']['per_24h']['mfo'], 'mfo-24h'), 'split' => $engineParts($h['rates']['per_24h']['parts']),
                     'help' => 'MFO yang terpakai per 24 jam berlayar, dari laporan yang BBM dan jamnya sah. Hari ketika mesin utama berganti BBM tidak dihitung. Rincian per mesin (M/E, A/E, boiler) tertulis di bawah angka.'],
-                'hsd_day' => ['label' => 'HSD per hari', 'unit' => 'L', 'decimals' => 0, 'fuel' => 'hsd', 'chart' => $ev['months']['hsd_day'],
-                    'value' => $rateNum($h['rates']['per_day']['hsd'], 'hsd-day'), 'split' => $engineParts($h['rates']['per_day']['parts']),
-                    'help' => 'HSD mesin bantu (A/E, boiler, genset) dibagi jumlah laporan. Mesin bantu menyala terus, jadi dihitung per hari. HSD mesin utama tidak ikut, karena sudah masuk BBM M/E per NM.'],
+                'hsd_day' => ['label' => 'HSD per hari', 'unit' => $hsdSources === [] ? '' : 'L', 'decimals' => \App\Services\VesselEvidence::DECIMALS['hsd_day'], 'fuel' => 'hsd', 'chart' => $ev['months']['hsd_day'],
+                    'value' => $rateNum($hsdSources === [] ? null : \App\Services\FuelRates::hsdDay($h['rates']['per_day'], $hsdSources), 'hsd-day'), 'split' => $hsdSplit,
+                    'help' => 'HSD mesin bantu (A/E, boiler, genset) dibagi jumlah laporan. Mesin bantu menyala terus, jadi dihitung per hari. HSD mesin utama tidak ikut, karena sudah masuk BBM M/E per NM. Sumber yang dihitung bisa dipilih di atas grafik HSD per hari.'],
             ];
             if ($hsdVessel) {
                 unset($metrics['mfo_24h']);
@@ -417,7 +437,8 @@
                 return $parts;
             };
             $withChart = array_filter($metrics, fn ($metric) => $metric['chart'] !== null);
-            $selected = array_key_first(array_filter($withChart, fn ($metric) => $metric['chart']['signals'] !== [])) ?? array_key_first($withChart) ?? 'me_nm';
+            $selected = $hsdSources !== null ? 'hsd_day'
+                : (array_key_first(array_filter($withChart, fn ($metric) => $metric['chart']['signals'] !== [])) ?? array_key_first($withChart) ?? 'me_nm');
             // Arti garis rata-rata tiap grafik: angka kartu, jumlah ÷ jumlah sepanjang periode, bukan rata-rata angka bulanan.
             $rateAll = $h['rates'];
             $sameEachMonth = ' Titik bulanan memakai rumus yang sama, hanya dari laporan bulan itu.';
@@ -426,7 +447,9 @@
                     .$fmt($rateAll['per_nm']['me_hsd_l'], 0).' L HSD mesin utama) ÷ '.$fmt($rateAll['per_nm']['me_miles']).' NM dari '.$rateAll['per_nm']['me_reports'].' laporan.'.$sameEachMonth,
                 'mfo_24h' => 'Rata-rata periode '.$fmt($rateAll['per_24h']['mfo'], 0).' L = angka di kartu: '.$fmt($rateAll['per_24h']['mfo_l'], 0).' L MFO ÷ '
                     .$fmt($rateAll['per_24h']['hours']).' jam layar × 24, dari '.$rateAll['per_24h']['reports'].' laporan.'.$sameEachMonth,
-                'hsd_day' => 'Rata-rata periode '.$fmt($rateAll['per_day']['hsd'], 0).' L = angka di kartu: '.$fmt($rateAll['per_day']['hsd_l'], 0).' L HSD mesin bantu ÷ '
+                'hsd_day' => 'Rata-rata periode '.$fmt(\App\Services\FuelRates::hsdDay($rateAll['per_day'], $hsdSources), 0).' L = angka di kartu: '
+                    .$fmt($hsdSources === null ? $rateAll['per_day']['hsd_l'] : array_sum($hsdParts($rateAll['per_day']['parts_l'])), 0)
+                    .' L HSD '.($hsdSources === null ? 'mesin bantu' : implode(' dan ', array_map(fn ($source) => \App\Services\FuelRates::HSD_SOURCES[$source], $hsdChosen))).' ÷ '
                     .$rateAll['per_day']['reports'].' laporan (satu laporan dihitung satu hari).'.$sameEachMonth,
             ];
             // Tabel per bulan: aturan yang sama dengan grafik (bulan tanpa laporan sah tidak dihitung).
@@ -434,7 +457,7 @@
             $monthValue = static fn (string $metric, array $rates) => match ($metric) {
                 'me_nm' => $rates['per_nm']['me_reports'] >= \App\Services\VesselEvidence::MIN_MONTH_REPORTS ? $rates['per_nm']['me'] : null,
                 'mfo_24h' => $enough($rates['per_24h']) ? $rates['per_24h']['mfo'] : null,
-                default => $enough($rates['per_day']) ? $rates['per_day']['hsd'] : null,
+                default => $enough($rates['per_day']) && $hsdSources !== [] ? \App\Services\FuelRates::hsdDay($rates['per_day'], $hsdSources) : null,
             };
             $arrow = ['atas' => 'M12 5l8 13H4z', 'bawah' => 'M12 19l8-13H4z'];
             // Bulan yang tidak dihitung: kurang laporan sah (berapa dari berapa), atau tidak ada laporan di laut sama sekali.
@@ -465,12 +488,12 @@
                                     <strong>Kecepatan {{ $fmt($h['speed'], 2) }} knot</strong>. Ini kecepatan jelajah, yaitu nilai tengah speed dari {{ count($h['speed_values']) }} laporan berlayar 20–25 jam: {{ $middle($h['speed_values']) }}.
                                 @endif
                                 Hari berangkat dan tiba tidak dihitung, karena laporannya pendek dan kapal masih bermanuver. Angka ini juga dipakai sebagai kecepatan normal di simulasi. Kecepatan tiap pelayaran ada di tabel rute.</li>
-                            <li data-pattern-check><strong>Pola angka kru:</strong> @if($pattern)
-                                    {{ $patternText }}
+                            <li data-pattern-check><strong>Angka BBM M/E tetap:</strong> @if($pattern)
+                                    {{ $patternText }} <a class="font-medium text-red-700 underline" href="{{ route('report.analysis.checks', ['vessel_id' => $vesselId] + $period) }}#angka-kru">Lihat laporan aslinya di Pemeriksaan data</a>
                                 @elseif($ev['full_days'] < \App\Services\VesselEvidence::MIN_FULL_DAYS)
                                     Belum bisa diperiksa, karena laporan berlayar 20–25 jam baru {{ $ev['full_days'] }} (perlu {{ \App\Services\VesselEvidence::MIN_FULL_DAYS }}).
                                 @else
-                                    Kru tidak menulis BBM M/E dengan angka tetap. Yang diperiksa {{ $ev['full_days'] }} laporan berlayar 20–25 jam, per jam, per hari, dan per NM.
+                                    Tidak ditemukan. Yang diperiksa {{ $ev['full_days'] }} laporan berlayar 20–25 jam, per jam, per hari, dan per NM.
                                 @endif</li>
                         </ul>
                     </details>
@@ -579,9 +602,9 @@
                     <details class="relative" data-calc="fuel">
                         <summary class="{{ $popoverSummary }}">Cara hitung</summary>
                         <ul class="{{ $popoverPanel }} space-y-2">
-                            @include('pages.partials.maritime_rate_calc', ['rates' => $h['rates'], 'meType' => $meType])
-                            <li><strong>Kisaran normal</strong> adalah pita di grafik yang menunjukkan naik-turun yang masih wajar bagi kapal ini. Batasnya rata-rata periode (angka di kartu) ± 2,66 × rata-rata selisih antarbulan (process behaviour chart). Bulan yang keluar dari pita, atau 8 bulan berturut-turut di satu sisi rata-rata, ditandai sebagai perubahan. Semua bulan yang punya laporan sah ikut dihitung, walaupun hanya 1 laporan. Pita baru bisa dibuat kalau ada sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan.</li>
-                            <li><strong>Arti bulan di luar kisaran.</strong> Setiap laporan berlayar 20–25 jam di bulan itu dibandingkan dengan hari kapal ini di bulan lain yang kecepatannya hampir sama (selisih paling banyak 0,5 knot, sedikitnya 3 hari pembanding). Kalau bedanya di bawah 5%, perubahan itu wajar karena kecepatannya. Kalau lebih, bulan itu disebut lebih boros atau lebih hemat. Untuk HSD per hari, pembandingnya hari dengan jumlah reefer yang sama. Kapal yang menulis BBM M/E dengan angka tetap dihitung dengan cara yang sama. Polanya disebut di Cara hitung bagian atas.</li>
+                            @include('pages.partials.maritime_rate_calc', ['rates' => $h['rates'], 'meType' => $meType, 'hsdSources' => $hsdSources])
+                            <li><strong>Kisaran normal</strong> adalah pita di grafik yang menunjukkan naik-turun yang masih wajar bagi kapal ini. Batasnya rata-rata periode (angka di kartu) ± 2,66 × rata-rata selisih antarbulan (process behaviour chart). Bulan yang keluar dari pita diberi titik oranye. Angka yang sama dengan batas pita, setelah dibulatkan seperti yang tampil, masih termasuk kisaran normal. Kalau 8 bulan berturut-turut ada di satu sisi rata-rata, kalimat di atas grafik menyebut sejak kapan angkanya naik atau turun. Titik bulan-bulan itu tetap berwarna biasa, karena angkanya masih di dalam pita. Semua bulan yang punya laporan sah ikut dihitung, walaupun hanya 1 laporan. Pita baru bisa dibuat kalau ada sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan.</li>
+                            <li><strong>Arti bulan di luar kisaran.</strong> Setiap laporan berlayar 20–25 jam di bulan itu dibandingkan dengan hari kapal ini di bulan lain yang kecepatannya hampir sama (selisih paling banyak 0,5 knot, sedikitnya 3 hari pembanding). Kalau bedanya di bawah 5%, perubahan itu wajar karena kecepatannya. Kalau lebih, bulan itu disebut lebih boros atau lebih hemat. Untuk HSD per hari, pembandingnya hari dengan jumlah reefer yang sama. Kapal yang BBM M/E-nya bernilai tetap dihitung dengan cara yang sama. Angka tetapnya disebut di Cara hitung bagian atas.</li>
                         </ul>
                     </details>
                 </div>
@@ -608,8 +631,8 @@
                             <span class="relative block h-9 w-full" data-sparkline>
                                 <svg aria-hidden="true" viewBox="0 0 1000 1000" preserveAspectRatio="none" class="absolute inset-0 h-full w-full overflow-visible"><path d="{{ $geo['line'] }}" fill="none" stroke="#9ca3af" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
                                 @foreach($chart['points'] as $i => $point)
-                                    @if($point['value'] !== null && (isset($chart['signals'][$point['month']]) || $i === $lastIndex))
-                                        <span aria-hidden="true" class="absolute h-[7px] w-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white" style="left: {{ ($geo['left'])($i) }}%; top: {{ ($geo['top'])($point['value']) }}%; background: {{ isset($chart['signals'][$point['month']]) ? '#b45309' : $colors[$metric['fuel']] }}"></span>
+                                    @if($point['value'] !== null && (isset($chart['outside'][$point['month']]) || $i === $lastIndex))
+                                        <span aria-hidden="true" class="absolute h-[7px] w-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white" style="left: {{ ($geo['left'])($i) }}%; top: {{ ($geo['top'])($point['value']) }}%; background: {{ isset($chart['outside'][$point['month']]) ? '#b45309' : $colors[$metric['fuel']] }}"></span>
                                     @endif
                                 @endforeach
                             </span>
@@ -617,6 +640,8 @@
                         <span class="flex flex-wrap gap-1.5">
                             @if($key === 'mfo_24h' && $noMfo)
                                 <span data-tile-status="none" class="text-xs leading-5 text-gray-600">Tidak ada MFO di laporan berlayar yang sah</span>
+                            @elseif($key === 'hsd_day' && $hsdSources === [])
+                                {{-- Rincian kartu sudah meminta memilih sumber; baris status tidak mengulanginya. --}}
                             @elseif($chart === null)
                                 <span data-tile-status="few" class="text-xs leading-5 text-gray-600" title="Kisaran normal baru bisa dibuat kalau ada sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan yang punya laporan sah.">Belum cukup bulan untuk dibandingkan</span>
                             @elseif($parts !== [])
@@ -651,6 +676,30 @@
                                 <button type="button" data-view-toggle="tabel" aria-pressed="false" class="min-h-[36px] rounded px-3.5 text-sm font-semibold text-gray-900">Tabel</button>
                             </div>
                         </div>
+                        @if($key === 'hsd_day')
+                            {{-- Sumber yang dihitung: setiap tombol mengirim pilihan baru (?hsd=), lalu kartu, grafik, kisaran, arti bulan, dan tabel HSD dihitung ulang di server. --}}
+                            <form method="GET" action="{{ route('report.analysis') }}" class="mt-3 flex flex-wrap items-center gap-1.5" aria-label="Sumber HSD per hari" data-hsd-filter>
+                                @foreach(array_filter(['vessel_id' => $vesselId, 'start_date' => $start, 'end_date' => $end, 'fleet' => $fleetFilter, 'sim_speed' => $sim['sim_speed'] ?? null, 'sim_route' => $sim['sim_route'] ?? null]) as $name => $value)
+                                    <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                                @endforeach
+                                <span class="mr-1 text-xs font-semibold text-gray-600">Sumber yang dihitung</span>
+                                @foreach(\App\Services\FuelRates::HSD_SOURCES as $source => $sourceName)
+                                    @php
+                                        $on = in_array($source, $hsdChosen, true);
+                                        $next = $on ? array_values(array_diff($hsdChosen, [$source])) : array_values(array_intersect(array_keys(\App\Services\FuelRates::HSD_SOURCES), [...$hsdChosen, $source]));
+                                        $sourceLitres = $fmt($h['rates']['per_day']['parts'][$source] ?? 0, 0);
+                                    @endphp
+                                    <button type="submit" name="hsd" value="{{ $next === [] ? 'none' : implode(',', $next) }}" aria-pressed="{{ $on ? 'true' : 'false' }}" data-hsd-source="{{ $source }}"
+                                            title="{{ ucfirst($sourceName) }}: {{ $sourceLitres }} L HSD per hari pada periode ini. {{ $on ? 'Tekan untuk tidak menghitungnya.' : 'Tekan untuk ikut menghitungnya.' }}"
+                                            class="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 text-sm font-semibold {{ $on ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-300 bg-white text-gray-700 hover:border-gray-500' }}">
+                                        @if($on)<svg aria-hidden="true" viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>@endif
+                                        {{ ucfirst($sourceName) }} <span class="font-normal tabular-nums {{ $on ? 'text-gray-300' : 'text-gray-500' }}">{{ $sourceLitres }} L</span>
+                                    </button>
+                                @endforeach
+                                @if(count($hsdChosen) < count(\App\Services\FuelRates::HSD_SOURCES))<a href="{{ route('report.analysis', array_filter(['vessel_id' => $vesselId, 'start_date' => $start, 'end_date' => $end, 'fleet' => $fleetFilter, 'sim_speed' => $sim['sim_speed'] ?? null, 'sim_route' => $sim['sim_route'] ?? null])) }}" data-hsd-all class="ml-1 text-sm font-semibold text-red-700 hover:underline">Pilih semua</a>@endif
+                                @if($hsdChosen !== [])<button type="submit" name="hsd" value="none" class="ml-1 text-sm font-semibold text-red-700 hover:underline">Kosongkan</button>@endif
+                            </form>
+                        @endif
                         <div data-view="grafik">
                             @if($chart)
                                 @php
@@ -666,7 +715,7 @@
                                     <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-0.5 w-4 rounded" style="background: {{ $color }}"></span>Per bulan</li>
                                     <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="w-4 border-t border-gray-500"></span>Rata-rata periode {{ $fmt($chart['center'], $metric['decimals']) }} {{ $metric['unit'] }}</li>
                                     <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2.5 w-4 rounded-sm" style="background: {{ $washes[$metric['fuel']] }}"></span>Kisaran normal kapal ini {{ $fmt(max(0, $chart['lower']), $metric['decimals']) }}–{{ $fmt($chart['upper'], $metric['decimals']) }} {{ $metric['unit'] }}</li>
-                                    @if($chart['signals'])<li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2.5 w-2.5 rounded-full" style="background: #b45309"></span>Bulan di luar kisaran normal</li>@endif
+                                    @if($chart['outside'])<li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-2.5 w-2.5 rounded-full" style="background: #b45309"></span>Bulan di luar kisaran normal</li>@endif
                                 </ul>
                                 <p class="mt-1.5 text-xs text-gray-600" data-center-explain title="{{ $centerExplain[$key] }}">Garis tengah adalah rata-rata seluruh periode, sama dengan angka di kartu. Setiap titik dihitung dengan cara yang sama, hanya dari laporan bulan itu.</p>
                                 <div class="relative mt-1.5 h-[312px]">
@@ -684,12 +733,13 @@
                                         @foreach($chart['points'] as $i => $point)
                                             @continue($point['value'] === null)
                                             @php
-                                                $signal = $chart['signals'][$point['month']] ?? null;
+                                                // Hanya bulan di luar pita (VesselEvidence::xmr outside). Deret 8 bulan di satu sisi diceritakan di kalimat grafik, titiknya tetap biasa.
+                                                $signal = $chart['outside'][$point['month']] ?? null;
                                                 // Bulan dengan kurang dari 5 laporan: titik kosong, supaya tidak terbaca setara bulan penuh.
                                                 $thinPoint = isset($monthRates[$point['month']]) && $eligible($key, $monthRates[$point['month']]['rates']) < 5;
                                             @endphp
-                                            <span data-point="{{ $point['month'] }}" data-value="{{ $fmt($point['value'], $metric['decimals'] + 1) }}"@if($thinPoint) data-thin @endif @if($signal) data-signal="{{ $signal }}" @endif
-                                                  title="{{ $monthName($point['month']) }}: {{ $fmt($point['value'], $metric['decimals']) }} {{ $metric['unit'] }}{{ $key === 'me_nm' && isset($monthRates[$point['month']]) ? ' ('.$meSplit($monthRates[$point['month']]['rates']['per_nm'], $hsdVessel).')' : '' }}{{ $key !== 'me_nm' && isset($monthRates[$point['month']]) && $engineParts($monthRates[$point['month']]['rates'][$key === 'mfo_24h' ? 'per_24h' : 'per_day']['parts']) !== '' ? ' ('.$engineParts($monthRates[$point['month']]['rates'][$key === 'mfo_24h' ? 'per_24h' : 'per_day']['parts']).')' : '' }}{{ isset($monthRates[$point['month']]) ? ' · dari '.$eligible($key, $monthRates[$point['month']]['rates']).' laporan' : '' }}{{ $signal ? ' · '.$meaningOf($key, $point['month'], $signal)['text'] : '' }}{{ $key === 'hsd_day' && isset($reefersByMonth[$point['month']]) ? ($reefersByMonth[$point['month']]['max'] > 0 ? ' · reefer rata-rata '.$fmt($reefersByMonth[$point['month']]['avg'], 0).', paling banyak '.$reefersByMonth[$point['month']]['max'] : ' · tanpa reefer') : '' }}"
+                                            <span data-point="{{ $point['month'] }}" data-value="{{ $fmt($point['value'], $metric['decimals'] + 1) }}"@if($thinPoint) data-thin @endif @if($signal) data-outside="{{ $signal }}" @endif
+                                                  title="{{ $monthName($point['month']) }}: {{ $fmt($point['value'], $metric['decimals']) }} {{ $metric['unit'] }}{{ $key === 'me_nm' && isset($monthRates[$point['month']]) ? ' ('.$meSplit($monthRates[$point['month']]['rates']['per_nm'], $hsdVessel).')' : '' }}{{ $key !== 'me_nm' && isset($monthRates[$point['month']]) && ($pointParts = $engineParts($key === 'mfo_24h' ? $monthRates[$point['month']]['rates']['per_24h']['parts'] : $hsdParts($monthRates[$point['month']]['rates']['per_day']['parts']))) !== '' ? ' ('.$pointParts.')' : '' }}{{ isset($monthRates[$point['month']]) ? ' · dari '.$eligible($key, $monthRates[$point['month']]['rates']).' laporan' : '' }}{{ $signal ? ' · '.$meaningOf($key, $point['month'], $signal)['text'] : '' }}{{ $key === 'hsd_day' && isset($reefersByMonth[$point['month']]) ? ($reefersByMonth[$point['month']]['max'] > 0 ? ' · reefer rata-rata '.$fmt($reefersByMonth[$point['month']]['avg'], 0).', paling banyak '.$reefersByMonth[$point['month']]['max'] : ' · tanpa reefer') : '' }}"
                                                   style="left: {{ ($geo['left'])($i) }}%; top: {{ ($geo['top'])($point['value']) }}%; {{ $thinPoint ? 'background: #fff; box-shadow: inset 0 0 0 2px '.($signal ? '#b45309' : $color) : 'background: '.($signal ? '#b45309' : $color) }}"
                                                   class="absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white {{ $signal ? 'h-3 w-3' : 'h-[9px] w-[9px]' }}"></span>
                                         @endforeach
@@ -720,6 +770,8 @@
                                 @endif
                             @elseif($key === 'mfo_24h' && $noMfo)
                                 <p class="mt-3 text-sm text-gray-600">Grafik MFO tidak ditampilkan, karena laporan berlayar kapal ini tidak berisi MFO.</p>
+                            @elseif($key === 'hsd_day' && $hsdSources === [])
+                                <p class="mt-3 text-sm text-gray-600">Tidak ada sumber HSD yang dipilih. Pilih A/E, boiler, atau genset untuk menghitung HSD per hari.</p>
                             @else
                                 <p class="mt-3 text-sm text-gray-600">Grafik bulanan belum bisa dibuat. Kisaran normal butuh sedikitnya {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan yang punya laporan sah. Perlebar rentang tanggal, atau lihat angkanya di Tabel.</p>
                             @endif
@@ -735,7 +787,7 @@
                                     @foreach($metrics as $key => $metric)
                                         @php
                                             $value = $monthValue($key, $month['rates']);
-                                            $signal = $metric['chart']['signals'][$month['month']] ?? null;
+                                            $signal = $metric['chart']['outside'][$month['month']] ?? null;
                                             $meaning = $signal ? $meaningOf($key, $month['month'], $signal) : null;
                                         @endphp
                                         <td class="p-2 text-right">@if($signal && $meaning['kind'] !== 'kecepatan')<span class="mr-1.5 rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">{{ $kindShort[$meaning['kind']] ?? $meaning['text'] }}</span>@endif{!! $value === null ? '<span class="text-xs text-gray-500">kurang data</span>' : e($fmt($value, $metric['decimals'])) !!}</td>
@@ -861,6 +913,11 @@
                         $single = $aeReefer['single'];
                         $doubles = array_filter($aeReefer['points'], fn ($point) => $point['ae'] >= 2);
                         $doubleHours = array_values(array_filter(array_column($doubles, 'parallel'), fn ($value) => $value !== null));
+                        $laneUnit = $lx(1) - $lx(0);
+                        $laneStacks = [];
+                        foreach ($aeReefer['points'] as $point) {
+                            $laneStacks[$point['ae'] >= 2 ? 2 : 1][$point['x']][] = $point;
+                        }
                         $lanes = [1 => ['name' => '1 A/E', 'note' => $single['reports'].' laporan'],
                             2 => ['name' => '2 A/E paralel', 'note' => count($doubles).' laporan'.($doubleHours !== [] ? ' · rata-rata '.$fmt(array_sum($doubleHours) / count($doubleHours)).' jam paralel' : '')]];
                     @endphp
@@ -874,33 +931,36 @@
                                     <span class="text-sm font-semibold text-gray-900">{{ $laneInfo['name'] }}</span>
                                     <span class="text-xs text-gray-600">{{ $laneInfo['note'] }}</span>
                                 </div>
-                                <div class="relative mb-7 h-12 rounded bg-gray-50">
-                                    @foreach($aeReefer['points'] as $i => $point)
-                                        @if(($point['ae'] >= 2 ? 2 : 1) === $lane)
-                                            @php $jitter = $point['x'] === $laneMax['max'] && $point['date'] === $laneMax['max_date'] ? 0 : (($i * 7919) % 7 - 3) * 5; @endphp
-                                            <span data-ae-dot="{{ $lane }}" data-x="{{ $point['x'] }}" title="{{ $day($point['date']) }}: {{ $point['x'] }} reefer, {{ $runningName($point['ae']) }}{{ $point['ae'] >= 2 && $point['parallel'] !== null ? ' '.$fmt($point['parallel']).' jam' : '' }}"
-                                                  class="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full" style="left: {{ $lx($point['x']) }}%; top: calc(50% + {{ $jitter }}px); {{ $lane === 2 ? 'background: '.$colors['hsd'].'; opacity: .6' : 'border: 1.5px solid '.$colors['hsd'].'; background: #fff' }}"></span>
-                                        @endif
-                                    @endforeach
-                                    @if($lane === 1 && $single['max'] > 0)
-                                        @php $nearEnd = $lx($single['max']) > 75; @endphp
-                                        <span class="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-gray-900" style="left: {{ $lx($single['max']) }}%"></span>
-                                        <span data-ae-max class="absolute -top-5 whitespace-nowrap text-xs font-semibold text-gray-900 {{ $nearEnd ? '-translate-x-full' : '' }}" style="left: {{ $lx($single['max']) }}%">Paling banyak tanpa paralel: {{ $single['max'] }} reefer ({{ $day($single['max_date']) }})</span>
-                                    @endif
-                                    @if($lane === 2 && $laneMax['max'] > 0)
+                                <div class="relative mb-7 rounded bg-gray-50 px-16 py-2">
+                                    {{-- Laporan dengan jumlah reefer yang sama ditumpuk dalam satu kotak (lebar ≤ 0,9 jarak antar-reefer), jadi setiap laporan tetap terlihat.
+                                         Tumpukan 0 reefer boleh melebar ke ruang kosong di kiri sumbu (kolom kanannya tetap di 0), supaya tidak menjadi satu kolom yang sangat tinggi. --}}
+                                    <div class="grid min-h-8 items-center">
+                                        @foreach($laneStacks[$lane] ?? [] as $x => $stack)
+                                            <div class="col-start-1 row-start-1 flex flex-wrap content-center gap-px {{ $x === 0 ? 'justify-end' : 'justify-center' }}" style="{{ $x === 0
+                                                ? 'width: calc(3.75rem + 4px); margin-left: -3.75rem'
+                                                : 'width: min('.round(0.9 * $laneUnit, 2).'%, 7.5rem); margin-left: calc('.$lx($x).'% - min('.round(0.45 * $laneUnit, 2).'%, 3.75rem))' }}">
+                                                @foreach($stack as $point)
+                                                    @php $isMax = $point['x'] === $laneMax['max'] && $point['date'] === $laneMax['max_date']; @endphp
+                                                    <span data-ae-dot="{{ $lane }}" data-x="{{ $point['x'] }}" title="{{ $day($point['date']) }}: {{ $point['x'] }} reefer, {{ $runningName($point['ae']) }}{{ $point['ae'] >= 2 && $point['parallel'] !== null ? ' '.$fmt($point['parallel']).' jam' : '' }}"
+                                                          class="h-2 w-2 shrink-0 rounded-full" style="{{ $lane === 2 ? 'background: '.$colors['hsd'].'; opacity: .6' : 'border: 1.5px solid '.$colors['hsd'].'; background: #fff' }}{{ $isMax ? '; outline: 2px solid #111827; outline-offset: 2px; opacity: 1' : '' }}"></span>
+                                                @endforeach
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                    @if($laneMax['max'] > 0)
                                         @php $nearEnd = $lx($laneMax['max']) > 75; @endphp
-                                        <span class="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-gray-900" style="left: {{ $lx($laneMax['max']) }}%"></span>
-                                        <span data-ae-max2 class="absolute top-[calc(100%+6px)] whitespace-nowrap text-xs font-semibold text-gray-900 {{ $nearEnd ? '-translate-x-full' : '' }}" style="left: {{ $lx($laneMax['max']) }}%">Paling banyak saat paralel: {{ $laneMax['max'] }} reefer ({{ $day($laneMax['max_date']) }})</span>
+                                        <span {{ $lane === 1 ? 'data-ae-max' : 'data-ae-max2' }} class="absolute {{ $lane === 1 ? '-top-5' : 'top-[calc(100%+6px)]' }} whitespace-nowrap text-xs font-semibold text-gray-900 {{ $nearEnd ? '-translate-x-full' : '' }}" style="left: calc(4rem + (100% - 8rem) * {{ $lx($laneMax['max']) / 100 }})">Paling banyak {{ $lane === 1 ? 'tanpa paralel' : 'saat paralel' }}: {{ $laneMax['max'] }} reefer ({{ $day($laneMax['max_date']) }})</span>
                                     @endif
                                 </div>
                             @endforeach
                             <div></div>
-                            <div class="relative h-9">
-                                @foreach($laneX['ticks'] as $tick)
+                            <div class="px-16"><div class="relative h-9">
+                                {{-- Reefer selalu bilangan bulat: tick 0,5 tidak ditulis (dulu tampil "0 1 1 2 2"). --}}
+                                @foreach(array_filter($laneX['ticks'], fn ($tick) => fmod($tick, 1) == 0) as $tick)
                                     <span aria-hidden="true" class="absolute top-1 -translate-x-1/2 text-xs tabular-nums text-gray-600" style="left: {{ $lx($tick) }}%">{{ $fmt($tick, 0) }}</span>
                                 @endforeach
                                 <span aria-hidden="true" data-axis="lanes-x" class="absolute left-1/2 top-5 -translate-x-1/2 whitespace-nowrap text-xs text-gray-600">Jumlah reefer per laporan</span>
-                            </div>
+                            </div></div>
                         </div>
                         <table class="sr-only">
                             <caption>A/E yang jalan per kelompok jumlah reefer</caption>
@@ -986,7 +1046,7 @@
                                     <p>Ada {{ $extra['long'] }} hari ketika 2 A/E beroperasi sepanjang hari. Namun, belum cukup data untuk membandingkannya dengan hari ketika hanya 1 A/E beroperasi dan jumlah reefer yang dibawa relatif sama.</p>
                                 @else
                                     <p class="font-semibold">{{ $title }}</p>
-                                    <p>{{ $extra['reports'] > 1 ? 'Dalam '.$extra['reports'].' hari, k' : 'K' }}apal menggunakan 2 A/E secara bersamaan selama minimal {{ $hours }} jam saat {{ $reeferText }}. Sebagai perbandingan, {{ $extra['limit'] > 0 ? 'kapal pernah membawa '.$extra['limit'].' reefer hanya dengan 1 A/E' : 'kapal juga pernah berlayar tanpa reefer hanya dengan 1 A/E' }}.</p>
+                                    <p>{{ $extra['date'] !== null ? 'Pada '.$day($extra['date']).', kapal menggunakan 2 A/E secara bersamaan selama '.$fmt($extra['parallel_hours'], fmod($extra['parallel_hours'], 1) == 0 ? 0 : 1).' jam' : 'Dalam '.$extra['reports'].' hari, kapal menggunakan 2 A/E secara bersamaan selama minimal '.$hours.' jam' }} saat {{ $reeferText }}. Sebagai perbandingan, {{ $extra['limit'] > 0 ? 'kapal pernah membawa '.$extra['limit'].' reefer hanya dengan 1 A/E' : 'kapal juga pernah berlayar tanpa reefer hanya dengan 1 A/E' }}.</p>
                                     <ul class="list-disc pl-5">
                                         <li>2 A/E: {{ $fmt($extra['fuel'], 0) }} L HSD per hari</li>
                                         <li>1 A/E, jumlah reefer relatif sama: {{ $fmt($extra['base'], 0) }} L HSD per hari</li>
@@ -1107,7 +1167,7 @@
                     $base = $trip($normal['speed']);
                     $now = $simOn ? $trip($typed) : $base;
                     $atNormal = ! $simOn || $isNormal($typed);
-                    $simLink = fn (array $query) => route('report.analysis', ['vessel_id' => $vesselId] + $period + array_filter(['fleet' => $fleetFilter]) + $query).'#simulasi';
+                    $simLink = fn (array $query) => route('report.analysis', ['vessel_id' => $vesselId] + $period + array_filter(['fleet' => $fleetFilter, 'hsd' => $hsdParam]) + $query).'#simulasi';
                     $signed = static fn (float $value, int $decimals) => (($rounded = round($value, $decimals)) > 0 ? '+' : ($rounded < 0 ? '−' : '')).$fmt(abs($rounded), $decimals);
                     // Jenis BBM yang hampir tidak dipakai pada pelayaran rute ini (kurang dari 1 L) tidak ditampilkan.
                     $fuels = array_filter(['mfo' => 'MFO', 'hsd' => 'HSD'], fn ($fuel) => $base[$fuel] >= 1, ARRAY_FILTER_USE_KEY);
@@ -1143,6 +1203,7 @@
                                     <input type="hidden" name="start_date" value="{{ $start }}">
                                     <input type="hidden" name="end_date" value="{{ $end }}">
                                     @if($fleetFilter)<input type="hidden" name="fleet" value="{{ $fleetFilter }}">@endif
+                                    @if($hsdParam)<input type="hidden" name="hsd" value="{{ $hsdParam }}">@endif
                                     @if($simOn)<input type="hidden" name="sim_speed" value="{{ $speedValue($typed) }}">@endif
                                     <label class="sr-only" for="sim-route">Rute lain</label>
                                     <select id="sim-route" name="sim_route" required class="h-10 max-w-[26rem] rounded border border-gray-300 bg-white px-2 text-sm text-gray-800">
@@ -1168,6 +1229,7 @@
                             <input type="hidden" name="start_date" value="{{ $start }}">
                             <input type="hidden" name="end_date" value="{{ $end }}">
                             @if($fleetFilter)<input type="hidden" name="fleet" value="{{ $fleetFilter }}">@endif
+                            @if($hsdParam)<input type="hidden" name="hsd" value="{{ $hsdParam }}">@endif
                             <input type="hidden" name="sim_route" value="{{ $selectedKey }}">
                             <label class="sr-only" for="sim-speed">Kecepatan lain (knot)</label>
                             <input id="sim-speed" type="number" name="sim_speed" step="0.1" min="1" max="25" required value="{{ $sim['sim_speed'] ?? '' }}" placeholder="lain"
@@ -1365,7 +1427,7 @@
                         <span>Rute</span>
                         <span class="text-right">{!! $dot($meType) !!}M/E per NM</span>
                         <span class="text-right">{!! $dot('mfo') !!}MFO per 24 jam layar</span>
-                        <span class="text-right">{!! $dot('hsd') !!}HSD per hari</span>
+                        <span class="text-right">{!! $dot('hsd') !!}HSD per hari @if($hsdSources !== null)<span class="block font-normal" data-route-hsd-all title="Pilihan sumber HSD hanya berlaku untuk kartu dan grafik HSD per hari.">semua sumber</span>@endif</span>
                         <span class="text-right">Hari</span>
                         <span class="text-right">Jarak (NM)</span>
                         <span class="text-right">Kecepatan (knot)</span>
@@ -1415,7 +1477,7 @@
                                         @if($eligible->contains('fuel_ok', false))
                                             <li><strong>Tidak dipakai untuk nilai tengah BBM:</strong> {{ $eligible->reject(fn ($passage) => $passage['fuel_ok'])->map(fn ($passage) => $day($passage['start']))->implode(', ') }}, karena ada laporan yang BBM-nya tidak sah (lihat catatan laporannya). Hari dan jaraknya tetap dipakai.</li>
                                         @endif
-                                        @include('pages.partials.maritime_rate_calc', ['rates' => $route['rates'], 'meType' => $meType])
+                                        @include('pages.partials.maritime_rate_calc', ['rates' => $route['rates'], 'meType' => $meType, 'hsdSources' => null])
                                     </ul>
                                 </details>
                                 <p class="mb-3 text-xs"><a class="font-semibold text-red-700 underline" href="{{ route('report.analysis.checks', ['vessel_id' => $vesselId] + $period + ['route_key' => $route['origin'].'|'.$route['destination']]) }}">Lihat anomali rute ini</a></p>
@@ -1543,6 +1605,8 @@
                 // Pilihan tampilan dan posisi gulir diingat per kapal dan tanggal (tab ini saja), supaya kembali dari halaman lain
                 // tidak mulai dari awal. Hanya pilihan tampilan: angkanya tetap dari server.
                 var params = new URLSearchParams(location.search);
+                // Ganti sumber HSD tetap di kartu dan posisi gulir yang sama.
+                params.delete('hsd');
                 params.sort();
                 var stateKey = 'maritim:' + params.toString();
                 var saved = {};
@@ -1553,14 +1617,24 @@
                 if (savedView) { savedView.click(); }
                 if (more && saved.more) { more.click(); }
                 if (!location.hash && saved.y) { window.scrollTo(0, saved.y); }
-                window.addEventListener('pagehide', function () {
+                // Disimpan saat meninggalkan halaman: lewat pagehide, atau oleh navigasi tanpa muat ulang (maritime_soft_nav) sebelum isi
+                // halaman diganti. Kunci dari URL saat disimpan; satu pendengar pagehide saja walau skrip ini dijalankan ulang.
+                window.maritimeSaveView = function (fromUrl) {
+                    var now = new URL(fromUrl || location.href).searchParams;
+                    now.delete('hsd');
+                    now.sort();
                     var tile = document.querySelector('[data-tile][aria-pressed="true"]');
                     var view = document.querySelector('[data-view-toggle][aria-pressed="true"]');
+                    var moreNow = document.querySelector('[data-more-routes]');
                     try {
-                        sessionStorage.setItem(stateKey, JSON.stringify({ tile: tile && tile.dataset.tile, view: view && view.dataset.viewToggle,
-                            more: !!more && more.getAttribute('aria-expanded') === 'true', y: window.scrollY }));
+                        sessionStorage.setItem('maritim:' + now.toString(), JSON.stringify({ tile: tile && tile.dataset.tile, view: view && view.dataset.viewToggle,
+                            more: !!moreNow && moreNow.getAttribute('aria-expanded') === 'true', y: window.scrollY }));
                     } catch (e) { /* penyimpanan browser mati: halaman tetap jalan tanpa mengingat */ }
-                });
+                };
+                if (!window.maritimeSaveBound) {
+                    window.maritimeSaveBound = true;
+                    window.addEventListener('pagehide', function () { if (window.maritimeSaveView) { window.maritimeSaveView(); } });
+                }
             })();
 
             function openApplyBaselineModal() {
@@ -1575,11 +1649,14 @@
                     modal.classList.add('hidden');
                 }
             }
-            document.addEventListener('keydown', function (e) {
-                if (e.key === 'Escape') {
-                    closeApplyBaselineModal();
-                }
-            });
+            if (!window.maritimeEscapeBound) {
+                window.maritimeEscapeBound = true;
+                document.addEventListener('keydown', function (e) {
+                    if (e.key === 'Escape') {
+                        closeApplyBaselineModal();
+                    }
+                });
+            }
         </script>
 
         @can('admin-access')
@@ -1746,4 +1823,5 @@
     @endif
 </div>
 @include('pages.partials.maritime_page_styles')
+@include('pages.partials.maritime_soft_nav')
 @endsection

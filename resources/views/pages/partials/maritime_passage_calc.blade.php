@@ -23,9 +23,9 @@
     @endforeach
     <li><strong>Kecepatan</strong>
         @if($speedRows->count() === 1)
-            diambil dari speed yang ditulis kru di 1 laporan: {{ $fmt($passage['speed'], 2) }} knot.
+            diambil dari speed yang tertulis di 1 laporan: {{ $fmt($passage['speed'], 2) }} knot.
         @elseif($passage['speed'] !== null)
-            adalah rata-rata speed yang ditulis kru di {{ $speedRows->count() }} laporan:
+            adalah rata-rata speed yang tertulis di {{ $speedRows->count() }} laporan:
             @if($speedRows->count() <= 8)
                 ({{ $speedRows->map(fn ($row) => $fmt($row['speed_used'], 2))->implode(' + ') }}) ÷ {{ $speedRows->count() }} = {{ $fmt($passage['speed'], 2) }} knot.
             @else

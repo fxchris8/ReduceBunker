@@ -33,32 +33,32 @@ final class VesselEvidence
 
     public const PERMUTATIONS = 999;
 
+    /** Desimal tiap angka bulanan di halaman. Kisaran normal dibandingkan pada ketelitian ini, jadi angka yang tampil sama dengan batasnya tetap normal. */
+    public const DECIMALS = ["me_nm" => 1, "mfo_24h" => 0, "hsd_day" => 0];
+
     /** Pelayaran lebih pendek dari ini (jam layar sah) tidak ikut beda antar-rute: BBM-nya banyak manuver, jadi L/NM tidak mewakili. */
     public const MIN_PASSAGE_HOURS = 6;
 
-    /** @param  array  $vessel  hasil VesselPassages::forVessel() */
-    public static function of(array $vessel): array
+    /**
+     * @param  array  $vessel  hasil VesselPassages::forVessel()
+     * @param  ?list<string>  $hsd  sumber HSD per hari yang dihitung (FuelRates::HSD_SOURCES); null = semua
+     */
+    public static function of(array $vessel, ?array $hsd = null): array
     {
         $fuel = FuelRates::meFuel($vessel["headline"]["rates"]);
         $rows = $vessel["sea_rows"];
         $seed = crc32((string) ($rows[0]["vessel_id"] ?? ""));
 
         $patterns = self::patterns($rows, $fuel);
-        $months = self::months($vessel["months"], $vessel["headline"]["rates"]);
+        $months = self::months($vessel["months"], $vessel["headline"]["rates"], $hsd);
 
         return [
             "me_fuel" => $fuel,
             "patterns" => $patterns,
             // Hari yang diperiksa pola angkanya; di bawah MIN_FULL_DAYS halaman menyebut "belum cukup", bukan "tidak ada pola".
-            "full_days" => count(
-                array_filter(
-                    $rows,
-                    fn($row) => self::fullDay($row) &&
-                        FuelRates::mainly($row, $fuel),
-                ),
-            ),
+            "full_days" => count(self::checkedRows($rows, $fuel)),
             "months" => $months,
-            "meanings" => self::meanings($rows, $months),
+            "meanings" => self::meanings($rows, $months, $hsd),
             "routes" => self::routes($vessel["routes"], $seed),
             "reefer" => self::reefer($rows, $seed),
             "ae_reefer" => self::aeByReefer($rows),
@@ -68,67 +68,70 @@ final class VesselEvidence
         ];
     }
 
+    /** Selisih paling banyak dari angka tetap kru: 0,5 L per jam (kru membulatkan liter), atau 2% per NM. */
+    public const PATTERN_HOUR_TOLERANCE = 0.5;
+
+    public const PATTERN_NM_TOLERANCE = 0.02;
+
+    /** Laporan yang diperiksa pola angkanya: berlayar 20–25 jam dengan BBM dan jam sah, mesin utama terutama memakai $fuel. */
+    public static function checkedRows(array $rows, string $fuel): array
+    {
+        return array_values(
+            array_filter(
+                $rows,
+                fn($row) => self::fullDay($row) && FuelRates::mainly($row, $fuel),
+            ),
+        );
+    }
+
     /**
-     * BBM M/E yang ditulis tetap pada hari berlayar penuh yang mesin utamanya memakai jenis BBM itu: per jam, per hari, atau sebanding jarak
-     * (±2% dari nilai tengah L/NM).
+     * BBM M/E yang ditulis tetap pada laporan yang diperiksa (checkedRows): per jam (angka per jam tersering sampai 0,1 L, cocok bila
+     * selisihnya paling banyak PATTERN_HOUR_TOLERANCE), per hari (liter yang sama persis), atau sebanding jarak (±PATTERN_NM_TOLERANCE
+     * dari nilai tengah L/NM). Laporan cocok atau tidak ditentukan patternMatches(), sama untuk halaman kapal dan Pemeriksaan data.
      *
-     * @return list<array{code: string, share: float, value: float, days: int}> dari yang paling kuat
+     * low/high: BBM per satuan (perUnit) terendah dan tertinggi di laporan yang cocok. speed: kisaran speed sah di laporan yang cocok,
+     * pembanding yang menunjukkan BBM tetap walaupun kecepatan berubah (null bila tidak ada speed sah).
+     *
+     * @return list<array{code: string, share: float, value: float, days: int, matched: int, low: float, high: float,
+     *     speed: ?array{low: float, high: float, reports: int}}> dari yang paling kuat
      */
     public static function patterns(array $rows, string $fuel): array
     {
         $key = "fuel_me_" . $fuel;
-        $full = array_values(
-            array_filter(
-                $rows,
-                fn($row) => self::fullDay($row) &&
-                    FuelRates::mainly($row, $fuel),
-            ),
-        );
+        $full = self::checkedRows($rows, $fuel);
         if (count($full) < self::MIN_FULL_DAYS) {
             return [];
         }
-        $found = [];
-        foreach (
-            [
-                "per_jam" => fn($row) => round($row[$key] / $row["hours"]),
-                "per_hari" => fn($row) => round($row[$key]),
-            ]
-            as $code => $value
-        ) {
-            [$mode, $share] = self::mode(array_map($value, $full));
-            if ($share >= self::FIXED_SHARE) {
-                $found[] = [
-                    "code" => $code,
-                    "share" => $share,
-                    "value" => $mode,
-                    "days" => count($full),
-                ];
-            }
-        }
-        $perNm = array_map(
-            fn($row) => $row[$key] / $row["nm"],
-            array_values(
-                array_filter(
-                    $full,
-                    fn($row) => $row["distance_ok"] && $row["nm"] > 0,
-                ),
-            ),
+        $candidates = [
+            ["code" => "per_jam", "rows" => $full, "value" => self::mode(array_map(fn($row) => round($row[$key] / $row["hours"], 1), $full))[0]],
+            ["code" => "per_hari", "rows" => $full, "value" => self::mode(array_map(fn($row) => round($row[$key]), $full))[0]],
+        ];
+        $byNm = array_values(
+            array_filter($full, fn($row) => $row["distance_ok"] && $row["nm"] > 0),
         );
-        if (count($perNm) >= self::MIN_FULL_DAYS) {
-            $median = self::median($perNm);
-            $share =
-                count(
-                    array_filter(
-                        $perNm,
-                        fn($value) => abs($value / $median - 1) <= 0.02,
-                    ),
-                ) / count($perNm);
+        if (count($byNm) >= self::MIN_FULL_DAYS) {
+            $candidates[] = ["code" => "per_nm", "rows" => $byNm, "value" => self::median(array_map(fn($row) => $row[$key] / $row["nm"], $byNm))];
+        }
+        $found = [];
+        foreach ($candidates as $candidate) {
+            $matchedRows = array_filter(
+                $candidate["rows"],
+                fn($row) => self::patternMatches($row, $candidate, $fuel),
+            );
+            $matched = count($matchedRows);
+            $share = $matched / count($candidate["rows"]);
             if ($share >= self::FIXED_SHARE) {
+                $per = array_map(fn($row) => self::perUnit($row, $candidate["code"], $fuel), $matchedRows);
+                $speeds = array_filter(array_map(fn($row) => $row["speed_used"] ?? null, $matchedRows), fn($speed) => $speed > 0);
                 $found[] = [
-                    "code" => "per_nm",
+                    "code" => $candidate["code"],
                     "share" => $share,
-                    "value" => $median,
-                    "days" => count($perNm),
+                    "value" => (float) $candidate["value"],
+                    "days" => count($candidate["rows"]),
+                    "matched" => $matched,
+                    "low" => min($per),
+                    "high" => max($per),
+                    "speed" => $speeds === [] ? null : ["low" => (float) min($speeds), "high" => (float) max($speeds), "reports" => count($speeds)],
                 ];
             }
         }
@@ -137,16 +140,40 @@ final class VesselEvidence
         return $found;
     }
 
+    /** BBM M/E laporan ini dalam satuan pola: L per jam layar (per_jam), L per laporan (per_hari), atau L per NM (per_nm). */
+    public static function perUnit(array $row, string $code, string $fuel): float
+    {
+        $litres = $row["fuel_me_" . $fuel];
+
+        return match ($code) { "per_jam" => $litres / $row["hours"], "per_hari" => (float) $litres, default => $litres / $row["nm"] };
+    }
+
+    /** Laporan ini mengikuti angka tetap kru ($pattern dari patterns()). */
+    public static function patternMatches(array $row, array $pattern, string $fuel): bool
+    {
+        $litres = $row["fuel_me_" . $fuel];
+
+        return match ($pattern["code"]) {
+            "per_jam" => $row["hours"] > 0 &&
+                abs($litres / $row["hours"] - $pattern["value"]) <= self::PATTERN_HOUR_TOLERANCE,
+            "per_hari" => round($litres) == $pattern["value"],
+            default => $row["distance_ok"] &&
+                $row["nm"] > 0 &&
+                abs($litres / $row["nm"] / $pattern["value"] - 1) <= self::PATTERN_NM_TOLERANCE,
+        };
+    }
+
     /**
      * Process behaviour chart (XmR): batas = garis tengah ± 2,66 × rata-rata selisih bulan berurutan. Garis tengah = $center bila diberikan
      * (laju periode, sama dengan angka kartu), selain itu rata-rata angka bulanan. Sinyal: bulan di luar batas,
-     * atau 8 bulan berturut-turut di satu sisi garis tengah. outside = bulan sinyal yang memang di luar batas, supaya halaman tidak
-     * menyebut sinyal deret 8 bulan sebagai "di luar kisaran".
+     * atau 8 bulan berturut-turut di satu sisi garis tengah. outside = bulan sinyal yang memang di luar batas (side()), satu-satunya
+     * dasar tanda "di luar kisaran" di halaman; deret 8 bulan hanya diceritakan sebagai pergeseran (shifts()).
      *
      * @param  array<string, float>  $values  bulan (YYYY-MM) => angka, urut waktu
+     * @param  ?int  $decimals  ketelitian tampil angka ini (DECIMALS); null = angka apa adanya
      * @return ?array{center: float, lower: float, upper: float, signals: array<string, string>, outside: array<string, string>}
      */
-    public static function xmr(array $values, ?float $center = null): ?array
+    public static function xmr(array $values, ?float $center = null, ?int $decimals = null): ?array
     {
         if (count($values) < self::MIN_MONTHS) {
             return null;
@@ -163,9 +190,9 @@ final class VesselEvidence
         $outside = [];
         $run = [];
         foreach ($list as $i => $value) {
-            if ($value > $upper || $value < $lower) {
-                $signals[$months[$i]] = $outside[$months[$i]] =
-                    $value > $upper ? "atas" : "bawah";
+            $beyond = self::side($value, $lower, $upper, $decimals);
+            if ($beyond !== null) {
+                $signals[$months[$i]] = $outside[$months[$i]] = $beyond;
             }
             $side =
                 $value > $center ? "atas" : ($value < $center ? "bawah" : null);
@@ -187,19 +214,31 @@ final class VesselEvidence
     }
 
     /**
+     * Di sisi mana angka ini keluar dari kisaran [$lower, $upper]: "atas", "bawah", atau null bila di dalam. Kedua batas termasuk kisaran.
+     * Dengan $decimals, angka dan batas dibulatkan seperti yang tampil di halaman sebelum dibandingkan.
+     */
+    public static function side(float $value, float $lower, float $upper, ?int $decimals = null): ?string
+    {
+        [$value, $lower, $upper] = $decimals === null ? [$value, $lower, $upper] : [round($value, $decimals), round($lower, $decimals), round($upper, $decimals)];
+
+        return $value > $upper ? "atas" : ($value < $lower ? "bawah" : null);
+    }
+
+    /**
      * XmR tiga angka BBM per bulan; bulan tanpa laporan sah tidak dihitung (nilainya null). Garis tengah = laju periode yang sama dengan
      * angka kartu (jumlah ÷ jumlah sepanjang periode), bukan rata-rata angka bulanan, supaya grafik dan kartu menulis angka yang sama.
      *
      * @param  array  $months  VesselPassages::forVessel()['months']
      * @param  array  $rates  FuelRates::of() seluruh periode (angka kartu)
+     * @param  ?list<string>  $hsd  sumber HSD per hari (FuelRates::hsdDay); null = semua, [] = tidak ada grafik HSD
      * @return array{me_nm: ?array, mfo_24h: ?array, hsd_day: ?array}
      */
-    public static function months(array $months, array $rates): array
+    public static function months(array $months, array $rates, ?array $hsd = null): array
     {
         $center = [
             "me_nm" => $rates["per_nm"]["me"],
             "mfo_24h" => $rates["per_24h"]["mfo"],
-            "hsd_day" => $rates["per_day"]["hsd"],
+            "hsd_day" => FuelRates::hsdDay($rates["per_day"], $hsd),
         ];
         $enough = fn(array $block) => $block["reports"] >=
             self::MIN_MONTH_REPORTS;
@@ -212,11 +251,11 @@ final class VesselEvidence
                 ? $rates["per_24h"]["mfo"]
                 : null,
             "hsd_day" => fn(array $rates) => $enough($rates["per_day"])
-                ? $rates["per_day"]["hsd"]
+                ? FuelRates::hsdDay($rates["per_day"], $hsd)
                 : null,
         ];
-        $result = [];
-        foreach ($pick as $metric => $value) {
+        $result = $hsd === [] ? ["hsd_day" => null] : [];
+        foreach (array_diff_key($pick, $result) as $metric => $value) {
             $points = array_map(
                 fn(array $month) => [
                     "month" => $month["month"],
@@ -234,6 +273,7 @@ final class VesselEvidence
                     "month",
                 ),
                 $center[$metric],
+                self::DECIMALS[$metric],
             );
             $result[$metric] =
                 $xmr === null ? null : ["points" => $points] + $xmr;
@@ -286,7 +326,7 @@ final class VesselEvidence
      * @param  array  $charts  hasil months()
      * @return array<string, array<string, array{kind: string, pct: ?float, text: string}>>
      */
-    public static function meanings(array $rows, array $charts): array
+    public static function meanings(array $rows, array $charts, ?array $hsd = null): array
     {
         $result = [];
         foreach (array_filter($charts) as $metric => $chart) {
@@ -294,7 +334,7 @@ final class VesselEvidence
             foreach ($chart["outside"] ?? [] as $month => $side) {
                 $result[$metric][$month] =
                     $metric === "hsd_day"
-                        ? self::hsdMeaning($rows, $month, $side)
+                        ? self::hsdMeaning($rows, $month, $side, $hsd)
                         : self::rateMeaning($rows, $metric, $month, $side);
             }
         }
@@ -428,6 +468,7 @@ final class VesselEvidence
         array $rows,
         string $month,
         string $side,
+        ?array $hsd = null,
     ): array {
         // HSD per hari = HSD mesin bantu, jadi semua hari ber-HSD sah ikut, termasuk hari mesin utama ganti BBM.
         $days = array_filter(
@@ -445,7 +486,7 @@ final class VesselEvidence
         if ($inside === [] || $others === []) {
             return self::sparse($side);
         }
-        $aux = fn($row) => $row["fuel_hsd"] - $row["fuel_me_hsd"];
+        $aux = fn($row) => FuelRates::auxHsd($row, $hsd);
         [$most, $usualMost] = [
             max(array_column($inside, "reefers")),
             max(array_column($others, "reefers")),
@@ -904,7 +945,7 @@ final class VesselEvidence
      * $days = laporan berlayar 20–25 jam ber-HSD A/E sah.
      *
      * @return ?array{limit: int, long: int, short: int, reports: int, fuel: ?float, base: ?float, per_day: ?float, total: ?float,
-     *     pct: ?float, parallel_hours: ?float, reefers_min: ?int, reefers_max: ?int} null bila tidak ada hari 2 A/E dengan reefer ≤ $limit
+     *     pct: ?float, parallel_hours: ?float, reefers_min: ?int, reefers_max: ?int, date: ?string} null bila tidak ada hari 2 A/E dengan reefer ≤ $limit
      */
     private static function parallelExtra(array $days, ?int $limit): ?array
     {
@@ -969,6 +1010,8 @@ final class VesselEvidence
             "reefers_max" => $n
                 ? max(array_column($compared, "reefers"))
                 : null,
+            // Bila hanya satu hari, halaman menyebut tanggal dan jam paralelnya.
+            "date" => $n === 1 ? $compared[0]["date"] : null,
         ];
     }
 
@@ -1161,7 +1204,8 @@ final class VesselEvidence
         return $row["fuel_me_mfo"] + $row["fuel_me_hsd"];
     }
 
-    private static function fullDay(array $row): bool
+    /** Laporan berlayar 20–25 jam dalam periode, dengan BBM dan jam yang sah. */
+    public static function fullDay(array $row): bool
     {
         return $row["in_period"] &&
             $row["fuel_ok"] &&
