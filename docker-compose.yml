@@ -25,6 +25,21 @@ services:
       - traefik-net
     restart: unless-stopped
 
+  # Mengerjakan tombol "Perbarui Data Laporan" di Pemeriksaan data (antrean "maritime" di tabel jobs).
+  maritime-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: reducebunker_maritime_worker
+    user: "www-data:www-data"
+    working_dir: /var/www
+    command: php -d max_execution_time=0 artisan queue:work maritime --queue=maritime --sleep=2 --timeout=600 --tries=1 --max-time=3600
+    volumes:
+      - .:/var/www
+    networks:
+      - traefik-net
+    restart: unless-stopped
+
   nginx:
     image: nginx:latest
     container_name: reducebunker_nginx
