@@ -133,19 +133,19 @@
                                      class="inline-flex rounded-md border border-gray-200 bg-gray-50 p-0.5 font-medium text-[11px]">
                                     <button type="button"
                                             @click="sisterCardCategory = 'all'"
-                                            :class="sisterCardCategory === 'all' ? 'bg-white text-gray-800 shadow-2xs font-semibold' : 'text-gray-600 hover:text-gray-900'"
+                                            :class="sisterCardCategory === 'all' ? 'bg-white text-gray-800 shadow-sm font-semibold' : 'text-gray-600 hover:text-gray-900'"
                                             class="rounded px-2 py-0.5 transition">
                                         Semua
                                     </button>
                                     <button type="button"
                                             @click="sisterCardCategory = 'sister'"
-                                            :class="sisterCardCategory === 'sister' ? 'bg-white text-gray-800 shadow-2xs font-semibold' : 'text-gray-600 hover:text-gray-900'"
+                                            :class="sisterCardCategory === 'sister' ? 'bg-white text-gray-800 shadow-sm font-semibold' : 'text-gray-600 hover:text-gray-900'"
                                             class="rounded px-2 py-0.5 transition">
                                         Sister
                                     </button>
                                     <button type="button"
                                             @click="sisterCardCategory = 'non-sister'"
-                                            :class="sisterCardCategory === 'non-sister' ? 'bg-white text-gray-800 shadow-2xs font-semibold' : 'text-gray-600 hover:text-gray-900'"
+                                            :class="sisterCardCategory === 'non-sister' ? 'bg-white text-gray-800 shadow-sm font-semibold' : 'text-gray-600 hover:text-gray-900'"
                                             class="rounded px-2 py-0.5 transition">
                                         Non-Sister
                                     </button>
@@ -183,7 +183,7 @@
                                                 <h4 class="font-bold text-xs truncate"
                                                     :class="sType.is_non_sister ? 'text-amber-900' : (selectedSisterTypeId === sType.id ? 'text-blue-900' : 'text-gray-800')"
                                                     x-text="sType.name"></h4>
-                                                <span class="px-1.5 py-0.2 rounded text-[10px] font-semibold leading-4"
+                                                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold leading-4"
                                                       :class="sType.is_non_sister ? 'bg-amber-200/70 text-amber-900' : 'bg-blue-100 text-blue-700'"
                                                       x-text="sType.vessel_count"></span>
                                             </div>
@@ -252,7 +252,7 @@
                                                 <button type="button"
                                                         @click="openDailyModal(v.vessel_id)"
                                                         :class="v.has_data ? 'bg-white text-slate-800 border-slate-300 hover:border-blue-400 hover:text-blue-600' : 'bg-gray-100 text-gray-400 border-gray-200'"
-                                                        class="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold transition-colors shadow-2xs"
+                                                        class="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold transition-colors shadow-sm"
                                                         :title="v.vessel_name + (v.has_data ? ' (Klik untuk detail harian)' : ' (Belum ada laporan bulan ini)')">
                                                     <span class="h-1.5 w-1.5 rounded-full" :class="v.has_data ? 'bg-emerald-500' : 'bg-gray-300'"></span>
                                                     <span x-text="v.vessel_id"></span>
@@ -328,7 +328,7 @@
                                         <div class="flex flex-1 flex-col justify-between rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
                                             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2">
                                                 <div class="flex items-center gap-2">
-                                                    <span class="h-2.5 w-2.5 rounded-xs bg-amber-500"></span>
+                                                    <span class="h-2.5 w-2.5 rounded-sm bg-amber-500"></span>
                                                     <h5 class="text-sm font-semibold text-gray-800">
                                                         Konsumsi MFO per Kapal — <span x-text="selectedSisterType.name"></span>
                                                     </h5>
@@ -354,7 +354,7 @@
                                         <div class="flex flex-1 flex-col justify-between rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
                                             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2">
                                                 <div class="flex items-center gap-2">
-                                                    <span class="h-2.5 w-2.5 rounded-xs bg-blue-600"></span>
+                                                    <span class="h-2.5 w-2.5 rounded-sm bg-blue-600"></span>
                                                     <h5 class="text-sm font-semibold text-gray-800">
                                                         Konsumsi HSD per Kapal — <span x-text="selectedSisterType.name"></span>
                                                     </h5>
@@ -390,7 +390,7 @@
                                                     <button type="button"
                                                             @click="setSisterDetailMetric(mOpt.key)"
                                                             :class="sisterDetailMetric === mOpt.key
-                                                                ? 'bg-indigo-600 text-white font-bold shadow-2xs'
+                                                                ? 'bg-indigo-600 text-white font-bold shadow-sm'
                                                                 : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200 font-medium'"
                                                             class="px-2.5 py-1 text-[11px] rounded transition-colors"
                                                             x-text="mOpt.label">
@@ -430,10 +430,10 @@
                                                 </div>
                                                 <div class="flex items-center gap-3 text-[11px]">
                                                     <span class="inline-flex items-center gap-1 text-gray-600">
-                                                        <span class="h-2.5 w-2.5 rounded-xs bg-emerald-500"></span> &le; Rata-rata Grup
+                                                        <span class="h-2.5 w-2.5 rounded-sm bg-emerald-500"></span> &le; Rata-rata Grup
                                                     </span>
                                                     <span class="inline-flex items-center gap-1 text-gray-600">
-                                                        <span class="h-2.5 w-2.5 rounded-xs bg-rose-500"></span> &gt; Rata-rata Grup
+                                                        <span class="h-2.5 w-2.5 rounded-sm bg-rose-500"></span> &gt; Rata-rata Grup
                                                     </span>
                                                 </div>
                                             </div>
@@ -451,7 +451,7 @@
                                         <div class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
                                             <div class="flex items-center justify-between border-b border-gray-100 pb-2 mb-3">
                                                 <div class="flex items-center gap-2">
-                                                    <span class="h-2.5 w-2.5 rounded-xs bg-amber-500"></span>
+                                                    <span class="h-2.5 w-2.5 rounded-sm bg-amber-500"></span>
                                                     <h5 class="text-xs font-bold uppercase tracking-wider text-gray-700">
                                                         Proporsi MFO — <span x-text="selectedSisterType.name"></span>
                                                     </h5>
@@ -574,7 +574,7 @@
                                         <div class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
                                             <div class="flex items-center justify-between border-b border-gray-100 pb-2 mb-3">
                                                 <div class="flex items-center gap-2">
-                                                    <span class="h-2.5 w-2.5 rounded-xs bg-blue-600"></span>
+                                                    <span class="h-2.5 w-2.5 rounded-sm bg-blue-600"></span>
                                                     <h5 class="text-xs font-bold uppercase tracking-wider text-gray-700">
                                                         Proporsi HSD — <span x-text="selectedSisterType.name"></span>
                                                     </h5>
@@ -721,7 +721,7 @@
                                         </div>
                                     </div>
 
-                                    <div class="overflow-x-auto rounded-lg border border-gray-200 shadow-2xs">
+                                    <div class="overflow-x-auto rounded-lg border border-gray-200 shadow-sm">
                                         <table class="min-w-full divide-y divide-gray-200 text-xs">
                                             <thead class="bg-gray-50 text-[11px] font-semibold uppercase tracking-wider text-gray-600">
                                                 <tr>
@@ -768,7 +768,7 @@
                                                         <td class="px-3 py-2.5 text-right whitespace-nowrap bg-amber-50/20">
                                                             <div class="font-bold text-gray-900 tabular-nums" x-text="formatNumber(vessel.metrics.total_mfo)"></div>
                                                             <template x-if="vessel.deviations?.total_mfo !== null && vessel.deviations?.total_mfo !== undefined">
-                                                                <span class="inline-block rounded px-1.5 py-0.2 text-[10px] font-bold tabular-nums"
+                                                                <span class="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
                                                                       :class="getDeviationBadgeClass(vessel.deviations.total_mfo)"
                                                                       x-text="formatDeviation(vessel.deviations.total_mfo)"></span>
                                                             </template>
@@ -777,7 +777,7 @@
                                                         <td class="px-3 py-2.5 text-right whitespace-nowrap bg-blue-50/20">
                                                             <div class="font-bold text-gray-900 tabular-nums" x-text="formatNumber(vessel.metrics.total_hsd)"></div>
                                                             <template x-if="vessel.deviations?.total_hsd !== null && vessel.deviations?.total_hsd !== undefined">
-                                                                <span class="inline-block rounded px-1.5 py-0.2 text-[10px] font-bold tabular-nums"
+                                                                <span class="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
                                                                       :class="getDeviationBadgeClass(vessel.deviations.total_hsd)"
                                                                       x-text="formatDeviation(vessel.deviations.total_hsd)"></span>
                                                             </template>
@@ -790,7 +790,7 @@
                                                         <td class="px-3 py-2.5 text-right whitespace-nowrap bg-purple-50/20">
                                                             <div class="font-bold text-purple-950 tabular-nums" x-text="formatNumber(vessel.metrics.avg_me_per_hour)"></div>
                                                             <template x-if="vessel.deviations?.avg_me_per_hour !== null && vessel.deviations?.avg_me_per_hour !== undefined">
-                                                                <span class="inline-block rounded px-1.5 py-0.2 text-[10px] font-bold tabular-nums"
+                                                                <span class="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
                                                                       :class="getDeviationBadgeClass(vessel.deviations.avg_me_per_hour)"
                                                                       x-text="formatDeviation(vessel.deviations.avg_me_per_hour)"></span>
                                                             </template>
@@ -799,7 +799,7 @@
                                                         <td class="px-3 py-2.5 text-right whitespace-nowrap bg-emerald-50/20">
                                                             <div class="font-bold text-emerald-950 tabular-nums" x-text="formatNumber(vessel.metrics.avg_ae_per_day)"></div>
                                                             <template x-if="vessel.deviations?.avg_ae_per_day !== null && vessel.deviations?.avg_ae_per_day !== undefined">
-                                                                <span class="inline-block rounded px-1.5 py-0.2 text-[10px] font-bold tabular-nums"
+                                                                <span class="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
                                                                       :class="getDeviationBadgeClass(vessel.deviations.avg_ae_per_day)"
                                                                       x-text="formatDeviation(vessel.deviations.avg_ae_per_day)"></span>
                                                             </template>
@@ -808,7 +808,7 @@
                                                         <td class="px-3 py-2.5 text-right whitespace-nowrap bg-teal-50/20">
                                                             <div class="font-bold text-teal-950 tabular-nums" x-text="formatNumber(vessel.metrics.avg_l_nm)"></div>
                                                             <template x-if="vessel.deviations?.avg_l_nm !== null && vessel.deviations?.avg_l_nm !== undefined">
-                                                                <span class="inline-block rounded px-1.5 py-0.2 text-[10px] font-bold tabular-nums"
+                                                                <span class="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
                                                                       :class="getDeviationBadgeClass(vessel.deviations.avg_l_nm)"
                                                                       x-text="formatDeviation(vessel.deviations.avg_l_nm)"></span>
                                                             </template>

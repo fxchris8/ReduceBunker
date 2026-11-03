@@ -10,8 +10,6 @@
     <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    {{-- Tailwind sudah disusun (npm run build:css), bukan Play CDN yang menyusun CSS di browser setiap halaman dibuka.
-         Ditaruh terakhir, seperti <style> dari Play CDN, supaya tetap menang atas Font Awesome. --}}
     <link rel="stylesheet" href="{{ asset('css/tailwind.css') }}?v={{ filemtime(public_path('css/tailwind.css')) }}">
 </head>
 <body class="bg-gray-100">
