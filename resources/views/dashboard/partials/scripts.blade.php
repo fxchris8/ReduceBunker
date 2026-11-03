@@ -1214,15 +1214,6 @@
                             mode: 'index',
                             intersect: false,
                         },
-                        onClick: (e, elements, chart) => {
-                            if (elements && elements.length > 0) {
-                                const idx = elements[0].index;
-                                const vesselId = chart.data.labels[idx];
-                                if (vesselId) {
-                                    this.openDailyModal(vesselId);
-                                }
-                            }
-                        },
                         plugins: {
                             legend: { display: false },
                             tooltip: {
@@ -1320,15 +1311,6 @@
                         interaction: {
                             mode: 'index',
                             intersect: false,
-                        },
-                        onClick: (e, elements, chart) => {
-                            if (elements && elements.length > 0) {
-                                const idx = elements[0].index;
-                                const vesselId = chart.data.labels[idx];
-                                if (vesselId) {
-                                    this.openDailyModal(vesselId);
-                                }
-                            }
                         },
                         plugins: {
                             legend: { display: false },
@@ -1537,15 +1519,6 @@
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        onClick: (e, elements, chart) => {
-                            if (elements && elements.length > 0) {
-                                const idx = elements[0].index;
-                                const vesselId = chart.data.labels[idx];
-                                if (vesselId) {
-                                    this.openDailyModal(vesselId);
-                                }
-                            }
-                        },
                         plugins: {
                             legend: { display: false },
                             tooltip: {

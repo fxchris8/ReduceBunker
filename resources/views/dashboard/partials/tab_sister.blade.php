@@ -249,15 +249,13 @@
                                         <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
                                             <span class="text-[11px] font-medium text-slate-500">Anggota Kapal:</span>
                                             <template x-for="v in selectedSisterType.vessels" :key="v.vessel_id">
-                                                <button type="button"
-                                                        @click="openDailyModal(v.vessel_id)"
-                                                        :class="v.has_data ? 'bg-white text-slate-800 border-slate-300 hover:border-blue-400 hover:text-blue-600' : 'bg-gray-100 text-gray-400 border-gray-200'"
-                                                        class="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold transition-colors shadow-sm"
-                                                        :title="v.vessel_name + (v.has_data ? ' (Klik untuk detail harian)' : ' (Belum ada laporan bulan ini)')">
+                                                <div :class="v.has_data ? 'bg-white text-slate-800 border-slate-300' : 'bg-gray-100 text-gray-400 border-gray-200'"
+                                                     class="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold shadow-sm"
+                                                     :title="v.vessel_name + (v.has_data ? ' (Aktif)' : ' (Belum ada laporan bulan ini)')">
                                                     <span class="h-1.5 w-1.5 rounded-full" :class="v.has_data ? 'bg-emerald-500' : 'bg-gray-300'"></span>
                                                     <span x-text="v.vessel_id"></span>
                                                     <span class="text-[10px] font-normal text-slate-500 hidden sm:inline" x-text="'(' + v.vessel_name + ')'"></span>
-                                                </button>
+                                                </div>
                                             </template>
                                         </div>
                                     </div>
@@ -425,7 +423,7 @@
                                                         Komparasi Antar-Kapal <span x-text="selectedSisterType.name"></span> ({{ $reportMonthLabel }})
                                                     </h5>
                                                     <p class="text-[11px] text-gray-500">
-                                                        Perbandingan <span class="font-medium text-indigo-600" x-text="getMetricLabel(sisterDetailMetric)"></span> terhadap rata-rata grup sister (klik batang untuk detail harian)
+                                                        Perbandingan <span class="font-medium text-indigo-600" x-text="getMetricLabel(sisterDetailMetric)"></span> terhadap rata-rata grup sister
                                                     </p>
                                                 </div>
                                                 <div class="flex items-center gap-3 text-[11px]">
@@ -550,8 +548,7 @@
                                                     </thead>
                                                     <tbody class="divide-y divide-gray-50 text-gray-700">
                                                         <template x-for="v in selectedSisterType.vessels" :key="'mfo-prop-' + v.vessel_id">
-                                                            <tr @click="openDailyModal(v.vessel_id)"
-                                                                class="hover:bg-amber-50/40 cursor-pointer transition-colors">
+                                                            <tr class="hover:bg-amber-50/20 transition-colors">
                                                                 <td class="py-1.5 flex items-center gap-1.5 whitespace-nowrap">
                                                                     <span class="h-2 w-2 rounded-full shrink-0"
                                                                           :style="'background-color: ' + getPropComponentConfig(sisterSelectedMfoProp).color"></span>
@@ -686,8 +683,7 @@
                                                     </thead>
                                                     <tbody class="divide-y divide-gray-50 text-gray-700">
                                                         <template x-for="v in selectedSisterType.vessels" :key="'hsd-prop-' + v.vessel_id">
-                                                            <tr @click="openDailyModal(v.vessel_id)"
-                                                                class="hover:bg-blue-50/40 cursor-pointer transition-colors">
+                                                            <tr class="hover:bg-blue-50/20 transition-colors">
                                                                 <td class="py-1.5 flex items-center gap-1.5 whitespace-nowrap">
                                                                     <span class="h-2 w-2 rounded-full shrink-0"
                                                                           :style="'background-color: ' + getPropComponentConfig(sisterSelectedHsdProp).color"></span>
