@@ -6,11 +6,11 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Dashboard')</title>
     <link rel="icon" href="{{ asset('images/logo.svg') }}">
-    <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ asset('css/tailwind.css') }}?v={{ filemtime(public_path('css/tailwind.css')) }}">
 </head>
 <body class="bg-gray-100">
 
@@ -25,10 +25,15 @@
 
     <aside class="hidden md:flex fixed top-0 left-0 w-64 h-screen bg-gray-200 flex-col py-6 overflow-y-auto z-40">
         <!-- Logo -->
-        <div class="px-6 mb-10">
+        <div class="px-6 mb-8">
             <a href="{{ route('dashboard') }}" class="flex items-center gap-3 w-full overflow-hidden">
-                <img src="{{ asset('images/logo.svg') }}" alt="Logo" class="w-10 h-10 flex-shrink-0">
-                <span class="text-xl font-bold text-red-600 truncate">Bunker App</span>
+                <div class="w-10 h-10 rounded-xl bg-red-50 border border-red-100 flex items-center justify-center p-1.5 shrink-0 shadow-sm">
+                    <img src="{{ asset('images/spil_logo.svg') }}" alt="Logo SPIL" class="w-7 h-7 object-contain">
+                </div>
+                <div class="min-w-0">
+                    <span class="text-sm font-bold text-slate-900 block truncate">SPIL Fleet Portal</span>
+                    <span class="text-[11px] text-slate-500 block truncate font-medium">Bunker & Maritime</span>
+                </div>
             </a>
         </div>
 
@@ -48,6 +53,10 @@
                class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('po.planning') ? 'font-bold underline' : '' }}">
                <i class="fas fa-gas-pump"></i> Refueling Planning
             </a>
+            <a href="{{ route('report.analysis') }}"
+               class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('report.analysis*') ? 'font-bold underline' : '' }}">
+               <i class="fas fa-ship"></i> Maritime Report Analysis
+            </a>
             <a href="{{ route('fuel-baseline.index') }}"
                class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('fuel-baseline.index') ? 'font-bold underline' : '' }}">
                <i class="fas fa-gauge"></i> Baseline Management
@@ -55,6 +64,10 @@
             <a href="{{ route('po.baseline') }}"
                class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('po.baseline') ? 'font-bold underline' : '' }}">
                <i class="fas fa-balance-scale"></i> Baseline Analysis
+            </a>
+            <a href="{{ route('vessel-sisters.index') }}"
+               class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('vessel-sisters.*') ? 'font-bold underline' : '' }}">
+               <i class="fas fa-layer-group"></i> Vessel Sister Management
             </a>
             @can('admin-access')
             <a href="{{ route('users.index') }}"

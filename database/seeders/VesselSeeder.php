@@ -113,6 +113,6 @@ class VesselSeeder extends Seeder
             ['vessel_id' => 'TFL', 'vessel_name' => 'TELUK FLAMINGGO'],
         ];
 
-        DB::table('vessels')->insert($vessels);
+        DB::table('vessels')->insertOrIgnore($vessels);
     }
 }

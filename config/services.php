@@ -42,5 +42,13 @@ return [
         'dev_bypass_name' => env('SSO_DEV_BYPASS_NAME', 'Local Developer'),
         'dev_bypass_role' => env('SSO_DEV_BYPASS_ROLE', 'developer'),
     ],
+    'bunker_api' => [
+        'base_url' => rtrim((string) env('BUNKER_API_BASE_URL', 
+'http://nanika.spil.co.id:3021'), '/'),
+        'noon_departure_id' => (int) env('BUNKER_NOON_DEPARTURE_ID', 12),
+        'noon_arrival_id' => (int) env('BUNKER_NOON_ARRIVAL_ID', 13),
+        'sea_report_id' => (int) env('BUNKER_SEA_REPORT_ID', 16),
+        'port_report_id' => (int) env('BUNKER_PORT_REPORT_ID', 14),
+    ],
 
 ];

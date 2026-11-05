@@ -1,66 +1,105 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Bunker Optimization & Reduction
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Laravel dashboard untuk analisis konsumsi kapal, normalisasi histori voyage, forecast durasi/konsumsi, dan rekomendasi pembelian bahan bakar.
 
-## About Laravel
+## Menjalankan lokal
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+1. Salin `.env.example` menjadi `.env`, lalu isi kredensial SSO lokal.
+2. Jalankan `docker compose up -d --build`.
+3. Jalankan migrasi: `docker compose exec app php artisan migrate`.
+4. Untuk bootstrap dari export API lokal, letakkan keempat file JSON pada root project lalu jalankan:
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+   ```bash
+   docker compose exec app php artisan bunker:import-json
+   ```
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+   Default: `noon12.json` (Departure), `noon13.json` (Arrival), `bunker16.json` (At Sea), `bunker14.json` (In Port).
+   Bisa ditimpa satu per satu, misal `bunker:import-json --arrival=export_arrival.json`.
 
-## Learning Laravel
+   Untuk export histori JSON terbaru di root:
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+   ```bash
+   docker compose exec app php artisan bunker:import-json --noon="noon12 (1).json" --arrival="noon13 (1).json" --sea="bunker_sea (1).json" --port="bunker_port (1).json"
+   docker compose exec app php artisan bunker:rebuild-pairing
+   ```
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+   JSON, `.env`, dan `AGENT.md` sengaja tidak dilacak Git. Impor Excel sudah dihapus: format tanggal pada file Excel
+   berubah (ada sel serial numerik dan sel teks dalam satu kolom) dan tidak cocok dengan format API.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+5. Migrasi. Database aplikasi dan database pengujian terpisah, jadi keduanya harus dimigrasikan:
 
-## Laravel Sponsors
+   ```bash
+   docker compose exec app php artisan migrate
+   docker compose exec -e DB_DATABASE=bunker_test app php artisan migrate
+   ```
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+   Database pengujian `bunker_test` dibuat sekali dengan hak akses dari akun root MySQL.
 
-### Premium Partners
+6. Jalankan pengujian (semua di dalam container, tidak menyentuh database aplikasi):
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+   ```bash
+   docker compose exec app php artisan test
+   ```
 
-## Contributing
+   Setelah menambah migrasi baru, migrasikan `bunker_test` lebih dulu. Kalau tidak, pengujian gagal
+   dengan pesan "Unknown column" yang menyesatkan.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+7. Latih model:
 
-## Code of Conduct
+   ```bash
+   docker compose exec forecast python -c "import urllib.request; urllib.request.urlopen(urllib.request.Request('http://localhost:8000/train', method='POST')).read()"
+   ```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Aplikasi tersedia di `http://localhost:8080`. MySQL (`reducebunker_db`) dan CatBoost (`reducebunker_forecast`) berada dalam stack Docker Bunker yang sama. Data dan model disimpan di named volume.
 
-## Security Vulnerabilities
+## Alur data
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+- Arrival (`report_id=13`) dan Departure (`report_id=12`) dipasangkan secara kronologis per kapal terhadap seluruh histori tersimpan. Satu Departure tidak boleh dipakai dua Arrival, termasuk ketika diambil dalam batch berbeda. Selang waktu hanya kandidat, bukan bukti voyage sama; laporan yang hilang/rute berbeda masih perlu ditinjau. Departure terlambat/revisi memperbarui payload, konsumsi, dan speed voyage tanpa harus mengambil ulang Arrival.
+- Snapshot harian hanya satu per kapal/tanggal/sesi. Record ganda **tidak dijumlahkan**, termasuk RPM/load/jam/BBM. Untuk versi berbeda dipakai submit terbaru sementara, semua versi batch dipertahankan di payload, dan konflik ditandai pada analisis.
+- Parser JSON mempertahankan offset waktu lalu menyimpan jam lokal Jakarta. Tanggal tanpa jam stabil pada tengah malam **secara teknis**, tetapi ditandai bukan waktu kejadian terukur dan tidak dipakai membuat speed/durasi perjalanan. Tanggal kalender mustahil dihitung sebagai skipped, bukan digeser diam-diam. Respons error tanpa `data` array bukan sinkron kosong yang sukses.
+- File harian mengutamakan `report_date`/`reportdate` jika ada. Bila hanya ada `tanggal` submit, tanggal Jakarta adalah asumsi sementara, bukan tanggal periode yang sudah dikonfirmasi. Jangan impor ulang histori lama secara massal sebelum memeriksa perubahan hari UTC/LT; audit `--dates` menunjukkan dampaknya. Jalur API menggunakan tanggal periode yang diminta endpoint.
+- In Port (`report_id=14`) dan At Sea (`report_id=16`) disinkronkan manual dari Pemeriksaan data (Perbarui Data Laporan) atau `php artisan bunker:sync-daily`; tidak ada jadwal otomatis. Batas revisi laporan 15:00 WIB.
+- Tampilan memakai istilah **perjalanan antarpelabuhan**, bukan `leg`: Surabaya → Makassar → Timika berisi dua perjalanan. Rangkaian yang pelabuhannya tersambung dengan jeda ≤72 jam digabung sebagai **rangkaian perjalanan (perkiraan)**; ini belum tentu sama dengan nomor voyage resmi. Nama teknis internal dipertahankan agar integrasi tidak berubah.
+- Ringkasan memilih perjalanan berdasarkan tanggal Arrival dan menghitung seluruh perjalanan, walaupun Departure sebelum awal filter. Ini konsumsi perjalanan yang selesai pada periode, bukan konsumsi yang dialokasikan per hari kalender. Ketiga ringkasan memakai kebijakan kelayakan dan dasar kecepatan yang sama.
+- Indeks daya memakai `vc_main_power`, dengan asumsi kW: L/(NM·MW), bukan ukuran efisiensi yang telah mengontrol rute, muatan, dan cuaca. L/NM mentah dan indeks ini tetap perlu konteks kapal sebelum dibandingkan.
+- Panel "Keyakinan data" melaporkan berapa persen laporan yang dipakai dan alasannya. Setiap baris dihitung satu alasan, sehingga jumlah alasan selalu sama dengan jumlah baris.
+- Dokumen harian 14 dan 16 diperiksa terpisah. Konflik versi disajikan untuk verifikasi; batas jam laporan dan selisih speed hanya indikasi dengan asumsi periode yang dinyatakan. Speed nol, MFO nol, slip negatif, dan catatan kru biasa tidak otomatis menjadi anomali.
+- Rekonsiliasi hanya memberi nilai "selaras" bila cakupan laporan harian voyage itu penuh. Cakupan sebagian menghasilkan "data harian tidak lengkap", bukan "selaras".
+- `fields_reported` pada `vessel_consumption_daily` menghitung berapa field numerik yang benar-benar dikirim API, sehingga kelengkapan total dapat diperiksa tanpa mengubah nilai yang sudah dipakai fitur lain.
+- Speed ringkasan memakai jam layar dilaporkan jika memenuhi batas tinjauan sementara; selain itu memakai durasi kalender dengan label fallback. `ship_speed` harian tetap merupakan field sumber, bukan hasil hitung. Laporan yang tidak memenuhi aturan ringkasan tetap disimpan jika identitasnya terbaca.
+- Payload sumber disimpan sebagai JSON agar field EAV yang belum dipetakan tidak hilang.
+- Forecast perjalanan memakai median durasi per NM kapal-rute dan CatBoost MAE untuk MFO/HSD; rentang P10/P90 dikalibrasi dari residual historis. Forecast At Sea memakai CatBoost terpisah untuk MFO/HSD. Pembagian waktu sekitar 60% belajar / 20% kalibrasi / 20% validasi berdasarkan tanggal, bukan pengacakan row.
+- Artefak model telah dilatih ulang dari database JSON pada 28 September 2026. Error BBM per perjalanan masih tinggi; hasil adalah estimasi eksplorasi, **belum layak untuk keputusan pembelian otomatis**. `purchase_ready` tetap tunduk pada batas akurasi, coverage, sampel, dan ROB; P90 bukan jaminan kebutuhan maksimum. Nilai nol ikut dilaporkan pada metrik harian seluruh sampel.
 
-## License
+Pemeriksaan yang dapat diulang:
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+docker compose exec -T app php scripts/audit_maritime_json.php --dates
+docker compose exec -T app php scripts/audit_maritime_json.php --coverage
+docker compose exec -T app php scripts/audit_maritime_runtime.php --profile
+docker compose exec -T forecast python audit_runtime.py --baseline --predict
+docker compose exec -T forecast python -m unittest test_voyage test_daily
+```
+
+`BUNKER_API_BASE_URL` mengatur host API laporan dan `FORECAST_URL` mengatur alamat service model. API internal hanya dapat disinkronkan ketika host menjalankan Docker di jaringan perusahaan.
+
+## Pembaruan analisis maritim — 29 September 2026
+
+Pengambilan manual lewat web sekarang memakai antrean database khusus `maritime`. POST kembali segera; progres/hitung hasil tersimpan dan dapat dibuka lagi. Admin memilih periode, lalu satu tombol **Perbarui Semua Data** (maksimal 30 hari inklusif). Worker wajib berjalan; API tetap membutuhkan Wi-Fi perusahaan. Fitur ini tidak mengubah SSO atau antrean fitur lain.
+
+```bash
+docker compose build app scheduler maritime-worker
+docker compose exec -T app php artisan migrate --force
+docker compose up -d app scheduler maritime-worker nginx forecast
+docker compose logs --tail 30 maritime-worker
+```
+
+Ringkasan menambahkan rata-rata jarak per perjalanan. Tekan kartu untuk membuka dialog statistik/sumber lengkap: histogram, mean/median, P10–P90, IQR, SD, CV, dan pembanding kapal-rute yang sama dengan cakupan sampel. Semua baris tersedia lewat pagination; tabel 50 terbaru yang redundan sudah diganti dialog ini. Statistik bersifat deskriptif, bukan diagnosis atau jaminan pembelian.
+
+Alias salah eja disatukan secara eksplisit; payload JSON asli dipertahankan. **Periksa nama pelabuhan** menyediakan saran typo baru untuk dikonfirmasi admin, bukan merge fuzzy otomatis. Benturan identitas membatalkan perubahan. Setelah alias tambahan diterapkan, latih ulang model pada Forecast. Nama kapal tetap berdasarkan ID master; kapal/anchorage/terminal berbeda tidak digabung dari kemiripan nama saja.
+
+Artefak forecast dilatih ulang pada 29 September, tetapi error BBM tetap tinggi dan pembelian otomatis tetap ditahan. Pengambilan API nyata perlu diuji dari jaringan perusahaan.
+
+## SSO
+
+OAuth client dibuat melalui SSO dan kredensialnya hanya disimpan di `.env`; tidak ada client ID/secret hardcoded atau bypass login. URL portal aplikasi diarahkan ke `/auth/sso` agar satu klik langsung memulai authorization flow. Role aplikasi tetap dikelola lokal sehingga perubahan model role di project lain tidak memengaruhi Bunker.

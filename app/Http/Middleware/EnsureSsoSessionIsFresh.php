@@ -3,7 +3,7 @@
 namespace App\Http\Middleware;
 
 use Closure;
-use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -64,7 +64,7 @@ class EnsureSsoSessionIsFresh
                 'sso_refresh_token' => $payload['refresh_token'],
                 'sso_token_expires_at' => now()->addSeconds((int) $payload['expires_in'])->toIso8601String(),
             ]);
-        } catch (RequestException) {
+        } catch (HttpClientException) {
             return $this->forceReauthentication($request, 'Sesi SSO berakhir. Silakan login kembali.');
         }
 

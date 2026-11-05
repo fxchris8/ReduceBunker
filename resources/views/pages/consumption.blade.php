@@ -130,46 +130,53 @@
                                                     @php
                                                         $anomalies = $row['_anomalies']['value'] ?? [];
                                                         $hasAnomalies = count($anomalies) > 0;
-                                                        $anomaliesJson = htmlspecialchars(json_encode($anomalies), ENT_QUOTES, 'UTF-8');
+                                                        $portDetail = [
+                                                            'vesselId' => $row['Vessel ID']['value'] ?? '',
+                                                            'vesselType' => 'At Port',
+                                                            'meMfo' => $row['M/E MFO']['value'] ?? 0,
+                                                            'meHsd' => $row['M/E HSD']['value'] ?? 0,
+                                                            'aeMfo' => $row['A/E MFO']['value'] ?? 0,
+                                                            'aeHsd' => $row['A/E HSD']['value'] ?? 0,
+                                                            'gensetHsd' => $row['GENSET CONSUMPTION - HSD']['value'] ?? 0,
+                                                            'reefer20' => $row['REEFER 20"']['value'] ?? 0,
+                                                            'reefer40' => $row['REEFER 40"']['value'] ?? 0,
+                                                            'blMfo' => $row['BL MFO']['value'] ?? 0,
+                                                            'blHsd' => $row['BL HSD']['value'] ?? 0,
+                                                            'blReffer' => $row['BL REFFER']['value'] ?? 0,
+                                                            'maneuvTime' => $row['MANEUVERING TIME (HOURS)']['value'] ?? 0,
+                                                            'steamTime' => $row['STEAM TIME (HOUR : MINUTE)']['value'] ?? 0,
+                                                            'propSlip' => $row['PROPELLER SLIP']['value'] ?? 0,
+                                                            'craneDur' => $row['CRANE DURATION']['value'] ?? 0,
+                                                            'craneQty' => $row['TOTAL CRANE']['value'] ?? 0,
+                                                            'loadAe1' => $row['LOAD A/E 1 (KW)']['value'] ?? 0,
+                                                            'loadAe2' => $row['LOAD A/E 2 (KW)']['value'] ?? 0,
+                                                            'loadAe3' => $row['LOAD A/E 3 (KW)']['value'] ?? 0,
+                                                            'loadAe4' => $row['LOAD A/E 4 (KW)']['value'] ?? 0,
+                                                            'aePararelDur' => $row['AE PARAREL DURATION']['value'] ?? 0,
+                                                            'remarks' => '',
+                                                            'deckWork' => '',
+                                                            'engineWork' => '',
+                                                            'blAeParallel2' => 0,
+                                                            'tanggal' => $row['tanggal']['value'] ?? '',
+                                                            'position' => $row['POSITION']['value'] ?? '',
+                                                            'departurePort' => '',
+                                                            'destination' => '',
+                                                            'blLNm' => $row['BL L/NM']['value'] ?? 0,
+                                                            'lnmAktual' => 0,
+                                                            'lnmExceed' => 0,
+                                                            'excessAe' => $row['EXCESS AE']['value'] ?? 0,
+                                                            'excessAeTolerance' => $row['EXCESS AE Tolerance']['value'] ?? 0,
+                                                            'excessMe' => $row['EXCESS ME']['value'] ?? 0,
+                                                            'shipSpeed' => 0,
+                                                            'idealDynamic' => 0,
+                                                            'anomalies' => $anomalies,
+                                                            'steamDist' => 0,
+                                                        ];
                                                     @endphp
                                                     <div class="flex items-center justify-center gap-2">
                                                         <button type="button"
-                                                            onclick='showDetailModal(
-                                                                "{{ $row['Vessel ID']['value'] }}",
-                                                                "At Port",
-                                                                {{ $row['M/E MFO']['value'] ?? 0 }},
-                                                                {{ $row['M/E HSD']['value'] ?? 0 }},
-                                                                {{ $row['A/E MFO']['value'] ?? 0 }},
-                                                                {{ $row['A/E HSD']['value'] ?? 0 }},
-                                                                {{ $row['GENSET CONSUMPTION - HSD']['value'] ?? 0 }},
-                                                                {{ $row['REEFER 20"']['value'] ?? 0 }},
-                                                                {{ $row['REEFER 40"']['value'] ?? 0 }},
-                                                                {{ $row['BL MFO']['value'] ?? 0 }},
-                                                                {{ $row['BL HSD']['value'] ?? 0 }},
-                                                                {{ $row['BL REFFER']['value'] ?? 0 }},
-                                                                {{ $row['MANEUVERING TIME (HOURS)']['value'] ?? 0 }},
-                                                                {{ $row['STEAM TIME (HOUR : MINUTE)']['value'] ?? 0 }},
-                                                                {{ $row['PROPELLER SLIP']['value'] ?? 0 }},
-                                                                {{ $row['CRANE DURATION']['value'] ?? 0 }},
-                                                                {{ $row['TOTAL CRANE']['value'] ?? 0 }},
-                                                                {{ $row['LOAD A/E 1 (KW)']['value'] ?? 0 }},
-                                                                {{ $row['LOAD A/E 2 (KW)']['value'] ?? 0 }},
-                                                                {{ $row['LOAD A/E 3 (KW)']['value'] ?? 0 }},
-                                                                {{ $row['LOAD A/E 4 (KW)']['value'] ?? 0 }},
-                                                                {{ $row['AE PARAREL DURATION']['value'] ?? 0 }},
-                                                                "", "", "", 0,
-                                                                "{{ $row['tanggal']['value'] ?? '' }}",
-                                                                "{{ $row['POSITION']['value'] ?? '' }}",
-                                                                "", "",
-                                                                {{ $row['BL L/NM']['value'] ?? 0 }},
-                                                                0, 0,
-                                                                {{ $row['EXCESS AE']['value'] ?? 0 }},
-                                                                {{ $row['EXCESS AE Tolerance']['value'] ?? 0 }},
-                                                                {{ $row['EXCESS ME']['value'] ?? 0 }},
-                                                                0,
-                                                                0,
-                                                                {!! $anomaliesJson !!}
-                                                            )'
+                                                            onclick="showDetailModal(this)"
+                                                            data-detail="{{ json_encode($portDetail) }}"
                                                             class="text-yellow-500 hover:text-yellow-600 p-1 rounded hover:bg-yellow-50 transition"
                                                             title="Lihat Detail">
                                                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -179,7 +186,9 @@
                                                         </button>
                                                         @if($hasAnomalies)
                                                         <button type="button"
-                                                            onclick="showInfoModal('{{ $row['Vessel ID']['value'] }}', {!! $anomaliesJson !!})"
+                                                            onclick="showInfoModal(this)"
+                                                            data-vessel="{{ $row['Vessel ID']['value'] }}"
+                                                            data-anomalies="{{ json_encode($anomalies) }}"
                                                             class="text-blue-500 hover:text-blue-600 p-1 rounded hover:bg-blue-50 transition"
                                                             title="Info Blok Warna">
                                                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -292,60 +301,53 @@
                                                 @php
                                                     $anomalies = $row['_anomalies']['value'] ?? [];
                                                     $hasAnomalies = count($anomalies) > 0;
-                                                    $anomaliesJson = htmlspecialchars(json_encode($anomalies), ENT_QUOTES, 'UTF-8');
-                                                    $escJs = fn($s) => str_replace(
-                                                        ['\\', "'", "\r\n", "\r", "\n"],
-                                                        ['\\\\', "\\'", '\\n', '\\n', '\\n'],
-                                                        (string) $s
-                                                    );
-                                                    $remarksEsc    = $escJs($row['REMARKS']['value'] ?? '-');
-                                                    $deckWorkEsc   = $escJs($row['DECK DAILY WORK']['value'] ?? '-');
-                                                    $engineWorkEsc = $escJs($row['ENGINE DAILY WORK']['value'] ?? '-');
+                                                    $seaDetail = [
+                                                        'vesselId' => $row['Vessel ID']['value'] ?? '',
+                                                        'vesselType' => 'At Sea',
+                                                        'meMfo' => $row['M/E MFO']['value'] ?? 0,
+                                                        'meHsd' => $row['M/E HSD']['value'] ?? 0,
+                                                        'aeMfo' => $row['A/E MFO']['value'] ?? 0,
+                                                        'aeHsd' => $row['A/E HSD']['value'] ?? 0,
+                                                        'gensetHsd' => $row['GENSET CONSUMPTION - HSD']['value'] ?? 0,
+                                                        'reefer20' => $row['REEFER 20"']['value'] ?? 0,
+                                                        'reefer40' => $row['REEFER 40"']['value'] ?? 0,
+                                                        'blMfo' => $row['BL MFO']['value'] ?? 0,
+                                                        'blHsd' => $row['BL HSD']['value'] ?? 0,
+                                                        'blReffer' => $row['BL REFFER']['value'] ?? 0,
+                                                        'maneuvTime' => $row['MANEUVERING TIME (HOURS)']['value'] ?? 0,
+                                                        'steamTime' => $row['STEAM TIME (HOUR : MINUTE)']['value'] ?? 0,
+                                                        'propSlip' => $row['PROPELLER SLIP']['value'] ?? 0,
+                                                        'craneDur' => $row['CRANE DURATION']['value'] ?? 0,
+                                                        'craneQty' => $row['TOTAL CRANE']['value'] ?? 0,
+                                                        'loadAe1' => $row['LOAD A/E 1 (KW)']['value'] ?? 0,
+                                                        'loadAe2' => $row['LOAD A/E 2 (KW)']['value'] ?? 0,
+                                                        'loadAe3' => $row['LOAD A/E 3 (KW)']['value'] ?? 0,
+                                                        'loadAe4' => $row['LOAD A/E 4 (KW)']['value'] ?? 0,
+                                                        'aePararelDur' => $row['AE PARAREL DURATION']['value'] ?? 0,
+                                                        'remarks' => $row['REMARKS']['value'] ?? '-',
+                                                        'deckWork' => $row['DECK DAILY WORK']['value'] ?? '-',
+                                                        'engineWork' => $row['ENGINE DAILY WORK']['value'] ?? '-',
+                                                        'blAeParallel2' => $row['BL AE PARALLEL 2']['value'] ?? 0,
+                                                        'tanggal' => $row['tanggal']['value'] ?? '',
+                                                        'position' => '',
+                                                        'departurePort' => $row['DEPARTURE PORT']['value'] ?? '',
+                                                        'destination' => $row['DESTINATION']['value'] ?? '',
+                                                        'blLNm' => $row['BL L/NM']['value'] ?? 0,
+                                                        'lnmAktual' => $row['L/NM']['value'] ?? 0,
+                                                        'lnmExceed' => $row['EXCESS ME L/NM (%)']['value'] ?? 0,
+                                                        'excessAe' => $row['EXCESS AE']['value'] ?? 0,
+                                                        'excessAeTolerance' => $row['EXCESS AE Tolerance']['value'] ?? 0,
+                                                        'excessMe' => $row['EXCESS ME']['value'] ?? 0,
+                                                        'shipSpeed' => $row['SHIP SPEED']['value'] ?? 0,
+                                                        'idealDynamic' => ($row['Ideal Consumption Dynamic (L)']['value'] ?? 0) === '' ? 0 : ($row['Ideal Consumption Dynamic (L)']['value'] ?? 0),
+                                                        'anomalies' => $anomalies,
+                                                        'steamDist' => $row['STEAM. DIST.']['value'] ?? 0,
+                                                    ];
                                                 @endphp
                                                 <div class="flex items-center justify-center gap-2">
                                                     <button type="button"
-                                                        onclick='showDetailModal(
-                                                        "{{ $row['Vessel ID']['value'] }}",
-                                                        "At Sea",
-                                                        {{ $row['M/E MFO']['value'] ?? 0 }},
-                                                        {{ $row['M/E HSD']['value'] ?? 0 }},
-                                                        {{ $row['A/E MFO']['value'] ?? 0 }},
-                                                        {{ $row['A/E HSD']['value'] ?? 0 }},
-                                                        {{ $row['GENSET CONSUMPTION - HSD']['value'] ?? 0 }},
-                                                        {{ $row['REEFER 20"']['value'] ?? 0 }},
-                                                        {{ $row['REEFER 40"']['value'] ?? 0 }},
-                                                        {{ $row['BL MFO']['value'] ?? 0 }},
-                                                        {{ $row['BL HSD']['value'] ?? 0 }},
-                                                        {{ $row['BL REFFER']['value'] ?? 0 }},
-                                                        {{ $row['MANEUVERING TIME (HOURS)']['value'] ?? 0 }},
-                                                        {{ $row['STEAM TIME (HOUR : MINUTE)']['value'] ?? 0 }},
-                                                        {{ $row['PROPELLER SLIP']['value'] ?? 0 }},
-                                                        {{ $row['CRANE DURATION']['value'] ?? 0 }},
-                                                        {{ $row['TOTAL CRANE']['value'] ?? 0 }},
-                                                        {{ $row['LOAD A/E 1 (KW)']['value'] ?? 0 }},
-                                                        {{ $row['LOAD A/E 2 (KW)']['value'] ?? 0 }},
-                                                        {{ $row['LOAD A/E 3 (KW)']['value'] ?? 0 }},
-                                                        {{ $row['LOAD A/E 4 (KW)']['value'] ?? 0 }},
-                                                        {{ $row['AE PARAREL DURATION']['value'] ?? 0 }},
-                                                        "{{ $remarksEsc }}",
-                                                        "{{ $deckWorkEsc }}",
-                                                        "{{ $engineWorkEsc }}",
-                                                        {{ $row['BL AE PARALLEL 2']['value'] ?? 0 }},
-                                                        "{{ $row['tanggal']['value'] ?? '' }}",
-                                                        "",
-                                                        "{{ $row['DEPARTURE PORT']['value'] ?? '' }}",
-                                                        "{{ $row['DESTINATION']['value'] ?? '' }}",
-                                                        {{ $row['BL L/NM']['value'] ?? 0 }},
-                                                        {{ $row['L/NM']['value'] ?? 0 }},
-                                                        {{ $row['EXCESS ME L/NM (%)']['value'] ?? 0 }},
-                                                        {{ $row['EXCESS AE']['value'] ?? 0 }},
-                                                        {{ $row['EXCESS AE Tolerance']['value'] ?? 0 }},
-                                                        {{ $row['EXCESS ME']['value'] ?? 0 }},
-                                                        {{ $row['SHIP SPEED']['value'] ?? 0 }},
-                                                        {{ $row['Ideal Consumption Dynamic (L)']['value'] === '' ? 0 : ($row['Ideal Consumption Dynamic (L)']['value'] ?? 0) }},
-                                                        {!! $anomaliesJson !!},
-                                                        {{ $row['STEAM. DIST.']['value'] ?? 0 }}
-                                                    )'
+                                                        onclick="showDetailModal(this)"
+                                                        data-detail="{{ json_encode($seaDetail) }}"
                                                         class="text-yellow-500 hover:text-yellow-600 p-1 rounded hover:bg-yellow-50 transition"
                                                         title="Lihat Detail">
                                                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -355,7 +357,9 @@
                                                     </button>
                                                     @if($hasAnomalies)
                                                     <button type="button"
-                                                        onclick="showInfoModal('{{ $row['Vessel ID']['value'] }}', {!! $anomaliesJson !!})"
+                                                        onclick="showInfoModal(this)"
+                                                        data-vessel="{{ $row['Vessel ID']['value'] }}"
+                                                        data-anomalies="{{ json_encode($anomalies) }}"
                                                         class="text-blue-500 hover:text-blue-600 p-1 rounded hover:bg-blue-50 transition"
                                                         title="Info Blok Warna">
                                                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -380,7 +384,14 @@
 
                     @if(!$isDinamis && !empty($port_sea_data ?? null))
                         @php
+                            $excludedHeaders_port_sea = [
+                                'Vessel ID', '_row_class', '_anomalies',
+                                'REMARKS', 'DECK DAILY WORK', 'ENGINE DAILY WORK',
+                                'remarks', 'deck daily work', 'engine daily work'
+                            ];
                             $compactHeaders_port_sea = array_values(array_unique(array_merge($compactHeaders_port, $compactHeaders_sea)));
+                            $portByVessel = collect($report14 ?? [])->keyBy(fn($r) => $r['Vessel ID']['value'] ?? '');
+                            $seaByVessel  = collect($report16 ?? [])->keyBy(fn($r) => $r['Vessel ID']['value'] ?? '');
                         @endphp
 
                         <div x-data="{ compact: false, search: '' }">
@@ -399,7 +410,7 @@
                                                 Vessel ID
                                             </th>
                                             @foreach($port_sea_header as $header)
-                                                @if($header !== 'Vessel ID')
+                                                @if(!in_array($header, $excludedHeaders_port_sea))
                                                     @php $isCompact = in_array($header, $compactHeaders_port_sea); @endphp
                                                     <th x-show="!compact || $el.dataset.compact === 'true'"
                                                         data-compact="{{ $isCompact ? 'true' : 'false' }}"
@@ -413,19 +424,119 @@
                                     </thead>
                                     <tbody class="divide-y divide-gray-200 bg-white text-gray-700">
                                         @foreach($port_sea_data as $index => $row)
-                                            @php $rowClass = $row['_row_class']['value'] ?? ''; @endphp
-                                            <tr x-show="search === '' || '{{ strtolower(addslashes($row['Vessel ID']['port'] ?? '')) }}'.includes(search.toLowerCase())" class="text-center hover:bg-gray-50 transition-colors {{ $rowClass ?: 'bg-white' }}">
-                                                <td class="whitespace-nowrap px-4 py-3 font-semibold text-gray-900 border-b border-r border-gray-200 sticky left-0 z-20 {{ $rowClass ?: 'bg-white' }} shadow-[1px_0_0_0_#e5e7eb]">
-                                                    {{ $row['Vessel ID']['port'] ?? '' }}
+                                            @php
+                                                $vesselPortId = $row['Vessel ID']['port'] ?? '';
+                                                $vesselSeaId  = $row['Vessel ID']['sea'] ?? '';
+                                                $pRow = $portByVessel->get($vesselPortId);
+                                                $sRow = $seaByVessel->get($vesselSeaId);
+
+                                                $portRowClass = $pRow['_row_class']['value'] ?? ($row['_row_class']['value'] ?? '');
+                                                $seaRowClass  = $sRow['_row_class']['value'] ?? ($row['_row_class']['value'] ?? '');
+
+                                                $anomaliesPort = $pRow['_anomalies']['value'] ?? ($row['_anomalies']['port']['value'] ?? []);
+                                                $hasAnomaliesPort = count($anomaliesPort) > 0;
+
+                                                $anomaliesSea = $sRow['_anomalies']['value'] ?? ($row['_anomalies']['sea']['value'] ?? []);
+                                                $hasAnomaliesSea = count($anomaliesSea) > 0;
+
+                                                $portSeaDetailPort = [
+                                                    'vesselId' => $vesselPortId . ' (Port)',
+                                                    'vesselType' => 'Port & Sea',
+                                                    'meMfo' => 0,
+                                                    'meHsd' => $row['M/E HSD']['port'] ?? 0,
+                                                    'aeMfo' => $row['A/E MFO']['port'] ?? 0,
+                                                    'aeHsd' => $row['A/E HSD']['port'] ?? 0,
+                                                    'gensetHsd' => $row['GENSET CONSUMPTION - HSD']['port'] ?? 0,
+                                                    'reefer20' => $row['REEFER 20"']['port'] ?? 0,
+                                                    'reefer40' => $row['REEFER 40"']['port'] ?? 0,
+                                                    'blMfo' => $row['BL MFO']['port'] ?? 0,
+                                                    'blHsd' => $row['BL HSD']['port'] ?? 0,
+                                                    'blReffer' => $row['BL REFFER']['port'] ?? 0,
+                                                    'maneuvTime' => 0,
+                                                    'steamTime' => 0,
+                                                    'propSlip' => 0,
+                                                    'craneDur' => 0,
+                                                    'craneQty' => 0,
+                                                    'loadAe1' => 0,
+                                                    'loadAe2' => 0,
+                                                    'loadAe3' => 0,
+                                                    'loadAe4' => 0,
+                                                    'aePararelDur' => 0,
+                                                    'remarks' => '',
+                                                    'deckWork' => '',
+                                                    'engineWork' => '',
+                                                    'blAeParallel2' => 0,
+                                                    'tanggal' => '',
+                                                    'position' => '',
+                                                    'departurePort' => '',
+                                                    'destination' => '',
+                                                    'blLNm' => 0,
+                                                    'lnmAktual' => 0,
+                                                    'lnmExceed' => 0,
+                                                    'excessAe' => 0,
+                                                    'excessAeTolerance' => 0,
+                                                    'excessMe' => 0,
+                                                    'shipSpeed' => 0,
+                                                    'idealDynamic' => 0,
+                                                    'anomalies' => $anomaliesPort,
+                                                    'steamDist' => 0,
+                                                ];
+
+                                                $portSeaDetailSea = [
+                                                    'vesselId' => $vesselSeaId . ' (Sea)',
+                                                    'vesselType' => 'Port & Sea',
+                                                    'meMfo' => $row['M/E MFO']['sea'] ?? 0,
+                                                    'meHsd' => $row['M/E HSD']['sea'] ?? 0,
+                                                    'aeMfo' => $row['A/E MFO']['sea'] ?? 0,
+                                                    'aeHsd' => $row['A/E HSD']['sea'] ?? 0,
+                                                    'gensetHsd' => $row['GENSET CONSUMPTION - HSD']['sea'] ?? 0,
+                                                    'reefer20' => $row['REEFER 20"']['sea'] ?? 0,
+                                                    'reefer40' => $row['REEFER 40"']['sea'] ?? 0,
+                                                    'blMfo' => $row['BL MFO']['sea'] ?? 0,
+                                                    'blHsd' => $row['BL HSD']['sea'] ?? 0,
+                                                    'blReffer' => $row['BL REFFER']['sea'] ?? 0,
+                                                    'maneuvTime' => 0,
+                                                    'steamTime' => 0,
+                                                    'propSlip' => 0,
+                                                    'craneDur' => 0,
+                                                    'craneQty' => 0,
+                                                    'loadAe1' => 0,
+                                                    'loadAe2' => 0,
+                                                    'loadAe3' => 0,
+                                                    'loadAe4' => 0,
+                                                    'aePararelDur' => 0,
+                                                    'remarks' => '',
+                                                    'deckWork' => '',
+                                                    'engineWork' => '',
+                                                    'blAeParallel2' => 0,
+                                                    'tanggal' => '',
+                                                    'position' => '',
+                                                    'departurePort' => '',
+                                                    'destination' => '',
+                                                    'blLNm' => 0,
+                                                    'lnmAktual' => 0,
+                                                    'lnmExceed' => 0,
+                                                    'excessAe' => 0,
+                                                    'excessAeTolerance' => 0,
+                                                    'excessMe' => 0,
+                                                    'shipSpeed' => 0,
+                                                    'idealDynamic' => 0,
+                                                    'anomalies' => $anomaliesSea,
+                                                    'steamDist' => 0,
+                                                ];
+                                            @endphp
+                                            <tr x-show="search === '' || '{{ strtolower(addslashes($vesselPortId)) }}'.includes(search.toLowerCase())" class="text-center hover:bg-gray-50 transition-colors {{ $portRowClass ?: 'bg-white' }}">
+                                                <td class="whitespace-nowrap px-4 py-3 font-semibold text-gray-900 border-b border-r border-gray-200 sticky left-0 z-20 {{ $portRowClass ?: 'bg-white' }} shadow-[1px_0_0_0_#e5e7eb]">
+                                                    {{ $vesselPortId }}
                                                 </td>
                                                 @foreach ($row as $colIndex => $cell)
-                                                    @if($colIndex !== 'Vessel ID')
+                                                    @if(!in_array($colIndex, $excludedHeaders_port_sea))
                                                         @php $isCompact = in_array($colIndex, $compactHeaders_port_sea); @endphp
                                                         <td x-show="!compact || $el.dataset.compact === 'true'"
                                                             data-compact="{{ $isCompact ? 'true' : 'false' }}"
-                                                            class="whitespace-nowrap px-4 py-3 text-center border-b border-gray-200 {{ $rowClass ?: 'bg-white' }}">
+                                                            class="whitespace-nowrap px-4 py-3 text-center border-b border-gray-200 {{ $portRowClass ?: ($pRow[$colIndex]['class'] ?? '') }}">
                                                             @php
-                                                                $valPort = $cell['port'];
+                                                                  $valPort = $cell['port'];
                                                                 $isNumPort = is_numeric($valPort);
                                                                 $isIntPort = $isNumPort && floor($valPort) == $valPort;
                                                             @endphp
@@ -433,34 +544,11 @@
                                                         </td>
                                                     @endif
                                                 @endforeach
-                                                <td class="whitespace-nowrap px-4 py-3 text-center border-b border-gray-200 {{ $rowClass ?: 'bg-white' }}">
-                                                    @php
-                                                        $anomaliesPort = $row['_anomalies']['port']['value'] ?? [];
-                                                        $hasAnomaliesPort = count($anomaliesPort) > 0;
-                                                        $anomaliesJsonPort = htmlspecialchars(json_encode($anomaliesPort), ENT_QUOTES, 'UTF-8');
-                                                    @endphp
+                                                <td class="whitespace-nowrap px-4 py-3 text-center border-b border-gray-200 {{ $portRowClass ?: 'bg-white' }}">
                                                     <div class="flex items-center justify-center gap-2">
                                                         <button type="button"
-                                                            onclick='showDetailModal(
-                                                                "{{ ($row['Vessel ID']['port'] ?? '') }} (Port)",
-                                                                "Port & Sea",
-                                                                0,
-                                                                {{ $row['M/E HSD']['port'] ?? 0 }},
-                                                                {{ $row['A/E MFO']['port'] ?? 0 }},
-                                                                {{ $row['A/E HSD']['port'] ?? 0 }},
-                                                                {{ $row['GENSET CONSUMPTION - HSD']['port'] ?? 0 }},
-                                                                {{ $row['REEFER 20"']['port'] ?? 0 }},
-                                                                {{ $row['REEFER 40"']['port'] ?? 0 }},
-                                                                {{ $row['BL MFO']['port'] ?? 0 }},
-                                                                {{ $row['BL HSD']['port'] ?? 0 }},
-                                                                {{ $row['BL REFFER']['port'] ?? 0 }},
-                                                                0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                                                                "", "", "", 0,
-                                                                "", "", "", "",
-                                                                0, 0, 0, 0, 0, 0, 0,
-                                                                0,
-                                                                {!! $anomaliesJsonPort !!}
-                                                            )'
+                                                            onclick="showDetailModal(this)"
+                                                            data-detail="{{ json_encode($portSeaDetailPort) }}"
                                                             class="text-yellow-500 hover:text-yellow-600 p-1 rounded hover:bg-yellow-50 transition"
                                                             title="Lihat Detail">
                                                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -470,7 +558,9 @@
                                                         </button>
                                                         @if($hasAnomaliesPort)
                                                         <button type="button"
-                                                            onclick="showInfoModal('{{ ($row['Vessel ID']['port'] ?? '') }} (Port)', {!! $anomaliesJsonPort !!})"
+                                                            onclick="showInfoModal(this)"
+                                                            data-vessel="{{ $vesselPortId }} (Port)"
+                                                            data-anomalies="{{ json_encode($anomaliesPort) }}"
                                                             class="text-blue-500 hover:text-blue-600 p-1 rounded hover:bg-blue-50 transition"
                                                             title="Info Blok Warna">
                                                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -482,16 +572,16 @@
                                                     </div>
                                                 </td>
                                             </tr>
-                                            <tr x-show="search === '' || '{{ strtolower(addslashes($row['Vessel ID']['sea'] ?? '')) }}'.includes(search.toLowerCase())" class="text-center {{ $rowClass ?: 'bg-white' }}">
-                                                <td class="px-4 py-2 text-center border border-black sticky left-0 z-20 {{ $rowClass ?: 'bg-white' }} shadow-[1px_0_0_0_#000]">
-                                                    {{ $row['Vessel ID']['sea'] ?? '' }}
+                                            <tr x-show="search === '' || '{{ strtolower(addslashes($vesselSeaId)) }}'.includes(search.toLowerCase())" class="text-center hover:bg-gray-50 transition-colors {{ $seaRowClass ?: 'bg-white' }}">
+                                                <td class="whitespace-nowrap px-4 py-3 font-semibold text-gray-900 border-b border-r border-gray-200 sticky left-0 z-20 {{ $seaRowClass ?: 'bg-white' }} shadow-[1px_0_0_0_#e5e7eb]">
+                                                    {{ $vesselSeaId }}
                                                 </td>
                                                 @foreach ($row as $colIndex => $cell)
-                                                    @if($colIndex !== 'Vessel ID')
+                                                    @if(!in_array($colIndex, $excludedHeaders_port_sea))
                                                         @php $isCompact = in_array($colIndex, $compactHeaders_port_sea); @endphp
                                                         <td x-show="!compact || $el.dataset.compact === 'true'"
                                                             data-compact="{{ $isCompact ? 'true' : 'false' }}"
-                                                            class="px-4 py-2 text-center border border-black {{ $rowClass ?: 'bg-white' }}">
+                                                            class="whitespace-nowrap px-4 py-3 text-center border-b border-gray-200 {{ $seaRowClass ?: ($sRow[$colIndex]['class'] ?? '') }}">
                                                             @php
                                                                 $valSea = $cell['sea'];
                                                                 $isNumSea = is_numeric($valSea);
@@ -501,33 +591,11 @@
                                                         </td>
                                                     @endif
                                                 @endforeach
-                                                <td class="px-4 py-2 text-center border border-black {{ $rowClass ?: 'bg-white' }}">
-                                                    @php
-                                                        $anomaliesSea = $row['_anomalies']['sea']['value'] ?? [];
-                                                        $hasAnomaliesSea = count($anomaliesSea) > 0;
-                                                        $anomaliesJsonSea = htmlspecialchars(json_encode($anomaliesSea), ENT_QUOTES, 'UTF-8');
-                                                    @endphp
+                                                <td class="whitespace-nowrap px-4 py-3 text-center border-b border-gray-200 {{ $seaRowClass ?: 'bg-white' }}">
                                                     <div class="flex items-center justify-center gap-2">
                                                         <button type="button"
-                                                            onclick='showDetailModal(
-                                                                "{{ ($row['Vessel ID']['sea'] ?? '') }} (Sea)",
-                                                                "Port & Sea",
-                                                                {{ $row['M/E MFO']['sea'] ?? 0 }},
-                                                                {{ $row['M/E HSD']['sea'] ?? 0 }},
-                                                                {{ $row['A/E MFO']['sea'] ?? 0 }},
-                                                                {{ $row['A/E HSD']['sea'] ?? 0 }},
-                                                                {{ $row['GENSET CONSUMPTION - HSD']['sea'] ?? 0 }},
-                                                                {{ $row['REEFER 20"']['sea'] ?? 0 }},
-                                                                {{ $row['REEFER 40"']['sea'] ?? 0 }},
-                                                                {{ $row['BL MFO']['sea'] ?? 0 }},
-                                                                {{ $row['BL HSD']['sea'] ?? 0 }},
-                                                                {{ $row['BLs REFFER']['sea'] ?? 0 }},
-                                                                0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                                                                "", "", "", 0,
-                                                                "", "", "", "",
-                                                                0, 0, 0, 0, 0, 0, 0,
-                                                                {!! $anomaliesJsonSea !!}
-                                                            )'
+                                                            onclick="showDetailModal(this)"
+                                                            data-detail="{{ json_encode($portSeaDetailSea) }}"
                                                             class="text-yellow-500 hover:text-yellow-600 p-1 rounded hover:bg-yellow-50 transition"
                                                             title="Lihat Detail">
                                                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -537,7 +605,9 @@
                                                         </button>
                                                         @if($hasAnomaliesSea)
                                                         <button type="button"
-                                                            onclick="showInfoModal('{{ ($row['Vessel ID']['sea'] ?? '') }} (Sea)', {!! $anomaliesJsonSea !!})"
+                                                            onclick="showInfoModal(this)"
+                                                            data-vessel="{{ $vesselSeaId }} (Sea)"
+                                                            data-anomalies="{{ json_encode($anomaliesSea) }}"
                                                             class="text-blue-500 hover:text-blue-600 p-1 rounded hover:bg-blue-50 transition"
                                                             title="Info Blok Warna">
                                                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -1000,6 +1070,62 @@
         excessAe = 0, excessAeTolerance = 0, excessMe = 0, shipSpeed = 0,
         idealDynamic = 0, anomalies = null, steamDist = 0
     ) {
+        let data = null;
+        if (vesselId instanceof HTMLElement || (vesselId && typeof vesselId === 'object' && ('dataset' in vesselId || 'getAttribute' in vesselId))) {
+            try {
+                const raw = vesselId.getAttribute('data-detail') || vesselId.dataset?.detail || '{}';
+                data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            } catch(e) {
+                console.error('Error parsing detail data', e);
+                data = {};
+            }
+        } else if (typeof vesselId === 'object' && vesselId !== null) {
+            data = vesselId;
+        }
+
+        if (data !== null) {
+            vesselType        = data.vesselType;
+            meMfo             = data.meMfo;
+            meHsd             = data.meHsd;
+            aeMfo             = data.aeMfo;
+            aeHsd             = data.aeHsd;
+            gensetHsd         = data.gensetHsd;
+            reefer20          = data.reefer20;
+            reefer40          = data.reefer40;
+            blMfo             = data.blMfo;
+            blHsd             = data.blHsd;
+            blReffer          = data.blReffer;
+            maneuvTime        = data.maneuvTime;
+            steamTime         = data.steamTime;
+            propSlip          = data.propSlip;
+            craneDur          = data.craneDur;
+            craneQty          = data.craneQty;
+            loadAe1           = data.loadAe1;
+            loadAe2           = data.loadAe2;
+            loadAe3           = data.loadAe3;
+            loadAe4           = data.loadAe4;
+            aePararelDur      = data.aePararelDur;
+            remarks           = data.remarks;
+            deckWork          = data.deckWork;
+            engineWork        = data.engineWork;
+            blAeParallel2     = data.blAeParallel2;
+            tanggal           = data.tanggal || '';
+            position          = data.position || '';
+            departurePort     = data.departurePort || '';
+            destination       = data.destination || '';
+            blLNm             = data.blLNm || 0;
+            lnmAktual         = data.lnmAktual || 0;
+            lnmExceed         = data.lnmExceed || 0;
+            excessAe          = data.excessAe || 0;
+            excessAeTolerance = data.excessAeTolerance || 0;
+            excessMe          = data.excessMe || 0;
+            shipSpeed         = data.shipSpeed || 0;
+            idealDynamic      = data.idealDynamic || 0;
+            anomalies         = data.anomalies || null;
+            steamDist         = data.steamDist || 0;
+            vesselId          = data.vesselId;
+        }
+
         meMfo        = parseFloat(meMfo)        || 0;
         meHsd        = parseFloat(meHsd)        || 0;
         aeMfo        = parseFloat(aeMfo)        || 0;
@@ -1040,9 +1166,9 @@
         document.getElementById('modal-vessel-type').textContent = vesselType;
 
         let extraLine2 = '';
-        if (vesselType === 'At Port' && position) {
+        if ((vesselType === 'At Port' || (typeof vesselType === 'string' && vesselType.includes('Port'))) && position) {
             extraLine2 = position;
-        } else if (vesselType === 'At Sea' && (departurePort || destination)) {
+        } else if ((vesselType === 'At Sea' || (typeof vesselType === 'string' && vesselType.includes('Sea'))) && (departurePort || destination)) {
             extraLine2 = (departurePort || '-') + ' to ' + (destination || '-');
         }
         document.getElementById('modal-extra-info').innerHTML =
@@ -1282,6 +1408,18 @@
 
 <script>
     function showInfoModal(vesselId, anomalies) {
+        if (vesselId instanceof HTMLElement || (vesselId && typeof vesselId === 'object' && ('dataset' in vesselId || 'getAttribute' in vesselId))) {
+            const el = vesselId;
+            vesselId = el.getAttribute('data-vessel') || el.dataset?.vessel || '';
+            try {
+                const raw = el.getAttribute('data-anomalies') || el.dataset?.anomalies || '{}';
+                anomalies = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            } catch(e) {
+                console.error('Error parsing anomalies data', e);
+                anomalies = {};
+            }
+        }
+
         document.getElementById('modal-info-vessel').textContent = vesselId;
         const container = document.getElementById('info-container');
         container.innerHTML = '';
