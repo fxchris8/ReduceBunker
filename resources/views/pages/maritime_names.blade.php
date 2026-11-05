@@ -5,7 +5,7 @@
     <a href="{{ route('report.analysis') }}" class="text-sm font-semibold text-red-700 underline">← Analisis maritim</a>
     <section class="rounded border border-gray-200 bg-white p-5">
         <h1 class="text-xl font-bold">Nama Pelabuhan Analisis</h1>
-        <p class="mt-2 text-sm text-gray-600">Di sini admin bisa menyamakan dua ejaan yang memang menunjuk pelabuhan yang sama. Misalnya MAKASAR → MAKASSAR. Perubahan dipakai di Analisis Maritim, Forecast, dan data yang ditarik berikutnya; tulisan asli pada JSON tetap disimpan. Nama yang mirip belum tentu lokasi yang sama. Jangan gabungkan tempat labuh, dermaga, atau rute lewat kota lain tanpa konfirmasi mentor.</p>
+        <p class="mt-2 text-sm text-gray-600">Di sini admin bisa menyamakan dua ejaan yang memang menunjuk pelabuhan yang sama. Misalnya MAKASAR → MAKASSAR. Perubahan dipakai di Analisis Maritim dan data yang ditarik berikutnya; tulisan asli pada JSON tetap disimpan. Nama yang mirip belum tentu lokasi yang sama. Jangan gabungkan tempat labuh, dermaga, atau rute lewat kota lain tanpa konfirmasi mentor.</p>
         @if(session('success'))<p class="mt-3 rounded border border-green-300 bg-green-50 p-3 text-sm">{{ session('success') }}</p>@endif
         @if($errors->any())<p class="mt-3 rounded border border-red-300 p-3 text-sm text-red-700">{{ $errors->first() }}</p>@endif
         <form method="POST" action="{{ route('report.analysis.names.confirm') }}" class="mt-4 flex flex-wrap items-end gap-3">

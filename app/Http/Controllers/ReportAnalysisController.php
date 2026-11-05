@@ -688,7 +688,7 @@ class ReportAnalysisController extends Controller
             }
         });
 
-        return back()->with('success', 'Alias dikonfirmasi. Data analisis dan pengambilan berikutnya memakai nama baku; payload asli tetap tersedia. Latih ulang model pada Forecast agar histori model mengikuti perubahan ini.');
+        return back()->with('success', 'Alias dikonfirmasi. Data analisis dan pengambilan berikutnya memakai nama baku; payload asli tetap tersedia.');
     }
 
     public function apiStatus(BunkerApiStatus $status)

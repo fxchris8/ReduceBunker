@@ -1,105 +1,184 @@
 # Bunker Optimization & Reduction
 
-Laravel dashboard untuk analisis konsumsi kapal, normalisasi histori voyage, forecast durasi/konsumsi, dan rekomendasi pembelian bahan bakar.
+Laravel dashboard untuk pemantauan dan analisis konsumsi bahan bakar armada kapal (Bunker Consumption), analisis performa laporan operasional maritim (Maritime Report Analysis), pemodelan & analisis baseline konsumsi, komparasi efisiensi kapal sejenis (Sister Ship Analytics), perencanaan pengisian bahan bakar (Refueling Planning), dan monitoring Purchase Order (PO) BBM.
 
-## Menjalankan lokal
+---
 
-1. Salin `.env.example` menjadi `.env`, lalu isi kredensial SSO lokal.
-2. Jalankan `docker compose up -d --build`.
-3. Jalankan migrasi: `docker compose exec app php artisan migrate`.
-4. Untuk bootstrap dari export API lokal, letakkan keempat file JSON pada root project lalu jalankan:
+## Daftar Fitur Aplikasi
 
+### 1. Dashboard Konsumsi Bulanan & Analisis Sister Ship (`/`)
+- **Ringkasan Bulanan (Monthly Summary)**: Rekapitulasi agregasi konsumsi bahan bakar per kapal untuk setiap bulan yang dipilih. Mencakup:
+  - Main Engine (ME): MFO & HSD
+  - Auxiliary Engine (AE): MFO & HSD
+  - Boiler: MFO & HSD
+  - Genset Consumption: HSD
+  - Total MFO & Total HSD
+- **Analisis Sister Ship (Sister Ship Analytics)**: Pengelompokan kapal berdasarkan tipe kelas serupa (`VesselSisterType`). Menyajikan metrik komparasi konsumsi antar kapal dalam satu kelompok, selisih varians, rata-rata konsumsi kelompok, serta distribusi efisiensi.
+- **Detail Harian (Daily Detail Modal)**: Pemeriksaan mendalam log harian kapal (gabungan laporan *In Port* dan *At Sea*), mencakup jam berlayar/sandar, aktivitas deck/engine, ROB BBM, kecepatan (*speed*), *slip*, *crane duration*, *load* generator, dan jam paralel AE.
+- **Koreksi Data Harian**: Fitur bagi admin untuk memperbarui atau mengoreksi data snapshot harian secara inline.
+- **Sinkronisasi Per Tanggal**: Sinkronisasi data API untuk satu tanggal tertentu langsung melalui dashboard.
+- **Ekspor Data**: Ekspor rekapitulasi bulanan dan rincian detail harian ke format CSV/Excel.
+
+### 2. Analisis Laporan Maritim (Maritime Report Analysis) (`/report-analysis`)
+- **Pelayaran Antarpelabuhan (Passages & Trips)**: Memasangkan laporan keberangkatan (*Departure*, report ID 12) dan kedatangan (*Arrival*, report ID 13) secara kronologis untuk membentuk riwayat perjalanan antarpelabuhan. Mengelompokkan rangkaian pelayaran yang pelabuhannya tersambung dengan jeda $\le 72$ jam sebagai satu kesatuan rute (*trip*).
+- **Metrik Efisiensi & Kinerja**: Perhitungan konsumsi per mil laut (L/NM), *Main Engine Power Index* L/(NM·MW), rasio kecepatan terhadap konsumsi (*speed vs fuel rate*), dan *slip* baling-baling.
+- **Panel Keyakinan Data (Data Confidence)**: Transparansi audit yang menampilkan persentase laporan yang digunakan vs dikecualikan (*skipped*) beserta alasan teknisnya.
+- **Pemeriksaan Data & Deteksi Anomali (`/report-analysis/checks`)**: Rekonsiliasi konsistensi antara data voyage dengan laporan harian, deteksi anomali (misal: *slip* negatif, *speed* nol, konsumsi nol saat berlayar, atau jeda waktu laporan). Dilengkapi fitur ekspor temuan anomali ke Excel/CSV.
+- **Penelusuran Data Sumber (Source Data - `/report-analysis/data`)**: Akses langsung ke data mentah 4 jenis dokumen API (12, 13, 14, 16) dengan indikator kelengkapan field (`fields_reported`) dan tampilan payload JSON mentah.
+- **Standardisasi Nama Pelabuhan (`/report-analysis/names`)**: Pemeriksaan dan penggabungan alias *typo* nama pelabuhan (contoh: `MAKASAR` $\rightarrow$ `MAKASSAR`) secara terverifikasi tanpa mengubah payload JSON asli.
+- **Sinkronisasi Massal Latar Belakang (Worker `maritime`)**: Tombol **Perbarui Semua Data** yang memanfaatkan queue worker khusus `maritime` (`SyncMaritimeReports`) untuk menarik hingga 30 hari data secara asinkron dengan progress bar realtime.
+- **Status Koneksi API (`/report-analysis/api-status`)**: Pemantauan status operasional dan latensi endpoint API Bunker (Nanika).
+
+### 3. Baseline Management & Baseline Analysis
+- **Manajemen Baseline BBM (`/fuel-baseline`)**: Master data baseline konsumsi BBM per kapal (`FuelBaseline`) untuk ME statis, AE statis, maneuvering, faktor pengali kecepatan laut/pelabuhan, serta jenis bahan bakar utama (MFO/HSD).
+- **Tarik Baseline dari Analisis Maritim**: Kalkulasi otomatis nilai baseline berdasarkan histori data maritim aktual (`previewMaritime` dan `pullMaritime`) dengan pengecekan batas toleransi deviasi.
+- **Analisis Baseline (`/baseline-analysis`)**: Analisis kurva regresi polinomial kuadratik (*quadratic polynomial regression*) hubungan kecepatan (*speed*) vs konsumsi, kalkulasi daya mesin (kW), densitas bahan bakar, dan visualisasi grafik interaktif.
+
+### 4. Analisis Konsumsi & Notifikasi Anomali (`/consumption-analysis`)
+- Analisis perbandingan konsumsi aktual harian (*At Sea* & *In Port*) terhadap standar baseline kapal.
+- Evaluasi selisih (*excess*) ME MFO, ME HSD, AE, maneuvering, genset, crane, dan reefer container.
+- Pengiriman email notifikasi/alert anomali konsumsi ke penanggung jawab armada kapal (`ConsumptionAnomalyMail`).
+
+### 5. Perencanaan Pengisian BBM (Refueling Planning) (`/refueling-planning`)
+- Simulasi estimasi kebutuhan bahan bakar untuk jadwal pelayaran mendatang berbasis jadwal operasional kapal (*Daily Vessel Schedule* / DVS).
+- Kalkulasi estimasi sisa BBM (*Remaining on Board* / ROB), konsumsi pelayaran, dan komparasi harga bahan bakar (MFO & HSD) di berbagai pelabuhan singgah.
+- Rekomendasi kuantitas pengisian bunker dan ekspor lembar kerja perencanaan ke format Excel.
+
+### 6. Pemantauan Purchase Order (PO) BBM (`/po`)
+- Dashboard tracking status Purchase Order bahan bakar kapal (status OPEN/CLOSE, kuantitas order, sisa kuantitas penerimaan).
+- Input PO baru dan pencatatan realisasi penerimaan BBM (`/po/monitoring`).
+- Upload dokumen PO massal melalui file Excel/CSV.
+
+### 7. Manajemen Sister Ship (`/vessel-sisters`)
+- Pengelolaan tipe/kelas sister ship (`VesselSisterType`) untuk standardisasi armada.
+- Penugasan (*assign*), pemindahan (*move*), dan pelepasan (*unassign*) kapal ke tipe sister ship tertentu.
+
+### 8. Manajemen Pengguna & Otorisasi (`/users`)
+- Pengelolaan pengguna aplikasi dan hak akses role (`admin`, `user`).
+- Proteksi otorisasi gate `admin-access` untuk tindakan administratif (koreksi data harian, sinkronisasi massal, manajemen user, dan manajemen sister ship).
+
+### 9. Single Sign-On (SSO) & Keamanan Sesi (`/login`, `/auth/sso`, `/auth/callback`)
+- Integrasi otentikasi terpusat via Fleet Portal SSO (OAuth2 Authorization Code flow).
+- *Dev Bypass Login* (`/auth/dev-bypass`) untuk mempermudah pengujian di lingkungan lokal tanpa ketergantungan server SSO eksternal.
+- Middleware `EnsureSsoSessionIsFresh` untuk validasi keaktifan dan penyegaran token SSO secara periodik.
+
+---
+
+## Menjalankan Secara Lokal (Docker)
+
+1. **Salin file environment**:
    ```bash
-   docker compose exec app php artisan bunker:import-json
+   cp .env.example .env
    ```
+   Sesuaikan konfigurasi di `.env` (kredensial database, SSO, atau URL API Bunker). Secara default untuk docker lokal, `.env.example` telah menggunakan `COMPOSE_FILE=docker-compose.local.yml`.
 
-   Default: `noon12.json` (Departure), `noon13.json` (Arrival), `bunker16.json` (At Sea), `bunker14.json` (In Port).
-   Bisa ditimpa satu per satu, misal `bunker:import-json --arrival=export_arrival.json`.
-
-   Untuk export histori JSON terbaru di root:
-
+2. **Build dan jalankan container**:
    ```bash
-   docker compose exec app php artisan bunker:import-json --noon="noon12 (1).json" --arrival="noon13 (1).json" --sea="bunker_sea (1).json" --port="bunker_port (1).json"
-   docker compose exec app php artisan bunker:rebuild-pairing
+   docker compose up -d --build
    ```
+   Layanan yang berjalan di stack lokal:
+   - `app` (PHP-FPM Laravel)
+   - `nginx` (Web Server di port `8080`)
+   - `scheduler` (Laravel Scheduler worker)
+   - `maritime-worker` (Background worker antrean `maritime`)
+   - `db` (MySQL 8.4)
 
-   JSON, `.env`, dan `AGENT.md` sengaja tidak dilacak Git. Impor Excel sudah dihapus: format tanggal pada file Excel
-   berubah (ada sel serial numerik dan sel teks dalam satu kolom) dan tidak cocok dengan format API.
-
-5. Migrasi. Database aplikasi dan database pengujian terpisah, jadi keduanya harus dimigrasikan:
-
+3. **Jalankan migrasi dan seeder**:
    ```bash
    docker compose exec app php artisan migrate
-   docker compose exec -e DB_DATABASE=bunker_test app php artisan migrate
+   docker compose exec app php artisan db:seed
    ```
 
-   Database pengujian `bunker_test` dibuat sekali dengan hak akses dari akun root MySQL.
-
-6. Jalankan pengujian (semua di dalam container, tidak menyentuh database aplikasi):
-
+4. **Bootstrap data dari file JSON export (Opsional)**:
+   Jika memiliki file export JSON histori API, letakkan di root direktori lalu jalankan:
    ```bash
+   docker compose exec app php artisan bunker:import-json
+   docker compose exec app php artisan bunker:rebuild-pairing
+   ```
+   *File default: `noon12.json` (Departure), `noon13.json` (Arrival), `bunker16.json` (At Sea), `bunker14.json` (In Port).*
+
+5. **Migrasi database pengujian & jalankan test**:
+   Database aplikasi (`bunker`) dan database unit test (`bunker_test`) terpisah:
+   ```bash
+   docker compose exec -e DB_DATABASE=bunker_test app php artisan migrate
    docker compose exec app php artisan test
    ```
 
-   Setelah menambah migrasi baru, migrasikan `bunker_test` lebih dulu. Kalau tidak, pengujian gagal
-   dengan pesan "Unknown column" yang menyesatkan.
+Aplikasi dapat diakses melalui browser di `http://localhost:8080`.
 
-7. Latih model:
+---
 
-   ```bash
-   docker compose exec forecast python -c "import urllib.request; urllib.request.urlopen(urllib.request.Request('http://localhost:8000/train', method='POST')).read()"
-   ```
+## Alur Data & Logika Maritim
 
-Aplikasi tersedia di `http://localhost:8080`. MySQL (`reducebunker_db`) dan CatBoost (`reducebunker_forecast`) berada dalam stack Docker Bunker yang sama. Data dan model disimpan di named volume.
+- **Pemasangan Voyage**: Data kedatangan (*Arrival*, `report_id=13`) dan keberangkatan (*Departure*, `report_id=12`) dipasangkan secara kronologis per kapal terhadap seluruh histori tersimpan. Satu Departure tidak boleh dipakai oleh dua Arrival. Departure terlambat atau revisi akan memperbarui payload, konsumsi, dan kecepatan voyage tanpa perlu mengambil ulang Arrival.
+- **Snapshot Harian Unik**: Snapshot harian hanya satu per kapal/tanggal/sesi (`port` atau `sea`). Record ganda **tidak dijumlahkan**; versi submit terbaru diutamakan sementara histori versi tetap tersimpan di payload, dan konflik ditandai pada analisis.
+- **Format Waktu & Zona Waktu**: Parser mempertahankan offset waktu lalu menyimpannya dalam jam lokal Jakarta (`Asia/Jakarta`). Tanggal tanpa jam ditandai bukan sebagai waktu kejadian terukur.
+- **Istilah Perjalanan Antarpelabuhan**: Tampilan menggunakan istilah **perjalanan antarpelabuhan** (bukan *leg*). Rangkaian pelayaran yang pelabuhannya tersambung dengan jeda waktu $\le 72$ jam digabung sebagai **rangkaian perjalanan (perkiraan)**.
+- **Ringkasan Periode**: Ringkasan memilih perjalanan berdasarkan tanggal *Arrival* dan menghitung seluruh konsumsi perjalanan tersebut, meskipun *Departure* terjadi sebelum batas awal filter.
+- **Metrik Indeks Daya**: Menggunakan `vc_main_power` dengan asumsi satuan kW: $L / (NM \cdot MW)$, yang perlu dibaca sesuai konteks tipe kapal.
+- **Kelengkapan Dokumen**: Kolom `fields_reported` pada tabel `vessel_consumption_daily` menghitung jumlah field numerik yang valid dikirim oleh API untuk mengukur kelengkapan data tanpa merusak nilai yang tersimpan.
+- **Standardisasi Ejaan**: Alias salah eja pelabuhan disatukan secara eksplisit melalui halaman *Periksa nama pelabuhan*, sementara payload JSON mentah tetap dipertahankan.
 
-## Alur data
+---
 
-- Arrival (`report_id=13`) dan Departure (`report_id=12`) dipasangkan secara kronologis per kapal terhadap seluruh histori tersimpan. Satu Departure tidak boleh dipakai dua Arrival, termasuk ketika diambil dalam batch berbeda. Selang waktu hanya kandidat, bukan bukti voyage sama; laporan yang hilang/rute berbeda masih perlu ditinjau. Departure terlambat/revisi memperbarui payload, konsumsi, dan speed voyage tanpa harus mengambil ulang Arrival.
-- Snapshot harian hanya satu per kapal/tanggal/sesi. Record ganda **tidak dijumlahkan**, termasuk RPM/load/jam/BBM. Untuk versi berbeda dipakai submit terbaru sementara, semua versi batch dipertahankan di payload, dan konflik ditandai pada analisis.
-- Parser JSON mempertahankan offset waktu lalu menyimpan jam lokal Jakarta. Tanggal tanpa jam stabil pada tengah malam **secara teknis**, tetapi ditandai bukan waktu kejadian terukur dan tidak dipakai membuat speed/durasi perjalanan. Tanggal kalender mustahil dihitung sebagai skipped, bukan digeser diam-diam. Respons error tanpa `data` array bukan sinkron kosong yang sukses.
-- File harian mengutamakan `report_date`/`reportdate` jika ada. Bila hanya ada `tanggal` submit, tanggal Jakarta adalah asumsi sementara, bukan tanggal periode yang sudah dikonfirmasi. Jangan impor ulang histori lama secara massal sebelum memeriksa perubahan hari UTC/LT; audit `--dates` menunjukkan dampaknya. Jalur API menggunakan tanggal periode yang diminta endpoint.
-- In Port (`report_id=14`) dan At Sea (`report_id=16`) disinkronkan manual dari Pemeriksaan data (Perbarui Data Laporan) atau `php artisan bunker:sync-daily`; tidak ada jadwal otomatis. Batas revisi laporan 15:00 WIB.
-- Tampilan memakai istilah **perjalanan antarpelabuhan**, bukan `leg`: Surabaya → Makassar → Timika berisi dua perjalanan. Rangkaian yang pelabuhannya tersambung dengan jeda ≤72 jam digabung sebagai **rangkaian perjalanan (perkiraan)**; ini belum tentu sama dengan nomor voyage resmi. Nama teknis internal dipertahankan agar integrasi tidak berubah.
-- Ringkasan memilih perjalanan berdasarkan tanggal Arrival dan menghitung seluruh perjalanan, walaupun Departure sebelum awal filter. Ini konsumsi perjalanan yang selesai pada periode, bukan konsumsi yang dialokasikan per hari kalender. Ketiga ringkasan memakai kebijakan kelayakan dan dasar kecepatan yang sama.
-- Indeks daya memakai `vc_main_power`, dengan asumsi kW: L/(NM·MW), bukan ukuran efisiensi yang telah mengontrol rute, muatan, dan cuaca. L/NM mentah dan indeks ini tetap perlu konteks kapal sebelum dibandingkan.
-- Panel "Keyakinan data" melaporkan berapa persen laporan yang dipakai dan alasannya. Setiap baris dihitung satu alasan, sehingga jumlah alasan selalu sama dengan jumlah baris.
-- Dokumen harian 14 dan 16 diperiksa terpisah. Konflik versi disajikan untuk verifikasi; batas jam laporan dan selisih speed hanya indikasi dengan asumsi periode yang dinyatakan. Speed nol, MFO nol, slip negatif, dan catatan kru biasa tidak otomatis menjadi anomali.
-- Rekonsiliasi hanya memberi nilai "selaras" bila cakupan laporan harian voyage itu penuh. Cakupan sebagian menghasilkan "data harian tidak lengkap", bukan "selaras".
-- `fields_reported` pada `vessel_consumption_daily` menghitung berapa field numerik yang benar-benar dikirim API, sehingga kelengkapan total dapat diperiksa tanpa mengubah nilai yang sudah dipakai fitur lain.
-- Speed ringkasan memakai jam layar dilaporkan jika memenuhi batas tinjauan sementara; selain itu memakai durasi kalender dengan label fallback. `ship_speed` harian tetap merupakan field sumber, bukan hasil hitung. Laporan yang tidak memenuhi aturan ringkasan tetap disimpan jika identitasnya terbaca.
-- Payload sumber disimpan sebagai JSON agar field EAV yang belum dipetakan tidak hilang.
-- Forecast perjalanan memakai median durasi per NM kapal-rute dan CatBoost MAE untuk MFO/HSD; rentang P10/P90 dikalibrasi dari residual historis. Forecast At Sea memakai CatBoost terpisah untuk MFO/HSD. Pembagian waktu sekitar 60% belajar / 20% kalibrasi / 20% validasi berdasarkan tanggal, bukan pengacakan row.
-- Artefak model telah dilatih ulang dari database JSON pada 28 September 2026. Error BBM per perjalanan masih tinggi; hasil adalah estimasi eksplorasi, **belum layak untuk keputusan pembelian otomatis**. `purchase_ready` tetap tunduk pada batas akurasi, coverage, sampel, dan ROB; P90 bukan jaminan kebutuhan maksimum. Nilai nol ikut dilaporkan pada metrik harian seluruh sampel.
+## Perintah CLI Artisan yang Tersedia
 
-Pemeriksaan yang dapat diulang:
+Aplikasi menyediakan sejumlah command artisan untuk pemeliharaan dan sinkronisasi data:
+
+```bash
+# Sinkronisasi konsumsi harian (In Port 14 & At Sea 16) dari API
+php artisan bunker:sync-daily --date=2026-10-15
+php artisan bunker:sync-daily --month=2026-10
+php artisan bunker:sync-daily --from=2026-10-01 --to=2026-10-15
+
+# Sinkronisasi laporan ringkasan Departure 12 & Arrival 13
+php artisan bunker:sync-summary 2026-10-15
+php artisan bunker:sync-summary --from=2026-10-01 --to=2026-10-15
+
+# Impor 4 dokumen bunker API dari berkas JSON ekspor
+php artisan bunker:import-json --noon=noon12.json --arrival=noon13.json --sea=bunker16.json --port=bunker14.json
+
+# Bangun ulang pemasangan (pairing) Departure dan Arrival menjadi voyage
+php artisan bunker:rebuild-pairing
+
+# Standardisasi nama/alias pelabuhan pada database
+php artisan bunker:normalize-names           # Pratinjau perubahan
+php artisan bunker:normalize-names --apply   # Terapkan perubahan
+```
+
+---
+
+## Audit & Pengujian Maritim
+
+Skrip audit yang dapat dijalankan di dalam container:
 
 ```bash
 docker compose exec -T app php scripts/audit_maritime_json.php --dates
 docker compose exec -T app php scripts/audit_maritime_json.php --coverage
 docker compose exec -T app php scripts/audit_maritime_runtime.php --profile
-docker compose exec -T forecast python audit_runtime.py --baseline --predict
-docker compose exec -T forecast python -m unittest test_voyage test_daily
 ```
 
-`BUNKER_API_BASE_URL` mengatur host API laporan dan `FORECAST_URL` mengatur alamat service model. API internal hanya dapat disinkronkan ketika host menjalankan Docker di jaringan perusahaan.
+---
 
-## Pembaruan analisis maritim — 29 September 2026
+## Arsitektur Worker Background `maritime`
 
-Pengambilan manual lewat web sekarang memakai antrean database khusus `maritime`. POST kembali segera; progres/hitung hasil tersimpan dan dapat dibuka lagi. Admin memilih periode, lalu satu tombol **Perbarui Semua Data** (maksimal 30 hari inklusif). Worker wajib berjalan; API tetap membutuhkan Wi-Fi perusahaan. Fitur ini tidak mengubah SSO atau antrean fitur lain.
+Pengambilan data massal dari antarmuka web (tombol **Perbarui Semua Data**) dialihkan ke antrean database khusus bernama `maritime` untuk mencegah request timeout:
+- Job `App\Jobs\SyncMaritimeReports` diproses oleh container `reducebunker_maritime_worker`.
+- Progres dan status eksekusi dicatat di tabel `maritime_sync_runs` dan dapat dipantau realtime melalui antarmuka web.
+- Container worker dijalankan dengan:
+  ```bash
+  docker compose up -d maritime-worker
+  ```
+  dan log dapat dipantau melalui:
+  ```bash
+  docker compose logs -f maritime-worker
+  ```
 
-```bash
-docker compose build app scheduler maritime-worker
-docker compose exec -T app php artisan migrate --force
-docker compose up -d app scheduler maritime-worker nginx forecast
-docker compose logs --tail 30 maritime-worker
-```
+---
 
-Ringkasan menambahkan rata-rata jarak per perjalanan. Tekan kartu untuk membuka dialog statistik/sumber lengkap: histogram, mean/median, P10–P90, IQR, SD, CV, dan pembanding kapal-rute yang sama dengan cakupan sampel. Semua baris tersedia lewat pagination; tabel 50 terbaru yang redundan sudah diganti dialog ini. Statistik bersifat deskriptif, bukan diagnosis atau jaminan pembelian.
+## Otentikasi & Single Sign-On (SSO)
 
-Alias salah eja disatukan secara eksplisit; payload JSON asli dipertahankan. **Periksa nama pelabuhan** menyediakan saran typo baru untuk dikonfirmasi admin, bukan merge fuzzy otomatis. Benturan identitas membatalkan perubahan. Setelah alias tambahan diterapkan, latih ulang model pada Forecast. Nama kapal tetap berdasarkan ID master; kapal/anchorage/terminal berbeda tidak digabung dari kemiripan nama saja.
-
-Artefak forecast dilatih ulang pada 29 September, tetapi error BBM tetap tinggi dan pembelian otomatis tetap ditahan. Pengambilan API nyata perlu diuji dari jaringan perusahaan.
-
-## SSO
-
-OAuth client dibuat melalui SSO dan kredensialnya hanya disimpan di `.env`; tidak ada client ID/secret hardcoded atau bypass login. URL portal aplikasi diarahkan ke `/auth/sso` agar satu klik langsung memulai authorization flow. Role aplikasi tetap dikelola lokal sehingga perubahan model role di project lain tidak memengaruhi Bunker.
+- Terintegrasi dengan Portal Fleet SSO via OAuth 2.0. Kredensial client dikonfigurasikan di `.env` (`SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, `SSO_BASE_URL`, `SSO_CALLBACK_URL`).
+- Alamat portal diarahkan ke `/auth/sso` untuk memulai flow otentikasi.
+- Role pengguna dikelola secara independen di database aplikasi Bunker.
+- **Mode Dev Bypass**: Untuk pengembangan lokal tanpa koneksi ke SSO server, aktifkan `SSO_DEV_BYPASS_ENABLED=true` di `.env` dan gunakan tombol login bypass pada halaman `/login`.
