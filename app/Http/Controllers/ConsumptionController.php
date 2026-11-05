@@ -372,7 +372,7 @@ class ConsumptionController extends Controller
                     'Accept' => 'application/json',
                     'Content-Type' => 'application/json',
                 ])->withBody(json_encode($payload), 'application/json')
-                ->get('http://nanika.spil.co.id:3021/get-bunker-analysis');
+                ->get('http://ramiris.spil.co.id:3021/get-bunker-analysis');
 
                 if (!$response->successful()) {
                     return view('pages.consumption', [

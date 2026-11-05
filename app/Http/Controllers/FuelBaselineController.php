@@ -80,7 +80,7 @@ class FuelBaselineController extends Controller
                                 'Content-Type' => 'application/json',
                             ])
                             ->withBody(json_encode(new \stdClass()), 'application/json')
-                            ->get('http://nanika.spil.co.id:3021/get-list-ship-particular');
+                            ->get('http://ramiris.spil.co.id:3021/get-list-ship-particular');
 
                         if (!$response->successful()) {
                             throw new \Exception('API response not successful. Status: ' . $response->status());
