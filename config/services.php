@@ -44,7 +44,7 @@ return [
     ],
     'bunker_api' => [
         'base_url' => rtrim((string) env('BUNKER_API_BASE_URL', 
-'http://nanika.spil.co.id:3021'), '/'),
+'http://ramiris.spil.co.id:3021'), '/'),
         'noon_departure_id' => (int) env('BUNKER_NOON_DEPARTURE_ID', 12),
         'noon_arrival_id' => (int) env('BUNKER_NOON_ARRIVAL_ID', 13),
         'sea_report_id' => (int) env('BUNKER_SEA_REPORT_ID', 16),

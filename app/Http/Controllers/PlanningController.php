@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Http;
 
 class PlanningController extends Controller
 {
-    private const PLANNING_API_BASE_URL = 'http://nanika.spil.co.id:3021';
+    private const PLANNING_API_BASE_URL = 'http://ramiris.spil.co.id:3021';
 
     private function fetchPlanningApiData(string $path, array $payload, string $label, int $ttlSeconds = 300): array
     {
