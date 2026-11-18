@@ -98,50 +98,28 @@ class SummaryController extends Controller
 
         // YTD monthly consumption (Jan to current report month)
         $year = $monthStart->year;
-        $yearStart = Carbon::createFromDate($year, 1, 1, "Asia/Jakarta")->startOfDay();
-        $ytdRecords = VesselConsumptionDaily::query()
-            ->selectRaw('DATE_FORMAT(report_date, "%Y-%m") as ym')
-            ->selectRaw('SUM(me_mfo + ae_mfo + boiler_mfo) as mfo')
-            ->selectRaw('SUM(me_hsd + ae_hsd + boiler_hsd + genset_consum_hsd) as hsd')
-            ->whereBetween("report_date", [
-                $yearStart->toDateString(),
-                $monthEnd->toDateString(),
-            ])
-            ->groupBy("ym")
-            ->orderBy("ym")
-            ->get()
-            ->keyBy("ym");
-
-        $ytdLabels = [];
-        $ytdMfo = [];
-        $ytdHsd = [];
-        for ($m = 1; $m <= $monthStart->month; $m++) {
-            $dt = Carbon::createFromDate($year, $m, 1, "Asia/Jakarta");
-            $ym = $dt->format("Y-m");
-            $ytdLabels[] = $dt->locale("id")->translatedFormat("M");
-            $rec = $ytdRecords->get($ym);
-            $ytdMfo[] = $rec ? (float) $rec->mfo : 0.0;
-            $ytdHsd[] = $rec ? (float) $rec->hsd : 0.0;
-        }
-
-        $ytdChartData = [
-            "labels" => $ytdLabels,
-            "mfo" => $ytdMfo,
-            "hsd" => $ytdHsd,
-            "year" => $year,
-        ];
+        $ytdChartData = $this->buildYtdChartData($monthStart, $monthEnd);
 
         // All vessels ranked by MFO and HSD for selected month
-        $allMfo = $consumptions->map(function ($c) {
+        $vesselNames = Vessel::query()
+            ->pluck("vessel_name", "vessel_id")
+            ->mapWithKeys(fn($name, $id) => [strtoupper(trim((string) $id)) => $name])
+            ->all();
+
+        $allMfo = $consumptions->map(function ($c) use ($vesselNames) {
+            $vidKey = strtoupper(trim((string) $c->vessel_id));
             return [
                 "vessel_id" => $c->vessel_id,
+                "vessel_name" => $vesselNames[$vidKey] ?? $c->vessel_id,
                 "total" => (float) ($c->me_mfo + $c->ae_mfo + $c->boiler_mfo),
             ];
         })->sortByDesc("total")->values();
 
-        $allHsd = $consumptions->map(function ($c) {
+        $allHsd = $consumptions->map(function ($c) use ($vesselNames) {
+            $vidKey = strtoupper(trim((string) $c->vessel_id));
             return [
                 "vessel_id" => $c->vessel_id,
+                "vessel_name" => $vesselNames[$vidKey] ?? $c->vessel_id,
                 "total" => (float) ($c->me_hsd + $c->ae_hsd + $c->boiler_hsd + $c->genset_consum_hsd),
             ];
         })->sortByDesc("total")->values();
@@ -195,6 +173,7 @@ class SummaryController extends Controller
                 ->translatedFormat("F Y"),
             "reportYear" => $year,
             "consumptions" => $consumptions,
+            "vesselNames" => $vesselNames,
             "totalConsumption" => $totalConsumption,
             "totalMfo" => $totalMfo,
             "totalHsd" => $totalHsd,
@@ -489,6 +468,7 @@ class SummaryController extends Controller
             "dashboard_vessel_totals" => $dashboardVesselTotals,
             "dashboard_grand_totals" => $dashboardGrandTotals,
             "dashboard_grand_summary" => $dashboardGrandSummary,
+            "ytd_chart_data" => $this->buildYtdChartData($monthStart, $monthEnd),
             "sister_analysis_data" => $this->buildSisterAnalysisData($monthStart, $monthEnd),
         ]);
     }
@@ -722,6 +702,215 @@ class SummaryController extends Controller
             "year" => $year,
             "labels" => $labels,
             "metrics" => $metrics,
+        ];
+    }
+
+    private function buildYtdChartData(Carbon $monthStart, Carbon $monthEnd): array
+    {
+        $year = $monthStart->year;
+        $yearStart = Carbon::createFromDate($year, 1, 1, "Asia/Jakarta")->startOfDay();
+        $nowJakarta = Carbon::now("Asia/Jakarta");
+        $currentYm = $nowJakarta->format("Y-m");
+
+        $rawMonthly = VesselConsumptionDaily::query()
+            ->select("vessel_id")
+            ->selectRaw('DATE_FORMAT(report_date, "%Y-%m") as ym')
+            ->selectRaw("MAX(DATE(report_date)) as max_report_date")
+            ->selectRaw("SUM(COALESCE(me_mfo, 0)) as me_mfo")
+            ->selectRaw("SUM(COALESCE(me_hsd, 0)) as me_hsd")
+            ->selectRaw("SUM(COALESCE(ae_mfo, 0)) as ae_mfo")
+            ->selectRaw("SUM(COALESCE(ae_hsd, 0)) as ae_hsd")
+            ->selectRaw("SUM(COALESCE(boiler_hsd, 0)) as boiler_hsd")
+            ->selectRaw("SUM(COALESCE(boiler_mfo, 0)) as boiler_mfo")
+            ->selectRaw("SUM(COALESCE(genset_consum_hsd, 0)) as genset_consum_hsd")
+            ->selectRaw("COUNT(DISTINCT DATE(report_date)) as total_days")
+            ->selectRaw("SUM(CASE WHEN LOWER(session_type) = 'sea' THEN LEAST(24.0, GREATEST(0.0, COALESCE(steam_time, 0))) ELSE 0 END) as eff_steam_time")
+            ->selectRaw("SUM(CASE WHEN LOWER(session_type) = 'sea' AND COALESCE(steam_dist, 0) > 0 THEN COALESCE(steam_dist, 0) ELSE 0 END) as total_steam_dist")
+            ->selectRaw("SUM(CASE WHEN LOWER(session_type) = 'sea' AND COALESCE(steam_dist, 0) > 0 THEN (CASE WHEN COALESCE(me_mfo, 0) > 0 THEN COALESCE(me_mfo, 0) ELSE COALESCE(me_hsd, 0) END) ELSE 0 END) as me_fuel_for_dist")
+            ->whereBetween("report_date", [
+                $yearStart->toDateString(),
+                $monthEnd->toDateString(),
+            ])
+            ->groupBy("vessel_id", "ym")
+            ->get();
+
+        $monthBuckets = [];
+        foreach ($rawMonthly as $row) {
+            $ym = (string) $row->ym;
+            $meMfo = (float) $row->me_mfo;
+            $meHsd = (float) $row->me_hsd;
+            $aeMfo = (float) $row->ae_mfo;
+            $aeHsd = (float) $row->ae_hsd;
+            $boilerHsd = (float) $row->boiler_hsd;
+            $boilerMfo = (float) $row->boiler_mfo;
+            $gensetHsd = (float) $row->genset_consum_hsd;
+
+            $mfo = $meMfo + $aeMfo + $boilerMfo;
+            $hsd = $meHsd + $aeHsd + $boilerHsd + $gensetHsd;
+            $totalMe = $meMfo + $meHsd;
+            $totalAe = $aeMfo + $aeHsd + $gensetHsd;
+
+            $totalDays = (int) $row->total_days;
+            $steamTime = (float) $row->eff_steam_time;
+            $steamDist = (float) $row->total_steam_dist;
+            $meFuelForDist = (float) $row->me_fuel_for_dist;
+            $rowMaxDate = $row->max_report_date ? substr((string) $row->max_report_date, 0, 10) : null;
+
+            $avgMePerHour = $steamTime > 0 ? round($totalMe / $steamTime, 2) : 0.0;
+            $avgAePerDay = $totalDays > 0 ? round($totalAe / $totalDays, 2) : 0.0;
+            $avgLNm = $steamDist > 0 ? round($meFuelForDist / $steamDist, 2) : 0.0;
+
+            if (!isset($monthBuckets[$ym])) {
+                $monthBuckets[$ym] = [
+                    "vessel_count" => 0,
+                    "max_report_date" => $rowMaxDate,
+                    "mfo" => 0.0,
+                    "hsd" => 0.0,
+                    "me_mfo" => 0.0,
+                    "ae_mfo" => 0.0,
+                    "boiler_mfo" => 0.0,
+                    "me_hsd" => 0.0,
+                    "ae_hsd" => 0.0,
+                    "boiler_hsd" => 0.0,
+                    "genset_consum_hsd" => 0.0,
+                    "rates_me_per_hour" => [],
+                    "rates_ae_per_day" => [],
+                    "rates_l_nm" => [],
+                ];
+            }
+
+            if ($rowMaxDate && (!$monthBuckets[$ym]["max_report_date"] || $rowMaxDate > $monthBuckets[$ym]["max_report_date"])) {
+                $monthBuckets[$ym]["max_report_date"] = $rowMaxDate;
+            }
+
+            $monthBuckets[$ym]["vessel_count"]++;
+            $monthBuckets[$ym]["mfo"] += $mfo;
+            $monthBuckets[$ym]["hsd"] += $hsd;
+            $monthBuckets[$ym]["me_mfo"] += $meMfo;
+            $monthBuckets[$ym]["ae_mfo"] += $aeMfo;
+            $monthBuckets[$ym]["boiler_mfo"] += $boilerMfo;
+            $monthBuckets[$ym]["me_hsd"] += $meHsd;
+            $monthBuckets[$ym]["ae_hsd"] += $aeHsd;
+            $monthBuckets[$ym]["boiler_hsd"] += $boilerHsd;
+            $monthBuckets[$ym]["genset_consum_hsd"] += $gensetHsd;
+
+            if ($avgMePerHour > 0) {
+                $monthBuckets[$ym]["rates_me_per_hour"][] = $avgMePerHour;
+            }
+            if ($avgAePerDay > 0) {
+                $monthBuckets[$ym]["rates_ae_per_day"][] = $avgAePerDay;
+            }
+            if ($avgLNm > 0) {
+                $monthBuckets[$ym]["rates_l_nm"][] = $avgLNm;
+            }
+        }
+
+        $volumeMetricKeys = [
+            "mfo",
+            "hsd",
+            "me_mfo",
+            "ae_mfo",
+            "boiler_mfo",
+            "me_hsd",
+            "ae_hsd",
+            "boiler_hsd",
+            "genset_consum_hsd",
+        ];
+
+        $ytdLabels = [];
+        $ytdVesselCounts = [];
+        $partialFlags = [];
+        $cutoffLabels = [];
+        $metrics = [
+            "mfo" => [],
+            "hsd" => [],
+            "me_mfo" => [],
+            "ae_mfo" => [],
+            "boiler_mfo" => [],
+            "me_hsd" => [],
+            "ae_hsd" => [],
+            "boiler_hsd" => [],
+            "genset_consum_hsd" => [],
+            "avg_me_per_hour" => [],
+            "avg_ae_per_day" => [],
+            "avg_l_nm" => [],
+        ];
+        $projectedMetrics = array_fill_keys(array_keys($metrics), []);
+
+        for ($m = 1; $m <= $monthStart->month; $m++) {
+            $dt = Carbon::createFromDate($year, $m, 1, "Asia/Jakarta");
+            $ym = $dt->format("Y-m");
+            $monthShort = $dt->locale("id")->translatedFormat("M");
+            $ytdLabels[] = $monthShort;
+
+            $b = $monthBuckets[$ym] ?? null;
+            $ytdVesselCounts[] = $b ? (int) $b["vessel_count"] : 0;
+
+            $metrics["mfo"][] = $b ? round($b["mfo"], 2) : 0.0;
+            $metrics["hsd"][] = $b ? round($b["hsd"], 2) : 0.0;
+            $metrics["me_mfo"][] = $b ? round($b["me_mfo"], 2) : 0.0;
+            $metrics["ae_mfo"][] = $b ? round($b["ae_mfo"], 2) : 0.0;
+            $metrics["boiler_mfo"][] = $b ? round($b["boiler_mfo"], 2) : 0.0;
+            $metrics["me_hsd"][] = $b ? round($b["me_hsd"], 2) : 0.0;
+            $metrics["ae_hsd"][] = $b ? round($b["ae_hsd"], 2) : 0.0;
+            $metrics["boiler_hsd"][] = $b ? round($b["boiler_hsd"], 2) : 0.0;
+            $metrics["genset_consum_hsd"][] = $b ? round($b["genset_consum_hsd"], 2) : 0.0;
+
+            $meHrList = $b["rates_me_per_hour"] ?? [];
+            $aeDayList = $b["rates_ae_per_day"] ?? [];
+            $lNmList = $b["rates_l_nm"] ?? [];
+
+            $metrics["avg_me_per_hour"][] = count($meHrList) > 0
+                ? round(array_sum($meHrList) / count($meHrList), 2)
+                : 0.0;
+            $metrics["avg_ae_per_day"][] = count($aeDayList) > 0
+                ? round(array_sum($aeDayList) / count($aeDayList), 2)
+                : 0.0;
+            $metrics["avg_l_nm"][] = count($lNmList) > 0
+                ? round(array_sum($lNmList) / count($lNmList), 2)
+                : 0.0;
+
+            // Detect current ongoing partial month & compute linear run-rate projection for volumes
+            $isPartial = false;
+            $cutoffLabel = null;
+            $projectionFactor = null;
+            if ($ym === $currentYm) {
+                $cutoffDay = $b && $b["max_report_date"]
+                    ? Carbon::parse($b["max_report_date"], "Asia/Jakarta")->day
+                    : $nowJakarta->day;
+                $daysInMonth = $dt->daysInMonth;
+                if ($cutoffDay < $daysInMonth) {
+                    $isPartial = true;
+                    $cutoffLabel = "s/d {$cutoffDay} {$monthShort}";
+                    if ($cutoffDay > 0) {
+                        $projectionFactor = $daysInMonth / $cutoffDay;
+                    }
+                }
+            }
+
+            $partialFlags[] = $isPartial;
+            $cutoffLabels[] = $cutoffLabel;
+
+            $lastIdx = count($ytdLabels) - 1;
+            foreach (array_keys($metrics) as $mk) {
+                if ($isPartial && $projectionFactor && in_array($mk, $volumeMetricKeys, true) && $metrics[$mk][$lastIdx] > 0) {
+                    $projectedMetrics[$mk][] = round($metrics[$mk][$lastIdx] * $projectionFactor, 2);
+                } else {
+                    $projectedMetrics[$mk][] = null;
+                }
+            }
+        }
+
+        return [
+            "year" => $year,
+            "labels" => $ytdLabels,
+            "vessel_counts" => $ytdVesselCounts,
+            "partial_flags" => $partialFlags,
+            "cutoff_labels" => $cutoffLabels,
+            "mfo" => $metrics["mfo"],
+            "hsd" => $metrics["hsd"],
+            "metrics" => $metrics,
+            "projected_metrics" => $projectedMetrics,
         ];
     }
 

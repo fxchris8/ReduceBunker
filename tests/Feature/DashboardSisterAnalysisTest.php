@@ -175,6 +175,67 @@ class DashboardSisterAnalysisTest extends TestCase
         $this->assertEqualsWithDelta(5700.0, $vesselsByCode['AKA']['ytd']['mfo'][6], 0.01);
         $this->assertEqualsWithDelta(6600.0, $vesselsByCode['AKA']['ytd']['mfo'][7], 0.01);
         $this->assertEqualsWithDelta(5500.0, $tipe1['ytd_group']['avg']['mfo'][7], 0.01);
+
+        // Monthly Summary YTD Chart Data checks (vessel counts & metrics per month)
+        $ytdChartData = $response->viewData('ytdChartData');
+        $this->assertCount(8, $ytdChartData['labels']);
+        $this->assertSame(0, $ytdChartData['vessel_counts'][0]);
+        $this->assertSame(1, $ytdChartData['vessel_counts'][6]); // July: AKA
+        $this->assertSame(3, $ytdChartData['vessel_counts'][7]); // August: AKA, DER, ODI
+
+        $this->assertEqualsWithDelta(5700.0, $ytdChartData['metrics']['mfo'][6], 0.01);
+        $this->assertEqualsWithDelta(14000.0, $ytdChartData['metrics']['mfo'][7], 0.01);
+        $this->assertEqualsWithDelta(950.0, $ytdChartData['metrics']['hsd'][7], 0.01);
+        $this->assertEqualsWithDelta(13000.0, $ytdChartData['metrics']['me_mfo'][7], 0.01);
+        $this->assertEqualsWithDelta(1000.0, $ytdChartData['metrics']['ae_mfo'][7], 0.01);
+        $this->assertEqualsWithDelta(200.0, $ytdChartData['metrics']['boiler_mfo'][6], 0.01);
+        $this->assertEqualsWithDelta(100.0, $ytdChartData['metrics']['genset_consum_hsd'][6], 0.01);
+        $this->assertEqualsWithDelta(250.0, $ytdChartData['metrics']['avg_me_per_hour'][6], 0.01);
+        $this->assertEqualsWithDelta(900.0, $ytdChartData['metrics']['avg_ae_per_day'][6], 0.01);
+        $this->assertEqualsWithDelta(25.0, $ytdChartData['metrics']['avg_l_nm'][6], 0.01);
+
+        // Top vessel data includes full vessel_name
+        $topVesselData = $response->viewData('topVesselData');
+        $this->assertSame('AKA', $topVesselData['mfo'][0]['vessel_id']);
+        $this->assertSame('AKASHIA', $topVesselData['mfo'][0]['vessel_name']);
+    }
+
+    public function test_ongoing_month_sets_partial_flag_cutoff_label_and_projection(): void
+    {
+        \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 11, 17, 14, 0, 0, 'Asia/Jakarta'));
+
+        try {
+            VesselConsumptionDaily::whereBetween('report_date', ['2026-11-01', '2026-11-30'])->delete();
+            VesselConsumptionDaily::create([
+                'report_date' => '2026-11-15',
+                'vessel_id' => 'AKA',
+                'session_type' => 'sea',
+                'me_mfo' => 3000,
+                'me_hsd' => 0,
+                'ae_mfo' => 0,
+                'ae_hsd' => 300,
+                'boiler_mfo' => 0,
+                'boiler_hsd' => 0,
+                'genset_consum_hsd' => 0,
+                'steam_time' => 15,
+                'steam_dist' => 150,
+            ]);
+
+            $response = $this->actingAs($this->regularUser())
+                ->get(route('dashboard', ['report_month' => '2026-11']));
+
+            $response->assertOk()->assertViewHas('ytdChartData');
+
+            $ytdChartData = $response->viewData('ytdChartData');
+            $novIdx = 10; // November (0-indexed)
+            $this->assertTrue($ytdChartData['partial_flags'][$novIdx]);
+            $this->assertSame('s/d 15 Nov', $ytdChartData['cutoff_labels'][$novIdx]);
+            // 3000 * (30 / 15) = 6000
+            $this->assertEqualsWithDelta(6000.0, $ytdChartData['projected_metrics']['mfo'][$novIdx], 0.01);
+            $this->assertNull($ytdChartData['projected_metrics']['avg_l_nm'][$novIdx]);
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
     }
 
     public function test_updating_daily_detail_returns_refreshed_sister_analysis_data(): void
@@ -212,6 +273,12 @@ class DashboardSisterAnalysisTest extends TestCase
         $response->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonStructure([
+                'ytd_chart_data' => [
+                    'year',
+                    'labels',
+                    'vessel_counts',
+                    'metrics',
+                ],
                 'sister_analysis_data' => [
                     'kpi',
                     'types',
@@ -219,6 +286,12 @@ class DashboardSisterAnalysisTest extends TestCase
                 ],
             ]);
 
+        $this->assertSame(1, $response->json('ytd_chart_data.vessel_counts.7'));
+        $this->assertEqualsWithDelta(
+            7500.0,
+            (float) $response->json('ytd_chart_data.metrics.mfo.7'),
+            0.01
+        );
         $this->assertEqualsWithDelta(
             7500.0,
             (float) $response->json('sister_analysis_data.kpi.sister_total_mfo'),
