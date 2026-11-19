@@ -45,6 +45,10 @@ class SummaryController extends Controller
             ->selectRaw("SUM(boiler_hsd) as boiler_hsd")
             ->selectRaw("SUM(boiler_mfo) as boiler_mfo")
             ->selectRaw("SUM(genset_consum_hsd) as genset_consum_hsd")
+            ->selectRaw("COUNT(DISTINCT DATE(report_date)) as total_days")
+            ->selectRaw("SUM(CASE WHEN LOWER(session_type) = 'sea' THEN LEAST(24.0, GREATEST(0.0, COALESCE(steam_time, 0))) ELSE 0 END) as eff_steam_time")
+            ->selectRaw("SUM(CASE WHEN LOWER(session_type) = 'sea' AND COALESCE(steam_dist, 0) > 0 THEN COALESCE(steam_dist, 0) ELSE 0 END) as total_steam_dist")
+            ->selectRaw("SUM(CASE WHEN LOWER(session_type) = 'sea' AND COALESCE(steam_dist, 0) > 0 THEN (CASE WHEN COALESCE(me_mfo, 0) > 0 THEN COALESCE(me_mfo, 0) ELSE COALESCE(me_hsd, 0) END) ELSE 0 END) as me_fuel_for_dist")
             ->selectRaw("MAX(synced_at) as last_synced_at")
             ->whereBetween("report_date", [
                 $monthStart->toDateString(),
@@ -106,30 +110,44 @@ class SummaryController extends Controller
             ->mapWithKeys(fn($name, $id) => [strtoupper(trim((string) $id)) => $name])
             ->all();
 
-        $allMfo = $consumptions->map(function ($c) use ($vesselNames) {
+        $vesselMetrics = $consumptions->map(function ($c) use ($vesselNames) {
             $vidKey = strtoupper(trim((string) $c->vessel_id));
+            $totalMe = (float) ($c->me_mfo + $c->me_hsd);
+            $totalAe = (float) ($c->ae_mfo + $c->ae_hsd + $c->genset_consum_hsd);
+            $steamTime = (float) ($c->eff_steam_time ?? 0);
+            $steamDist = (float) ($c->total_steam_dist ?? 0);
+            $meFuelForDist = (float) ($c->me_fuel_for_dist ?? 0);
+            $totalDays = (int) ($c->total_days ?? 0);
+
+            $avgMePerHour = $steamTime > 0 ? round($totalMe / $steamTime, 2) : 0.0;
+
             return [
                 "vessel_id" => $c->vessel_id,
                 "vessel_name" => $vesselNames[$vidKey] ?? $c->vessel_id,
-                "total" => (float) ($c->me_mfo + $c->ae_mfo + $c->boiler_mfo),
+                "mfo" => (float) ($c->me_mfo + $c->ae_mfo + $c->boiler_mfo),
+                "hsd" => (float) ($c->me_hsd + $c->ae_hsd + $c->boiler_hsd + $c->genset_consum_hsd),
+                "avg_me_per_hour" => $avgMePerHour,
+                "avg_me_per_day" => round($avgMePerHour * 24.0, 2),
+                "avg_ae_per_day" => $totalDays > 0 ? round($totalAe / $totalDays, 2) : 0.0,
+                "avg_l_nm" => $steamDist > 0 ? round($meFuelForDist / $steamDist, 2) : 0.0,
             ];
-        })->sortByDesc("total")->values();
+        });
 
-        $allHsd = $consumptions->map(function ($c) use ($vesselNames) {
-            $vidKey = strtoupper(trim((string) $c->vessel_id));
-            return [
-                "vessel_id" => $c->vessel_id,
-                "vessel_name" => $vesselNames[$vidKey] ?? $c->vessel_id,
-                "total" => (float) ($c->me_hsd + $c->ae_hsd + $c->boiler_hsd + $c->genset_consum_hsd),
-            ];
-        })->sortByDesc("total")->values();
+        $rankMetric = fn(string $metricKey) => $vesselMetrics
+            ->map(fn($item) => [
+                "vessel_id" => $item["vessel_id"],
+                "vessel_name" => $item["vessel_name"],
+                "total" => $item[$metricKey],
+            ])
+            ->sortByDesc("total")
+            ->values();
 
-        $topVesselData = [
-            "mfo" => $allMfo->take(5)->all(),
-            "hsd" => $allHsd->take(5)->all(),
-            "all_mfo" => $allMfo->all(),
-            "all_hsd" => $allHsd->all(),
-        ];
+        $topVesselData = [];
+        foreach (["mfo", "hsd", "avg_me_per_hour", "avg_me_per_day", "avg_ae_per_day", "avg_l_nm"] as $metricKey) {
+            $ranked = $rankMetric($metricKey);
+            $topVesselData[$metricKey] = $ranked->take(5)->all();
+            $topVesselData["all_{$metricKey}"] = $ranked->all();
+        }
 
         $nowJakarta = Carbon::now("Asia/Jakarta");
         $todayStr = $nowJakarta->toDateString();

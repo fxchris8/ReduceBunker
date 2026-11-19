@@ -8,7 +8,7 @@
              @click="closeDailyModal()"></div>
 
         <!-- Modal Dialog -->
-        <div class="relative bg-white rounded-lg border border-gray-200 w-full max-w-7xl overflow-hidden max-h-[90vh] flex flex-col z-10"
+        <div class="relative rounded-lg shadow-2xl w-full max-w-7xl overflow-hidden max-h-[90vh] flex flex-col z-10"
              @click.stop>
             <!-- Header -->
             <div class="bg-gray-800 text-white px-6 py-4 flex justify-between items-center border-b border-gray-700">

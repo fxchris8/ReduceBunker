@@ -253,7 +253,7 @@
                                 </div>
 
                                 <!-- Dropdown Rata-rata Efisiensi -->
-                                <div class="relative">
+                                <div class="relative" x-show="!['mfo', 'hsd'].includes(ytdMetric)">
                                     <button type="button"
                                             @click="ytdOpenMenu = (ytdOpenMenu === 'avg' ? null : 'avg')"
                                             :class="isYtdRateActive()
@@ -297,25 +297,55 @@
                     <!-- Card 2: Top 5 Vessel Horizontal Bar Chart -->
                     <div class="flex-1 rounded-lg border border-gray-200 bg-white p-4 hover:border-gray-300 transition-colors cursor-pointer"
                          @click="openAllVesselsModal()">
-                        <div class="flex items-start justify-between gap-2 border-b border-gray-100 pb-3">
+                        <div class="flex flex-wrap items-start justify-between gap-2 border-b border-gray-100 pb-3">
                             <div>
                                 <h4 class="text-sm font-semibold text-gray-900">Top 5 Vessel</h4>
-                                <p class="mt-1 text-xs text-gray-500">Konsumsi tertinggi {{ $reportMonthLabel }} · Klik untuk semua kapal</p>
+                                <p class="mt-1 text-xs text-gray-500">
+                                    <span x-text="getTopVesselMetricConfig(topVesselFuel).subtitle"></span> {{ $reportMonthLabel }} · Klik untuk semua kapal
+                                </p>
                             </div>
-                            <!-- Toggle Button MFO / HSD -->
-                            <div class="inline-flex rounded-md border border-gray-200 bg-gray-100 p-0.5" role="group" @click.stop>
-                                <button type="button"
-                                        @click.stop="setTopVesselFuel('mfo')"
-                                        :class="topVesselFuel === 'mfo' ? 'bg-amber-500 text-white font-semibold' : 'text-gray-600 hover:text-gray-900 font-medium'"
-                                        class="px-3 py-1 text-xs rounded transition-colors">
-                                    MFO
-                                </button>
-                                <button type="button"
-                                        @click.stop="setTopVesselFuel('hsd')"
-                                        :class="topVesselFuel === 'hsd' ? 'bg-sky-600 text-white font-semibold' : 'text-gray-600 hover:text-gray-900 font-medium'"
-                                        class="px-3 py-1 text-xs rounded transition-colors">
-                                    HSD
-                                </button>
+                            <!-- Toggle Button MFO / HSD + Dropdown Rata-rata -->
+                            <div class="flex flex-wrap items-center gap-2" @click.stop @click.outside="topVesselMenuOpen = false">
+                                <div class="inline-flex rounded-md border border-gray-200 bg-gray-100 p-0.5" role="group">
+                                    <button type="button"
+                                            @click.stop="setTopVesselFuel('mfo')"
+                                            :class="topVesselFuel === 'mfo' ? 'bg-amber-500 text-white font-semibold' : 'text-gray-600 hover:text-gray-900 font-medium'"
+                                            class="px-3 py-1 text-xs rounded transition-colors">
+                                        MFO
+                                    </button>
+                                    <button type="button"
+                                            @click.stop="setTopVesselFuel('hsd')"
+                                            :class="topVesselFuel === 'hsd' ? 'bg-sky-600 text-white font-semibold' : 'text-gray-600 hover:text-gray-900 font-medium'"
+                                            class="px-3 py-1 text-xs rounded transition-colors">
+                                        HSD
+                                    </button>
+                                </div>
+
+                                <div class="relative">
+                                    <button type="button"
+                                            @click.stop="topVesselMenuOpen = !topVesselMenuOpen"
+                                            :class="isTopVesselRateActive()
+                                                ? 'border-sky-600 bg-sky-600 text-white font-semibold'
+                                                : 'border-gray-200 bg-white text-slate-700 hover:bg-gray-50 font-medium'"
+                                            class="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors">
+                                        <span x-text="isTopVesselRateActive() ? getTopVesselMetricConfig(topVesselFuel).label : 'Rata-rata'"></span>
+                                        <i class="fas fa-chevron-down text-[10px] opacity-75"></i>
+                                    </button>
+
+                                    <div x-show="topVesselMenuOpen" x-cloak x-transition.duration.100ms
+                                         class="absolute right-0 z-30 mt-1 w-48 rounded-md border border-gray-200 bg-white py-1">
+                                        <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Rata-rata Efisiensi</div>
+                                        <template x-for="opt in topVesselRateMetrics" :key="opt.key">
+                                            <button type="button"
+                                                    @click.stop="setTopVesselFuel(opt.key)"
+                                                    :class="topVesselFuel === opt.key ? 'bg-sky-50 text-sky-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
+                                                    class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors">
+                                                <span x-text="opt.label"></span>
+                                                <span class="text-[10px] text-gray-400" x-text="opt.unit"></span>
+                                            </button>
+                                        </template>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                         <div class="mt-4">
