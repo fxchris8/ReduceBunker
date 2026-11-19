@@ -103,6 +103,24 @@ class AtSeaAssessmentTest extends TestCase
         $this->assertSame([0.0, null], array_column($rows, 'me_fuel'));
     }
 
+    public function test_rows_carry_propeller_slip_from_database_and_ignore_api_placeholder_zeros(): void
+    {
+        $sea = ['vesselid' => 'FIX', 'departure' => 'JAKARTA', 'destination' => 'SURABAYA',
+            'steam_time' => '24', 'steam_dist' => '240', 'ship_speed' => '10', 'me_mfo' => '500', 'me_hsd' => '0'];
+        app(BunkerAnalysisService::class)->ingestDocument([
+            $sea + ['id' => 's1', 'tanggal' => '2026-06-01T12:00:00Z', 'prop_slip' => '11.25', 'propeller_slip' => '11.25'],
+        ], Carbon::parse('2026-06-01'), 16);
+        app(BunkerAnalysisService::class)->ingestDocument([
+            $sea + ['id' => 's2', 'tanggal' => '2026-06-02T12:00:00Z', 'prop_slip' => '0', 'propeller_slip' => '-¿'],
+        ], Carbon::parse('2026-06-02'), 16);
+        $this->fixtureDaily(['report_date' => '2026-06-03', 'departure' => 'JAKARTA', 'destination' => 'SURABAYA', 'prop_slip' => -3.5]);
+
+        $rows = collect(app(AtSeaAssessment::class)->forPeriod(Carbon::parse('2026-06-01'), Carbon::parse('2026-06-03'), 'FIX')['rows_by_id'])
+            ->sortBy('date')->values();
+
+        $this->assertSame([11.25, null, -3.5], $rows->pluck('prop_slip')->all());
+    }
+
     public function test_arrival_route_mismatch_is_found_the_same_way_for_the_fleet_and_for_one_vessel(): void
     {
         $this->fixtureDaily(['report_date' => '2026-06-10', 'departure' => 'TANJUNG EMAS', 'destination' => 'TANJUNG PRIOK']);

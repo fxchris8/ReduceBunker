@@ -65,6 +65,7 @@ final class VesselEvidence
             "ae_p95" => self::aeP95($rows),
             "speed" => self::speed($rows),
             "speed_share" => self::speedShare($rows),
+            "prop_slip" => self::propSlip($rows, $vessel["months"]),
         ];
     }
 
@@ -1151,6 +1152,72 @@ final class VesselEvidence
                 null,
             ),
         ]);
+    }
+
+    /**
+     * Tren propeller slip (%) per bulan dari laporan At Sea dalam periode yang speed dan jam layarnya sah.
+     * Laporan saat kapal berhenti (speed 0 / slip 100%) atau nilai ekstrem di luar (-100%, 100%) tidak ikut dihitung.
+     * Nilai tiap bulan dan garis tengah periode memakai nilai tengah (median), supaya satu salah ketik RPM tidak menggeser tren.
+     *
+     * @param  array  $rows  baris AtSeaAssessment dalam periode
+     * @param  array  $months  daftar bulan dari VesselPassages::forVessel()['months'] (opsional)
+     * @return ?array{median: float, mean: float, min: float, max: float, reports: int,
+     *     points: list<array{month: string, value: ?float, mean: ?float, min: ?float, max: ?float, reports: int}>}
+     */
+    public static function propSlip(array $rows, array $months = []): ?array
+    {
+        $valid = [];
+        $byMonth = [];
+        foreach ($rows as $row) {
+            if (
+                ! empty($row["in_period"]) &&
+                ($row["speed_used"] ?? null) !== null &&
+                ! empty($row["hours_ok"]) &&
+                ($row["hours"] ?? 0) > 0 &&
+                ($row["prop_slip"] ?? null) !== null &&
+                $row["prop_slip"] > -100.0 &&
+                $row["prop_slip"] < 100.0
+            ) {
+                $slip = (float) $row["prop_slip"];
+                $valid[] = $slip;
+                $byMonth[substr((string) $row["date"], 0, 7)][] = $slip;
+            }
+        }
+        if ($valid === []) {
+            return null;
+        }
+        $monthKeys = array_values(
+            array_unique(
+                array_merge(array_column($months, "month"), array_keys($byMonth)),
+            ),
+        );
+        sort($monthKeys);
+
+        $points = [];
+        foreach ($monthKeys as $month) {
+            $values = $byMonth[$month] ?? [];
+            $count = count($values);
+            $points[] = [
+                "month" => $month,
+                "value" =>
+                    $count >= self::MIN_MONTH_REPORTS
+                        ? self::median($values)
+                        : null,
+                "mean" => $count > 0 ? array_sum($values) / $count : null,
+                "min" => $count > 0 ? min($values) : null,
+                "max" => $count > 0 ? max($values) : null,
+                "reports" => $count,
+            ];
+        }
+
+        return [
+            "median" => self::median($valid),
+            "mean" => array_sum($valid) / count($valid),
+            "min" => min($valid),
+            "max" => max($valid),
+            "reports" => count($valid),
+            "points" => $points,
+        ];
     }
 
     /** Kuantil dengan interpolasi linear (sama dengan bawaan numpy). */

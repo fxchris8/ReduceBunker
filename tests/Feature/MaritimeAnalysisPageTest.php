@@ -224,6 +224,37 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertSame(2, substr_count($fleet, 'M/E 500 + A/E 100'));
     }
 
+    public function test_vessel_page_shows_monthly_propeller_slip_trend_card_and_table(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        foreach (['01' => 8.0, '02' => 9.0, '03' => 8.5, '04' => 9.5, '05' => 9.0, '06' => 28.0] as $month => $slip) {
+            foreach (range(1, 3) as $day) {
+                $this->day('FIX', sprintf('2026-%s-%02d', $month, $day), [
+                    'prop_slip' => $slip + ($day - 2) * 0.5,
+                    'distance_to_go' => 1500 - 240 * $day,
+                ]);
+            }
+        }
+        // Kapal berhenti (speed 0, slip 100%) tidak ikut perhitungan tren.
+        $this->day('FIX', '2026-06-10', ['ship_speed' => 0, 'steam_dist' => 0, 'prop_slip' => 100.0]);
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
+            ->assertSee('data-prop-slip', false)
+            ->assertSee('Tren Propeller Slip')
+            ->assertSee('data-slip-median>9,0%<', false)
+            ->assertSee('data-slip-reports>18 <', false)
+            ->assertSee('data-slip-point="2026-06"', false)
+            ->assertDontSee('data-slip-band', false)
+            ->assertDontSee('data-slip-outside', false)
+            ->assertDontSee('data-slip-callout', false)
+            ->assertSee('data-slip-view="tabel"', false)
+            ->getContent();
+
+        $this->assertStringContainsString('data-slip-month-value="2026-01">8,0%<', $html);
+        $this->assertStringContainsString('data-slip-month-value="2026-06">28,0%<', $html);
+    }
+
     public function test_a_rate_from_one_engine_only_says_so(): void
     {
         $this->twoFleets();

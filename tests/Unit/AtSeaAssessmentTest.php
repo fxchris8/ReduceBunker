@@ -713,6 +713,29 @@ class AtSeaAssessmentTest extends TestCase
         $this->assertSame([true, true, true], [$result['rows_by_id'][14]['hsd_ok'], $result['rows_by_id'][15]['hsd_ok'], $result['rows_by_id'][34]['hsd_ok']]);
     }
 
+    public function test_propeller_slip_is_extracted_from_payload_and_ignores_non_numeric_placeholders(): void
+    {
+        $basePayload = ['steam_time' => '24', 'steam_dist' => '240', 'ship_speed' => '10', 'me_mfo' => '500', 'me_hsd' => '0'];
+        $result = $this->assess([
+            // Payload penuh dengan angka valid (termasuk negatif dan 0.00 asli).
+            $this->row(1, '2026-06-01', ['prop_slip' => 12.34, 'raw_payload' => $basePayload + ['prop_slip' => '12.34', 'propeller_slip' => '12.34']]),
+            $this->row(2, '2026-06-02', ['prop_slip' => -5.23, 'raw_payload' => $basePayload + ['prop_slip' => '-5.23', 'propeller_slip' => '-5.23']]),
+            $this->row(3, '2026-06-03', ['prop_slip' => 0, 'raw_payload' => $basePayload + ['prop_slip' => '0', 'propeller_slip' => '0.00']]),
+            // Pola gagal hitung API: propeller_slip "-¿" atau "NaN" sementara prop_slip tertulis "0" -> harus null.
+            $this->row(4, '2026-06-04', ['prop_slip' => 0, 'raw_payload' => $basePayload + ['prop_slip' => '0', 'propeller_slip' => '-¿']]),
+            $this->row(5, '2026-06-05', ['prop_slip' => 0, 'raw_payload' => $basePayload + ['prop_slip' => '0', 'propeller_slip' => 'NaN']]),
+            // Payload kosong '{}': dibaca dari kolom DB prop_slip.
+            $this->row(6, '2026-06-06', ['prop_slip' => 8.75, 'raw_payload' => '{}']),
+            $this->row(7, '2026-06-07', ['prop_slip' => null, 'raw_payload' => '{}']),
+        ]);
+
+        $rows = $result['rows_by_id'];
+        $this->assertSame([12.34, -5.23, 0.0, null, null, 8.75, null], [
+            $rows[1]['prop_slip'], $rows[2]['prop_slip'], $rows[3]['prop_slip'],
+            $rows[4]['prop_slip'], $rows[5]['prop_slip'], $rows[6]['prop_slip'], $rows[7]['prop_slip'],
+        ]);
+    }
+
     private function row(int $id, string $date, array $changes = []): array
     {
         return array_replace(['id' => $id, 'vessel_id' => 'FIX', 'report_date' => $date,

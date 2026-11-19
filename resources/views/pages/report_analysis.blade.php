@@ -1112,6 +1112,136 @@
             </section>
         @endif
 
+        @php $propSlip = $ev['prop_slip'] ?? null; @endphp
+        @if($propSlip !== null)
+            @php
+                $slipColor = '#0f766e';
+                $slipPoints = $propSlip['points'];
+                $slipValues = array_values(array_filter(array_column($slipPoints, 'value'), fn ($value) => $value !== null));
+                $slipMin = min($propSlip['median'], ...$slipValues);
+                $slipMax = max($propSlip['median'], ...$slipValues);
+                $slipScale = \App\Services\ChartScale::ticks($slipMin, $slipMax);
+                $slipTop = fn (float $value) => round(100 - \App\Services\ChartScale::share($value, $slipScale['lo'], $slipScale['hi']), 2);
+                $slipLeft = fn (int $i) => round(($i + 0.5) / count($slipPoints) * 100, 2);
+                $slipLine = \App\Services\ChartScale::path(array_map(
+                    fn ($point, $i) => $point['value'] === null ? null : [$slipLeft($i), $slipTop($point['value'])],
+                    $slipPoints,
+                    array_keys($slipPoints),
+                ));
+                $slipMissingMonths = collect($slipPoints)->filter(fn ($point) => $point['value'] === null)->map(fn ($point) => $monthName($point['month']))->implode(', ');
+            @endphp
+            <section id="propeller-slip" aria-labelledby="prop-slip-title" class="rounded border border-gray-200 bg-white px-6 py-5" data-prop-slip>
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-baseline gap-2.5">
+                            <h2 id="prop-slip-title" class="text-base font-semibold text-gray-900">Tren Propeller Slip</h2>
+                            <span class="text-sm text-gray-600">nilai tengah propeller slip (%) tiap bulan dari laporan At Sea</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <div role="group" aria-label="Tampilan propeller slip per bulan" class="inline-flex gap-0.5 rounded-md bg-gray-100 p-0.5">
+                            <button type="button" data-slip-toggle="grafik" aria-pressed="true" class="min-h-[36px] rounded px-3.5 text-sm font-semibold text-gray-900">Grafik</button>
+                            <button type="button" data-slip-toggle="tabel" aria-pressed="false" class="min-h-[36px] rounded px-3.5 text-sm font-semibold text-gray-900">Tabel</button>
+                        </div>
+                        <details class="relative" data-calc="prop-slip">
+                            <summary class="{{ $popoverSummary }}">Cara hitung</summary>
+                            <ul class="{{ $popoverPanel }} list-disc space-y-1.5 pl-8">
+                                <li><strong>Data yang dipakai.</strong> Hanya laporan At Sea yang speed (1–25 knot) dan jam layarnya sah. Laporan saat kapal berhenti (speed 0 / slip 100%), isian kosong, hasil gagal hitung (<code>NaN</code>), serta nilai ekstrem di luar −100% sampai 100% tidak ikut dihitung.</li>
+                                <li><strong>Nilai tengah bulanan dan periode.</strong> Setiap titik grafik adalah nilai tengah (median) <em>propeller slip</em> pada bulan itu, dan garis tengah adalah nilai tengah seluruh periode ({{ $fmt($propSlip['median'], 1) }}% dari {{ $fmt($propSlip['reports'], 0) }} laporan). Nilai tengah dipakai supaya satu salah ketik RPM harian tidak menggeser tren.</li>
+                                <li><strong>Slip negatif maupun positif.</strong> Nilai positif umumnya menandakan hambatan arus/ombak atau <em>hull fouling</em>, sedangkan nilai negatif dapat terjadi saat kapal terdorong arus searah.</li>
+                            </ul>
+                        </details>
+                    </div>
+                </div>
+                <dl class="mt-3.5 grid grid-cols-2 gap-3 border-y border-gray-100 py-3 sm:grid-cols-4">
+                    <div>
+                        <dt class="text-xs text-gray-600">Nilai tengah periode</dt>
+                        <dd class="text-xl font-semibold tabular-nums text-gray-900" data-slip-median>{{ $fmt($propSlip['median'], 1) }}%</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-gray-600">Rata-rata periode</dt>
+                        <dd class="text-xl font-semibold tabular-nums text-gray-900" data-slip-mean>{{ $fmt($propSlip['mean'], 1) }}%</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-gray-600">Rentang harian</dt>
+                        <dd class="text-xl font-semibold tabular-nums text-gray-900">{{ $fmt($propSlip['min'], 1) }}% – {{ $fmt($propSlip['max'], 1) }}%</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-gray-600">Laporan terpakai</dt>
+                        <dd class="text-xl font-semibold tabular-nums text-gray-900" data-slip-reports>{{ $fmt($propSlip['reports'], 0) }} <span class="text-xs font-normal text-gray-600">laporan</span></dd>
+                    </div>
+                </dl>
+                <div data-slip-view="grafik">
+                    <ul aria-label="Keterangan grafik propeller slip" class="mt-3.5 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-gray-700">
+                        <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="h-0.5 w-4 rounded" style="background: {{ $slipColor }}"></span>Nilai tengah per bulan</li>
+                        <li class="inline-flex items-center gap-1.5"><span aria-hidden="true" class="w-4 border-t border-gray-500"></span>Nilai tengah periode {{ $fmt($propSlip['median'], 1) }}%</li>
+                    </ul>
+                    <div class="relative mt-2 h-[312px]">
+                        <div class="absolute bottom-[4.5rem] left-16 right-3 top-10 sm:right-[7rem]">
+                            <span aria-hidden="true" data-axis="slip-y" class="absolute -top-8 right-[calc(100%+10px)] whitespace-nowrap text-xs text-gray-600">Slip (%)</span>
+                            <span aria-hidden="true" data-axis="slip-x" class="absolute right-[calc(100%+10px)] top-[calc(100%+10px)] text-xs leading-[15px] text-gray-600">Bulan</span>
+                            @foreach($slipScale['ticks'] as $tick)
+                                <span aria-hidden="true" class="absolute inset-x-0 h-px {{ $tick == 0 ? 'bg-gray-300' : 'bg-gray-100' }}" style="top: {{ $slipTop($tick) }}%"></span>
+                                <span aria-hidden="true" class="absolute right-[calc(100%+10px)] -translate-y-1/2 whitespace-nowrap text-xs tabular-nums text-gray-600" style="top: {{ $slipTop($tick) }}%">{{ $fmt($tick, $tick == floor($tick) ? 0 : 1) }}%</span>
+                            @endforeach
+                            @if($slipScale['lo'] < 0 && $slipScale['hi'] > 0 && ! in_array(0.0, $slipScale['ticks'], true))
+                                <span aria-hidden="true" class="absolute inset-x-0 border-t border-dashed border-gray-300" style="top: {{ $slipTop(0.0) }}%"></span>
+                            @endif
+                            <span aria-hidden="true" class="absolute inset-x-0 border-t border-gray-500" style="top: {{ $slipTop($propSlip['median']) }}%"></span>
+                            <span aria-hidden="true" class="absolute left-[calc(100%+10px)] -translate-y-1/2 whitespace-nowrap text-xs leading-[15px] text-gray-700 max-sm:hidden" style="top: {{ $slipTop($propSlip['median']) }}%">nilai tengah periode<br><strong class="font-semibold text-gray-900">{{ $fmt($propSlip['median'], 1) }}%</strong></span>
+                            @if($slipLine !== '')
+                                <svg aria-hidden="true" viewBox="0 0 1000 1000" preserveAspectRatio="none" class="absolute inset-0 h-full w-full overflow-visible"><path d="{{ $slipLine }}" fill="none" stroke="{{ $slipColor }}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+                            @endif
+                            @foreach($slipPoints as $i => $point)
+                                @continue($point['value'] === null)
+                                @php $slipThin = $point['reports'] < 5; @endphp
+                                <span data-slip-point="{{ $point['month'] }}" data-value="{{ $fmt($point['value'], 1) }}"@if($slipThin) data-thin @endif
+                                      title="{{ $monthName($point['month']) }}: nilai tengah {{ $fmt($point['value'], 1) }}% (rata-rata {{ $fmt($point['mean'], 1) }}%, rentang {{ $fmt($point['min'], 1) }}% – {{ $fmt($point['max'], 1) }}%) · dari {{ $point['reports'] }} laporan"
+                                      style="left: {{ $slipLeft($i) }}%; top: {{ $slipTop($point['value']) }}%; {{ $slipThin ? 'background: #fff; box-shadow: inset 0 0 0 2px '.$slipColor : 'background: '.$slipColor }}"
+                                      class="absolute h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white"></span>
+                            @endforeach
+                            @foreach($slipPoints as $i => $point)
+                                <span aria-hidden="true" class="absolute top-[calc(100%+10px)] flex -translate-x-1/2 flex-col items-center whitespace-nowrap text-xs leading-[15px] {{ $point['value'] === null ? 'text-gray-500' : 'text-gray-700' }}" style="left: {{ $slipLeft($i) }}%">
+                                    <span class="max-sm:hidden">{{ $carbonMonth($point['month'])->translatedFormat('M') }}</span>
+                                    <span class="sm:hidden">{{ mb_substr($carbonMonth($point['month'])->translatedFormat('M'), 0, 1) }}</span>
+                                    <span class="text-[11px] text-gray-500">{{ $i === 0 || str_ends_with($point['month'], '-01') ? substr($point['month'], 0, 4) : ' ' }}</span>
+                                    <span class="pt-0.5 text-xs font-semibold tabular-nums text-gray-900" data-slip-month-value="{{ $point['month'] }}">{{ $point['value'] === null ? '—' : $fmt($point['value'], 1).'%' }}</span>
+                                    @if($point['value'] !== null && $point['reports'] < 5)<span class="text-[11px] text-gray-500" data-slip-month-thin>{{ $point['reports'] }} laporan</span>@endif
+                                </span>
+                            @endforeach
+                        </div>
+                    </div>
+                    @if($slipMissingMonths !== '' || $emptyMonths !== [])
+                        <p class="mt-2 text-xs text-gray-600">@if($slipMissingMonths !== '')Tidak ada titik untuk {{ $slipMissingMonths }}, karena belum ada laporan propeller slip yang sah.@endif @if($emptyMonths !== [])Tidak ada titik untuk {{ implode(', ', $emptyMonths) }}, karena tidak ada laporan At Sea di bulan itu.@endif</p>
+                    @endif
+                </div>
+                <div data-slip-view="tabel" hidden tabindex="0" role="region" aria-label="Tabel propeller slip per bulan" class="mt-3.5 overflow-x-auto">
+                    <table class="w-full min-w-[600px] max-w-4xl text-left text-sm tabular-nums">
+                        <thead class="border-b border-gray-300 text-xs font-semibold text-gray-600">
+                            <tr>
+                                <th class="p-2">Bulan</th>
+                                <th class="p-2 text-right">Laporan sah</th>
+                                <th class="p-2 text-right">Nilai tengah (%)</th>
+                                <th class="p-2 text-right">Rata-rata (%)</th>
+                                <th class="p-2 text-right">Terendah – Tertinggi (%)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($slipPoints as $point)
+                                <tr class="border-b border-gray-100">
+                                    <td class="p-2">{{ $monthName($point['month']) }}</td>
+                                    <td class="p-2 text-right">{{ $point['reports'] }}</td>
+                                    <td class="p-2 text-right">{!! $point['value'] === null ? '<span class="text-xs text-gray-500">kurang data</span>' : e($fmt($point['value'], 1)).'%' !!}</td>
+                                    <td class="p-2 text-right">{{ $point['mean'] === null ? '—' : $fmt($point['mean'], 1).'%' }}</td>
+                                    <td class="p-2 text-right">{{ $point['min'] === null ? '—' : $fmt($point['min'], 1).'% – '.$fmt($point['max'], 1).'%' }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        @endif
+
         @php
             $simService = app(\App\Services\SpeedFuelSimulation::class);
             $typed = $simulation && $simulation['status'] === 'ok' ? $simulation['speed'] : null;
@@ -1591,6 +1721,14 @@
                         document.querySelectorAll('[data-view]').forEach(function (part) { part.hidden = part.dataset.view !== view; });
                     });
                 });
+                var slipToggles = document.querySelectorAll('[data-slip-toggle]');
+                slipToggles.forEach(function (button) {
+                    button.addEventListener('click', function () {
+                        var view = button.dataset.slipToggle;
+                        slipToggles.forEach(function (other) { other.setAttribute('aria-pressed', other.dataset.slipToggle === view ? 'true' : 'false'); });
+                        document.querySelectorAll('[data-slip-view]').forEach(function (part) { part.hidden = part.dataset.slipView !== view; });
+                    });
+                });
                 var more = document.querySelector('[data-more-routes]');
                 if (more) {
                     var extra = document.querySelectorAll('[data-extra-route]');
@@ -1615,6 +1753,8 @@
                 if (savedTile) { savedTile.click(); }
                 var savedView = saved.view && document.querySelector('[data-view-toggle="' + saved.view + '"]');
                 if (savedView) { savedView.click(); }
+                var savedSlipView = saved.slipView && document.querySelector('[data-slip-toggle="' + saved.slipView + '"]');
+                if (savedSlipView) { savedSlipView.click(); }
                 if (more && saved.more) { more.click(); }
                 if (!location.hash && saved.y) { window.scrollTo(0, saved.y); }
                 // Disimpan saat meninggalkan halaman: lewat pagehide, atau oleh navigasi tanpa muat ulang (maritime_soft_nav) sebelum isi
@@ -1625,9 +1765,11 @@
                     now.sort();
                     var tile = document.querySelector('[data-tile][aria-pressed="true"]');
                     var view = document.querySelector('[data-view-toggle][aria-pressed="true"]');
+                    var slipView = document.querySelector('[data-slip-toggle][aria-pressed="true"]');
                     var moreNow = document.querySelector('[data-more-routes]');
                     try {
                         sessionStorage.setItem('maritim:' + now.toString(), JSON.stringify({ tile: tile && tile.dataset.tile, view: view && view.dataset.viewToggle,
+                            slipView: slipView && slipView.dataset.slipToggle,
                             more: !!moreNow && moreNow.getAttribute('aria-expanded') === 'true', y: window.scrollY }));
                     } catch (e) { /* penyimpanan browser mati: halaman tetap jalan tanpa mengingat */ }
                 };

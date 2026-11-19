@@ -631,6 +631,36 @@ class VesselEvidenceTest extends TestCase
         $this->assertLessThan(30, max(array_merge(...array_column($result['routes'], 'rates'))));
     }
 
+    public function test_propeller_slip_computes_monthly_medians_and_filters_invalid_rows(): void
+    {
+        $rows = [];
+        // 6 bulan: Jan–Mei stabil di sekitar 8–10% (termasuk satu hari slip negatif valid), Juni 28%.
+        foreach ([1 => [8.0, 9.0, 10.0], 2 => [8.5, 9.5, 10.5], 3 => [7.5, 8.5, 9.5], 4 => [8.0, 9.0, 10.0], 5 => [-2.0, 9.0, 10.0], 6 => [27.0, 28.0, 29.0]] as $month => $slips) {
+            foreach ($slips as $i => $slip) {
+                $rows[] = $this->row(['date' => sprintf('2026-%02d-%02d', $month, $i + 1), 'prop_slip' => $slip]);
+            }
+        }
+        // Baris tidak sah yang harus diabaikan: speed tidak sah (berhenti/slip 100%), jam tidak sah, slip kosong, dan salah ketik ekstrem <= -100%.
+        $rows[] = $this->row(['date' => '2026-06-10', 'speed_used' => null, 'prop_slip' => 100.0]);
+        $rows[] = $this->row(['date' => '2026-06-11', 'hours_ok' => false, 'prop_slip' => 50.0]);
+        $rows[] = $this->row(['date' => '2026-06-12', 'prop_slip' => null]);
+        $rows[] = $this->row(['date' => '2026-06-13', 'prop_slip' => -298.88]);
+        $rows[] = $this->row(['date' => '2026-06-14', 'prop_slip' => 100.0]);
+
+        $result = VesselEvidence::propSlip($rows);
+
+        $this->assertNotNull($result);
+        $this->assertSame(18, $result['reports']);
+        $this->assertEqualsWithDelta(9.25, $result['median'], 1e-9);
+        $this->assertEqualsWithDelta(-2.0, $result['min'], 1e-9);
+        $this->assertEqualsWithDelta(29.0, $result['max'], 1e-9);
+        $this->assertSame(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06'], array_column($result['points'], 'month'));
+        $this->assertEqualsWithDelta([9.0, 9.5, 8.5, 9.0, 9.0, 28.0], array_column($result['points'], 'value'), 1e-9);
+        $this->assertArrayNotHasKey('chart', $result);
+        // Tanpa data prop_slip sama sekali -> null.
+        $this->assertNull(VesselEvidence::propSlip([$this->row(['prop_slip' => null])]));
+    }
+
     /** Tujuh bulan (Jan–Jul 2026), lima hari penuh per bulan pada 9–11 knot, BBM M/E = L/NM × jarak. */
     private function months(float $perNm, array $changes = []): array
     {
