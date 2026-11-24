@@ -173,7 +173,12 @@
                             <div>
                                 <h4 class="text-sm font-semibold text-gray-900">Tren Konsumsi {{ $reportYear }}</h4>
                                 <p class="mt-1 text-xs text-gray-500 tabular-nums">
-                                    Januari – {{ $reportMonthLabel }} · <span x-text="getCurrentMonthVesselCount()"></span> kapal aktif<span x-show="getCurrentMonthCutoffLabel()" x-text="' (' + getCurrentMonthCutoffLabel() + ')'"></span>
+                                    Januari – {{ $reportMonthLabel }} ·
+                                    <button type="button"
+                                            @click="openYtdVesselModal()"
+                                            class="font-medium text-sky-600 hover:underline focus:outline-none">
+                                        <span x-text="getCurrentMonthVesselCount()"></span> kapal aktif
+                                    </button><span x-show="getCurrentMonthCutoffLabel()" x-text="' (' + getCurrentMonthCutoffLabel() + ')'"></span>
                                 </p>
                             </div>
                             <div class="flex items-center gap-4 text-xs pt-0.5">
@@ -228,32 +233,36 @@
 
                                     <div x-show="ytdOpenMenu === 'detail'" x-cloak x-transition.duration.100ms
                                          class="absolute right-0 z-30 mt-1 w-48 rounded-md border border-gray-200 bg-white py-1">
-                                        <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Komponen MFO</div>
-                                        <template x-for="opt in ytdDetailMfoMetrics" :key="opt.key">
-                                            <button type="button"
-                                                    @click="setYtdMetric(opt.key); ytdOpenMenu = null"
-                                                    :class="ytdMetric === opt.key ? 'bg-sky-50 text-sky-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
-                                                    class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors">
-                                                <span x-text="opt.label"></span>
-                                                <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: opt.color }"></span>
-                                            </button>
-                                        </template>
-                                        <div class="my-1 border-t border-gray-100"></div>
-                                        <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Komponen HSD</div>
-                                        <template x-for="opt in ytdDetailHsdMetrics" :key="opt.key">
-                                            <button type="button"
-                                                    @click="setYtdMetric(opt.key); ytdOpenMenu = null"
-                                                    :class="ytdMetric === opt.key ? 'bg-sky-50 text-sky-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
-                                                    class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors">
-                                                <span x-text="opt.label"></span>
-                                                <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: opt.color }"></span>
-                                            </button>
-                                        </template>
+                                        <div x-show="ytdFuelScope !== 'hsd'">
+                                            <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Komponen MFO</div>
+                                            <template x-for="opt in ytdDetailMfoMetrics" :key="opt.key">
+                                                <button type="button"
+                                                        @click="setYtdMetric(opt.key); ytdOpenMenu = null"
+                                                        :class="ytdMetric === opt.key ? 'bg-sky-50 text-sky-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
+                                                        class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors">
+                                                    <span x-text="opt.label"></span>
+                                                    <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: opt.color }"></span>
+                                                </button>
+                                            </template>
+                                        </div>
+                                        <div x-show="ytdFuelScope === 'all'" class="my-1 border-t border-gray-100"></div>
+                                        <div x-show="ytdFuelScope !== 'mfo'">
+                                            <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Komponen HSD</div>
+                                            <template x-for="opt in ytdDetailHsdMetrics" :key="opt.key">
+                                                <button type="button"
+                                                        @click="setYtdMetric(opt.key); ytdOpenMenu = null"
+                                                        :class="ytdMetric === opt.key ? 'bg-sky-50 text-sky-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
+                                                        class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors">
+                                                    <span x-text="opt.label"></span>
+                                                    <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: opt.color }"></span>
+                                                </button>
+                                            </template>
+                                        </div>
                                     </div>
                                 </div>
 
                                 <!-- Dropdown Rata-rata Efisiensi -->
-                                <div class="relative" x-show="!['mfo', 'hsd'].includes(ytdMetric)">
+                                <div class="relative" x-show="ytdFuelScope === 'all'">
                                     <button type="button"
                                             @click="ytdOpenMenu = (ytdOpenMenu === 'avg' ? null : 'avg')"
                                             :class="isYtdRateActive()

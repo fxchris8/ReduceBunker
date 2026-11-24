@@ -295,7 +295,12 @@
             // YTD and Top 5 Vessel Data
             ytdChartData: @js($ytdChartData),
             ytdMetric: 'all',
+            ytdFuelScope: 'all',
             ytdOpenMenu: null,
+            ytdVesselModalOpen: false,
+            ytdVesselMonthIdx: 0,
+            ytdVesselModalTab: 'diff',
+            ytdVesselSearch: '',
             ytdPrimaryMetrics: [
                 { key: 'all', label: 'MFO & HSD', color: '#0284C7', unit: 'L', isVolume: true },
                 { key: 'mfo', label: 'Total MFO', color: '#F59E0B', unit: 'L', isVolume: true },
@@ -822,9 +827,72 @@
             },
 
             setYtdMetric(metric) {
+                if (['all', 'mfo', 'hsd'].includes(metric)) {
+                    this.ytdFuelScope = metric;
+                }
                 this.ytdMetric = metric;
                 this.ytdOpenMenu = null;
                 this.renderYtdBarChart();
+            },
+
+            get selectedYtdVesselMonth() {
+                const details = this.ytdChartData?.vessel_details || [];
+                if (!details.length) return null;
+                return details[this.ytdVesselMonthIdx] || details[details.length - 1];
+            },
+
+            openYtdVesselModal(monthIndex = null) {
+                const details = this.ytdChartData?.vessel_details || [];
+                if (!details.length) return;
+                const targetIdx = (monthIndex !== null && monthIndex !== undefined && details[monthIndex])
+                    ? monthIndex
+                    : details.length - 1;
+                this.ytdVesselMonthIdx = targetIdx;
+                this.ytdVesselModalTab = details[targetIdx]?.prev_month_short ? 'diff' : 'active';
+                this.ytdVesselSearch = '';
+                this.ytdVesselModalOpen = true;
+            },
+
+            selectYtdVesselMonth(monthIndex) {
+                const details = this.ytdChartData?.vessel_details || [];
+                if (!details[monthIndex]) return;
+                this.ytdVesselMonthIdx = monthIndex;
+                this.ytdVesselSearch = '';
+                if (!details[monthIndex].prev_month_short && this.ytdVesselModalTab === 'diff') {
+                    this.ytdVesselModalTab = 'active';
+                }
+            },
+
+            closeYtdVesselModal() {
+                this.ytdVesselModalOpen = false;
+                this.ytdVesselSearch = '';
+            },
+
+            formatYtdVesselDiffLabel(detail) {
+                if (!detail || !detail.prev_month_short || detail.prev_count === null || detail.prev_count === undefined) {
+                    return '';
+                }
+                const diff = Number(detail.count || 0) - Number(detail.prev_count || 0);
+                if (diff === 0) return `sama dengan ${detail.prev_month_short}`;
+                return `${diff > 0 ? '+' : ''}${diff} vs ${detail.prev_month_short}`;
+            },
+
+            getFilteredYtdActiveVessels() {
+                const list = this.selectedYtdVesselMonth?.active || [];
+                const q = (this.ytdVesselSearch || '').trim().toLowerCase();
+                if (!q) return list;
+                return list.filter(v =>
+                    (v.id || '').toLowerCase().includes(q) || (v.name || '').toLowerCase().includes(q)
+                );
+            },
+
+            getFilteredYtdInactiveVessels() {
+                const list = this.selectedYtdVesselMonth?.inactive_master || [];
+                const q = (this.ytdVesselSearch || '').trim().toLowerCase();
+                if (!q) return list;
+                return list.filter(v =>
+                    (v.id || '').toLowerCase().includes(q) || (v.name || '').toLowerCase().includes(q)
+                );
             },
 
             renderYtdBarChart() {
@@ -944,6 +1012,17 @@
                             intersect: false,
                             mode: 'index',
                         },
+                        onClick: (e, elements) => {
+                            if (elements && elements.length > 0) {
+                                this.openYtdVesselModal(elements[0].index);
+                            }
+                        },
+                        onHover: (event, elements) => {
+                            const target = event?.native?.target;
+                            if (target) {
+                                target.style.cursor = (elements && elements.length > 0) ? 'pointer' : 'default';
+                            }
+                        },
                         plugins: {
                             ytdMeta: { partialFlags, projectedSeries, unit },
                             legend: {
@@ -1009,14 +1088,37 @@
                                     footer: (tooltipItems) => {
                                         const idx = tooltipItems[0]?.dataIndex ?? 0;
                                         const counts = this.ytdChartData?.vessel_counts || [];
+                                        const details = this.ytdChartData?.vessel_details || [];
+                                        const detail = details[idx] || null;
                                         const vCount = counts[idx] ?? 0;
+                                        const lines = [];
+
                                         if (idx > 0 && counts[idx - 1] > 0) {
                                             const diff = vCount - counts[idx - 1];
                                             const prevLabel = (this.ytdChartData?.labels || [])[idx - 1] || '';
-                                            const diffStr = diff === 0 ? `sama dgn ${prevLabel}` : `${diff > 0 ? '+' : ''}${diff} vs ${prevLabel}`;
-                                            return `Kapal aktif: ${vCount} kapal (${diffStr})`;
+                                            const diffStr = diff === 0 ? `sama dengan ${prevLabel}` : `${diff > 0 ? '+' : ''}${diff} vs ${prevLabel}`;
+                                            lines.push(`Kapal aktif: ${vCount} kapal (${diffStr})`);
+
+                                            if (detail) {
+                                                const dropped = detail.dropped || [];
+                                                const added = detail.added || [];
+                                                if (dropped.length > 0) {
+                                                    const preview = dropped.slice(0, 5).map(v => v.id).join(', ');
+                                                    const extra = dropped.length > 5 ? ` +${dropped.length - 5} lainnya` : '';
+                                                    lines.push(`Tidak aktif vs ${prevLabel} (${dropped.length}): ${preview}${extra}`);
+                                                }
+                                                if (added.length > 0) {
+                                                    const preview = added.slice(0, 5).map(v => v.id).join(', ');
+                                                    const extra = added.length > 5 ? ` +${added.length - 5} lainnya` : '';
+                                                    lines.push(`Baru aktif vs ${prevLabel} (${added.length}): ${preview}${extra}`);
+                                                }
+                                            }
+                                        } else {
+                                            lines.push(`Kapal aktif: ${vCount} kapal`);
                                         }
-                                        return `Kapal aktif: ${vCount} kapal`;
+
+                                        lines.push('Klik chart untuk rincian kapal');
+                                        return lines;
                                     }
                                 }
                             }

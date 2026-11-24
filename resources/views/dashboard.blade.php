@@ -66,6 +66,7 @@
     {{-- Modals --}}
     @include('dashboard.partials.modal_daily_detail')
     @include('dashboard.partials.modal_all_vessels')
+    @include('dashboard.partials.modal_ytd_vessels')
 </div>
 
 {{-- Scripts (Alpine.js component & Chart.js) --}}

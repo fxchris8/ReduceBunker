@@ -16,6 +16,8 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class SummaryController extends Controller
 {
+    private const EXCLUDED_VESSEL_IDS = ['DUM', 'ZZZ'];
+
     public function show(Request $request)
     {
         $request->validate([
@@ -54,6 +56,7 @@ class SummaryController extends Controller
                 $monthStart->toDateString(),
                 $monthEnd->toDateString(),
             ])
+            ->whereNotIn("vessel_id", self::EXCLUDED_VESSEL_IDS)
             ->groupBy("vessel_id")
             ->orderBy("vessel_id")
             ->get();
@@ -100,15 +103,16 @@ class SummaryController extends Controller
             ])
             ->max("synced_at");
 
-        // YTD monthly consumption (Jan to current report month)
-        $year = $monthStart->year;
-        $ytdChartData = $this->buildYtdChartData($monthStart, $monthEnd);
-
         // All vessels ranked by MFO and HSD for selected month
         $vesselNames = Vessel::query()
+            ->whereNotIn("vessel_id", self::EXCLUDED_VESSEL_IDS)
             ->pluck("vessel_name", "vessel_id")
             ->mapWithKeys(fn($name, $id) => [strtoupper(trim((string) $id)) => $name])
             ->all();
+
+        // YTD monthly consumption (Jan to current report month)
+        $year = $monthStart->year;
+        $ytdChartData = $this->buildYtdChartData($monthStart, $monthEnd, $vesselNames);
 
         $vesselMetrics = $consumptions->map(function ($c) use ($vesselNames) {
             $vidKey = strtoupper(trim((string) $c->vessel_id));
@@ -411,7 +415,9 @@ class SummaryController extends Controller
             $dashboardGrandTotals[$key] = (float) VesselConsumptionDaily::whereBetween(
                 "report_date",
                 [$monthStart->toDateString(), $monthEnd->toDateString()]
-            )->sum($key);
+            )
+                ->whereNotIn("vessel_id", self::EXCLUDED_VESSEL_IDS)
+                ->sum($key);
         }
 
         $vesselSummary = [
@@ -723,7 +729,7 @@ class SummaryController extends Controller
         ];
     }
 
-    private function buildYtdChartData(Carbon $monthStart, Carbon $monthEnd): array
+    private function buildYtdChartData(Carbon $monthStart, Carbon $monthEnd, array $vesselNames = []): array
     {
         $year = $monthStart->year;
         $yearStart = Carbon::createFromDate($year, 1, 1, "Asia/Jakarta")->startOfDay();
@@ -749,12 +755,15 @@ class SummaryController extends Controller
                 $yearStart->toDateString(),
                 $monthEnd->toDateString(),
             ])
+            ->whereNotIn("vessel_id", self::EXCLUDED_VESSEL_IDS)
             ->groupBy("vessel_id", "ym")
             ->get();
 
         $monthBuckets = [];
         foreach ($rawMonthly as $row) {
             $ym = (string) $row->ym;
+            $vidRaw = trim((string) $row->vessel_id);
+            $vidKey = strtoupper($vidRaw);
             $meMfo = (float) $row->me_mfo;
             $meHsd = (float) $row->me_hsd;
             $aeMfo = (float) $row->ae_mfo;
@@ -781,6 +790,7 @@ class SummaryController extends Controller
             if (!isset($monthBuckets[$ym])) {
                 $monthBuckets[$ym] = [
                     "vessel_count" => 0,
+                    "vessels" => [],
                     "max_report_date" => $rowMaxDate,
                     "mfo" => 0.0,
                     "hsd" => 0.0,
@@ -801,7 +811,16 @@ class SummaryController extends Controller
                 $monthBuckets[$ym]["max_report_date"] = $rowMaxDate;
             }
 
-            $monthBuckets[$ym]["vessel_count"]++;
+            if ($vidKey !== "" && !isset($monthBuckets[$ym]["vessels"][$vidKey])) {
+                $monthBuckets[$ym]["vessel_count"]++;
+                $monthBuckets[$ym]["vessels"][$vidKey] = [
+                    "id" => $vidRaw,
+                    "name" => $vesselNames[$vidKey] ?? $vidRaw,
+                    "days" => $totalDays,
+                ];
+            } elseif ($vidKey !== "") {
+                $monthBuckets[$ym]["vessels"][$vidKey]["days"] += $totalDays;
+            }
             $monthBuckets[$ym]["mfo"] += $mfo;
             $monthBuckets[$ym]["hsd"] += $hsd;
             $monthBuckets[$ym]["me_mfo"] += $meMfo;
@@ -835,8 +854,12 @@ class SummaryController extends Controller
             "genset_consum_hsd",
         ];
 
+        $sortedMasterNames = $vesselNames;
+        ksort($sortedMasterNames);
+
         $ytdLabels = [];
         $ytdVesselCounts = [];
+        $ytdVesselDetails = [];
         $partialFlags = [];
         $cutoffLabels = [];
         $metrics = [
@@ -855,14 +878,70 @@ class SummaryController extends Controller
         ];
         $projectedMetrics = array_fill_keys(array_keys($metrics), []);
 
+        $prevMonthVessels = null;
+        $prevMonthShort = null;
+
         for ($m = 1; $m <= $monthStart->month; $m++) {
             $dt = Carbon::createFromDate($year, $m, 1, "Asia/Jakarta");
             $ym = $dt->format("Y-m");
             $monthShort = $dt->locale("id")->translatedFormat("M");
+            $monthFull = $dt->locale("id")->translatedFormat("F");
             $ytdLabels[] = $monthShort;
 
             $b = $monthBuckets[$ym] ?? null;
-            $ytdVesselCounts[] = $b ? (int) $b["vessel_count"] : 0;
+            $currVessels = $b ? ($b["vessels"] ?? []) : [];
+            ksort($currVessels);
+
+            $ytdVesselCounts[] = count($currVessels);
+
+            $droppedVsPrev = [];
+            $addedVsPrev = [];
+            if ($prevMonthVessels !== null) {
+                foreach ($prevMonthVessels as $vidKey => $prevItem) {
+                    if (!isset($currVessels[$vidKey])) {
+                        $droppedVsPrev[] = [
+                            "id" => $prevItem["id"],
+                            "name" => $prevItem["name"],
+                            "prev_days" => $prevItem["days"],
+                        ];
+                    }
+                }
+                foreach ($currVessels as $vidKey => $currItem) {
+                    if (!isset($prevMonthVessels[$vidKey])) {
+                        $addedVsPrev[] = [
+                            "id" => $currItem["id"],
+                            "name" => $currItem["name"],
+                            "days" => $currItem["days"],
+                        ];
+                    }
+                }
+            }
+
+            $inactiveMaster = [];
+            foreach ($sortedMasterNames as $vidKey => $vName) {
+                if (!isset($currVessels[$vidKey])) {
+                    $inactiveMaster[] = [
+                        "id" => $vidKey,
+                        "name" => $vName ?: $vidKey,
+                    ];
+                }
+            }
+
+            $ytdVesselDetails[] = [
+                "month_short" => $monthShort,
+                "month_full" => $monthFull,
+                "ym" => $ym,
+                "count" => count($currVessels),
+                "prev_month_short" => $prevMonthShort,
+                "prev_count" => $prevMonthVessels !== null ? count($prevMonthVessels) : null,
+                "dropped" => $droppedVsPrev,
+                "added" => $addedVsPrev,
+                "active" => array_values($currVessels),
+                "inactive_master" => $inactiveMaster,
+            ];
+
+            $prevMonthVessels = $currVessels;
+            $prevMonthShort = $monthShort;
 
             $metrics["mfo"][] = $b ? round($b["mfo"], 2) : 0.0;
             $metrics["hsd"][] = $b ? round($b["hsd"], 2) : 0.0;
@@ -923,6 +1002,7 @@ class SummaryController extends Controller
             "year" => $year,
             "labels" => $ytdLabels,
             "vessel_counts" => $ytdVesselCounts,
+            "vessel_details" => $ytdVesselDetails,
             "partial_flags" => $partialFlags,
             "cutoff_labels" => $cutoffLabels,
             "mfo" => $metrics["mfo"],
@@ -946,7 +1026,9 @@ class SummaryController extends Controller
             $ytdLabels[] = $dt->locale("id")->translatedFormat("M");
         }
 
-        $sisterTypes = VesselSisterType::with("vessels")
+        $sisterTypes = VesselSisterType::with([
+            "vessels" => fn($query) => $query->whereNotIn("vessel_id", self::EXCLUDED_VESSEL_IDS),
+        ])
             ->orderBy("is_non_sister")
             ->orderBy("sort_order")
             ->orderBy("id")
@@ -970,6 +1052,7 @@ class SummaryController extends Controller
                 $yearStart->toDateString(),
                 $monthEnd->toDateString(),
             ])
+            ->whereNotIn("vessel_id", self::EXCLUDED_VESSEL_IDS)
             ->groupBy("vessel_id", "ym")
             ->get();
 
@@ -1332,6 +1415,7 @@ class SummaryController extends Controller
             ->selectRaw('SUM(boiler_mfo) as boiler_mfo')
             ->selectRaw('SUM(genset_consum_hsd) as genset_consum_hsd')
             ->whereBetween('report_date', [$monthStart->toDateString(), $monthEnd->toDateString()])
+            ->whereNotIn('vessel_id', self::EXCLUDED_VESSEL_IDS)
             ->groupBy('vessel_id')
             ->orderBy('vessel_id')
             ->get();
