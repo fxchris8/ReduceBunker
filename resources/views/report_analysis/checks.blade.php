@@ -49,10 +49,10 @@
                 </div>
             @endif
 
-            @include('pages.partials.maritime_nav')
+            @include('report_analysis.partials.nav')
 
             <div class="flex flex-wrap items-end justify-between gap-4">
-                @include('pages.partials.period_presets', ['route' => 'report.analysis.checks', 'start' => $analysis['start_date'], 'end' => $analysis['end_date'],
+                @include('report_analysis.partials.period_presets', ['route' => 'report.analysis.checks', 'start' => $analysis['start_date'], 'end' => $analysis['end_date'],
                     'keep' => array_intersect_key($resumeFilters, array_flip(['vessel_id', 'route_key', 'finding_code', 'fleet']))])
                 <form method="GET" action="{{ route('report.analysis.checks') }}" class="flex flex-wrap items-end gap-2" aria-label="Periode">
                     @foreach(['vessel_id', 'route_key', 'finding_code', 'fleet'] as $key)
@@ -74,7 +74,7 @@
                     'route_key' => $resumeFilters['route_key'] === null ? null : 'Rute: '.($resumeRoutes[$resumeFilters['route_key']] ?? $resumeFilters['route_key']),
                 ]);
             @endphp
-            @include('pages.partials.maritime_vessel_picker', ['pickerVessels' => $pickerVessels, 'pickerVessel' => $resumeFilters['vessel_id'],
+            @include('report_analysis.partials.vessel_picker', ['pickerVessels' => $pickerVessels, 'pickerVessel' => $resumeFilters['vessel_id'],
                 'pickerFleet' => $resumeFilters['fleet'], 'pickerRoute' => 'report.analysis.checks',
                 'pickerQuery' => array_filter(['start_date' => $resumeFilters['start_date'], 'end_date' => $resumeFilters['end_date'],
                     'route_key' => $resumeFilters['route_key'], 'finding_code' => $resumeFilters['finding_code']], fn ($value) => $value !== null)])
@@ -95,9 +95,9 @@
                 @endforeach
             </nav>
 
-            @include('pages.partials.maritime_anomaly_resume')
+            @include('report_analysis.partials.anomaly_resume')
 
-            @include('pages.partials.maritime_crew_numbers', ['crew' => $crew, 'start' => $analysis['start_date'], 'end' => $analysis['end_date'],
+            @include('report_analysis.partials.crew_numbers', ['crew' => $crew, 'start' => $analysis['start_date'], 'end' => $analysis['end_date'],
                 'vesselId' => $resumeFilters['vessel_id'], 'fleet' => $resumeFilters['fleet']])
 
             @php
@@ -431,7 +431,7 @@
                     <div class="mt-3 overflow-x-auto rounded-lg border border-gray-200">
                         <table class="w-full min-w-[640px] text-left text-sm tabular-nums">
                             <thead class="border-b border-gray-200 bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-600">
-                                <tr><th class="px-3 py-2.5">Jenis Laporan</th><th class="px-3 py-2.5 text-right">Data Ditarik</th><th class="px-3 py-2.5 text-right">Baru</th><th class="px-3 py-2.5 text-right">Diperbarui</th><th class="px-3 py-2.5 text-right">Tetap Sama</th><th class="px-3 py-2.5 text-right"><div class="inline-flex items-center justify-end gap-1 whitespace-nowrap"><span>Dilewati</span>@include('pages.partials.maritime_info', ['label' => 'dilewati', 'text' => 'Laporan dari server yang tidak disimpan sebagai baris tersendiri: dikirim lebih dari sekali untuk kapal dan tanggal yang sama (versi terbaru dipakai, versi lain tetap tersimpan di data mentah), atau isian wajib kosong.'])</div></th><th class="px-3 py-2.5">Keterangan</th></tr>
+                                <tr><th class="px-3 py-2.5">Jenis Laporan</th><th class="px-3 py-2.5 text-right">Data Ditarik</th><th class="px-3 py-2.5 text-right">Baru</th><th class="px-3 py-2.5 text-right">Diperbarui</th><th class="px-3 py-2.5 text-right">Tetap Sama</th><th class="px-3 py-2.5 text-right"><div class="inline-flex items-center justify-end gap-1 whitespace-nowrap"><span>Dilewati</span>@include('report_analysis.partials.info', ['label' => 'dilewati', 'text' => 'Laporan dari server yang tidak disimpan sebagai baris tersendiri: dikirim lebih dari sekali untuk kapal dan tanggal yang sama (versi terbaru dipakai, versi lain tetap tersimpan di data mentah), atau isian wajib kosong.'])</div></th><th class="px-3 py-2.5">Keterangan</th></tr>
                             </thead>
                             <tbody class="divide-y divide-gray-100">
                                 @foreach($sr['documents'] as $doc)
@@ -499,8 +499,8 @@
     #maritime-analysis [data-source-toggle][aria-expanded="true"] svg { transform: rotate(180deg); }
     #maritime-analysis [id] { scroll-margin-top: 4.5rem; }
 </style>
-@include('pages.partials.maritime_page_styles')
-@include('pages.partials.maritime_table_script')
+@include('report_analysis.partials.page_styles')
+@include('report_analysis.partials.table_script')
 <script>
 (function () {
     var dot = document.getElementById('api-status-dot');
@@ -567,5 +567,5 @@
     }
 })();
 </script>
-@include('pages.partials.maritime_soft_nav')
+@include('report_analysis.partials.soft_nav')
 @endsection

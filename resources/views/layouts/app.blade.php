@@ -45,12 +45,12 @@
                class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('dashboard') ? 'font-bold underline' : '' }}">
                <i class="fas fa-tachometer-alt"></i> Home / Dashboard
             </a>
-            <a href="{{ route('pages.consumption') }}"
-               class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('pages.consumption') ? 'font-bold underline' : '' }}">
+            <a href="{{ route('consumption.index') }}"
+               class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('consumption.*') ? 'font-bold underline' : '' }}">
                <i class="fas fa-chart-line"></i> Consumption Analysis
             </a>
-            <a href="{{ route('po.planning') }}"
-               class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('po.planning') ? 'font-bold underline' : '' }}">
+            <a href="{{ route('refueling-planning.index') }}"
+               class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('refueling-planning.*') ? 'font-bold underline' : '' }}">
                <i class="fas fa-gas-pump"></i> Refueling Planning
             </a>
             <a href="{{ route('report.analysis') }}"
@@ -58,11 +58,11 @@
                <i class="fas fa-ship"></i> Maritime Report Analysis
             </a>
             <a href="{{ route('fuel-baseline.index') }}"
-               class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('fuel-baseline.index') ? 'font-bold underline' : '' }}">
+               class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('fuel-baseline.*') ? 'font-bold underline' : '' }}">
                <i class="fas fa-gauge"></i> Baseline Management
             </a>
-            <a href="{{ route('po.baseline') }}"
-               class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('po.baseline') ? 'font-bold underline' : '' }}">
+            <a href="{{ route('baseline-analysis.index') }}"
+               class="text-gray-500 block py-2 hover:underline {{ request()->routeIs('baseline-analysis.*') ? 'font-bold underline' : '' }}">
                <i class="fas fa-balance-scale"></i> Baseline Analysis
             </a>
             <a href="{{ route('vessel-sisters.index') }}"

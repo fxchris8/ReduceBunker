@@ -133,7 +133,7 @@ class ConsumptionEmailController extends Controller
             $this->processEmailRow($row, 'At SEA', $vesselEmails);
         }
 
-        return redirect()->route('pages.consumption')
+        return redirect()->route('consumption.index')
             ->with('success_email', 'All e-mails sent successfully.');
     }
 }

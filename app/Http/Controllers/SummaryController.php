@@ -187,7 +187,7 @@ class SummaryController extends Controller
 
         $sisterAnalysisData = $this->buildSisterAnalysisData($monthStart, $monthEnd);
 
-        return view("dashboard", [
+        return view("dashboard.index", [
             "activeTab" => $activeTab,
             "reportMonth" => $reportMonth,
             "reportMonthLabel" => $monthStart

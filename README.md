@@ -44,20 +44,16 @@ Laravel dashboard untuk pemantauan dan analisis konsumsi bahan bakar armada kapa
 - Kalkulasi estimasi sisa BBM (*Remaining on Board* / ROB), konsumsi pelayaran, dan komparasi harga bahan bakar (MFO & HSD) di berbagai pelabuhan singgah.
 - Rekomendasi kuantitas pengisian bunker dan ekspor lembar kerja perencanaan ke format Excel.
 
-### 6. Pemantauan Purchase Order (PO) BBM (`/po`)
-- Dashboard tracking status Purchase Order bahan bakar kapal (status OPEN/CLOSE, kuantitas order, sisa kuantitas penerimaan).
-- Input PO baru dan pencatatan realisasi penerimaan BBM (`/po/monitoring`).
-- Upload dokumen PO massal melalui file Excel/CSV.
 
-### 7. Manajemen Sister Ship (`/vessel-sisters`)
+### 6. Manajemen Sister Ship (`/vessel-sisters`)
 - Pengelolaan tipe/kelas sister ship (`VesselSisterType`) untuk standardisasi armada.
 - Penugasan (*assign*), pemindahan (*move*), dan pelepasan (*unassign*) kapal ke tipe sister ship tertentu.
 
-### 8. Manajemen Pengguna & Otorisasi (`/users`)
+### 7. Manajemen Pengguna & Otorisasi (`/users`)
 - Pengelolaan pengguna aplikasi dan hak akses role (`admin`, `user`).
 - Proteksi otorisasi gate `admin-access` untuk tindakan administratif (koreksi data harian, sinkronisasi massal, manajemen user, dan manajemen sister ship).
 
-### 9. Single Sign-On (SSO) & Keamanan Sesi (`/login`, `/auth/sso`, `/auth/callback`)
+### 8. Single Sign-On (SSO) & Keamanan Sesi (`/login`, `/auth/sso`, `/auth/callback`)
 - Integrasi otentikasi terpusat via Fleet Portal SSO (OAuth2 Authorization Code flow).
 - *Dev Bypass Login* (`/auth/dev-bypass`) untuk mempermudah pengujian di lingkungan lokal tanpa ketergantungan server SSO eksternal.
 - Middleware `EnsureSsoSessionIsFresh` untuk validasi keaktifan dan penyegaran token SSO secara periodik.

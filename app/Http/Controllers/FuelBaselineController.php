@@ -126,7 +126,7 @@ class FuelBaselineController extends Controller
         $defaultEndDate = today('Asia/Jakarta')->toDateString();
         $defaultStartDate = today('Asia/Jakarta')->subMonthsNoOverflow(6)->addDay()->toDateString();
 
-        return view('pages.fuelbaseline.index', compact(
+        return view('fuel_baselines.index', compact(
             'fuelBaselines',
             'isPaginated',
             'perPage',
@@ -145,7 +145,7 @@ class FuelBaselineController extends Controller
         $vessels = Vessel::orderBy('vessel_id')->get();
         $existingVesselIds = FuelBaseline::pluck('vessel_id')->toArray();
 
-        return view('pages.fuelbaseline.create', compact('vessels', 'existingVesselIds'));
+        return view('fuel_baselines.create', compact('vessels', 'existingVesselIds'));
     }
 
     public function store(Request $request)
@@ -217,7 +217,7 @@ class FuelBaselineController extends Controller
     {
         $fuel_baseline->load('vessel');
 
-        return view('pages.fuelbaseline.edit', ['fuelBaselines' => $fuel_baseline]);
+        return view('fuel_baselines.edit', ['fuelBaselines' => $fuel_baseline]);
     }
 
     public function update(Request $request, FuelBaseline $fuel_baseline)

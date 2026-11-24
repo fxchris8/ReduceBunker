@@ -25,7 +25,7 @@
             @endif
 
             <div class="px-4 py-2 rounded-md text-lg">
-                <form action="{{ route('po.baseline') }}" method="GET" id="filterForm" class="mb-6 space-y-4">
+                <form action="{{ route('baseline-analysis.index') }}" method="GET" id="filterForm" class="mb-6 space-y-4">
                     <div>
                         <label for="density" class="block text-sm font-medium text-gray-700 mb-2">Masukkan Density (g/L):</label>
                         <input type="number" step="any" name="density" id="density"
@@ -49,7 +49,7 @@
                                     placeholder="Search vessel code / name..."
                                     class="w-64 pl-9 pr-8 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-red-500">
                                 @if(!empty($search))
-                                    <a href="{{ route('po.baseline', ['density' => $density, 'per_page' => $perPage ?? 10]) }}"
+                                    <a href="{{ route('baseline-analysis.index', ['density' => $density, 'per_page' => $perPage ?? 10]) }}"
                                     class="absolute inset-y-0 right-2 flex items-center text-gray-400 hover:text-gray-600 transition">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"
                                             stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -107,7 +107,7 @@
                                     <td class="py-2 px-4 border-b text-sm text-gray-700">{{ $row['sfoc'] }}</td>
                                     <td class="py-2 px-4 border-b text-sm text-gray-700 font-semibold">{{ $row['l_hr'] }}</td>
                                     <td class="py-2 px-4 border-b text-sm text-gray-700">
-                                        <a href="{{ route('po.baseline.detail', ['vessel' => $row['vessel_id'], 'density' => $density, 'power_kw' => $row['power_kw_num'], 'steam_time' => 1]) }}" class="text-blue-600 hover:text-blue-800 hover:underline">
+                                        <a href="{{ route('baseline-analysis.detail', ['vessel' => $row['vessel_id'], 'density' => $density, 'power_kw' => $row['power_kw_num'], 'steam_time' => 1]) }}" class="text-blue-600 hover:text-blue-800 hover:underline">
                                             View Detail
                                         </a>
                                     </td>
@@ -156,7 +156,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function fetchTable(page) {
         const params = getParams(page);
-        const url    = `{{ route('po.baseline') }}?${params.toString()}`;
+        const url    = `{{ route('baseline-analysis.index') }}?${params.toString()}`;
 
         const tableWrapper = document.getElementById('tableWrapper');
         if (tableWrapper) tableWrapper.style.opacity = '0.4';

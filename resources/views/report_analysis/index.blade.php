@@ -68,10 +68,10 @@
                 </div>
             @endif
 
-            @include('pages.partials.maritime_nav')
+            @include('report_analysis.partials.nav')
 
             <div class="flex flex-wrap items-end justify-between gap-4">
-                @include('pages.partials.period_presets', ['route' => 'report.analysis', 'keep' => ['vessel_id' => $vesselId, 'fleet' => $fleetFilter]])
+                @include('report_analysis.partials.period_presets', ['route' => 'report.analysis', 'keep' => ['vessel_id' => $vesselId, 'fleet' => $fleetFilter]])
                 <form method="GET" action="{{ route('report.analysis') }}" class="flex flex-wrap items-end gap-2" aria-label="Periode">
                     @if($vesselId)<input type="hidden" name="vessel_id" value="{{ $vesselId }}">@endif
                     @if($fleetFilter)<input type="hidden" name="fleet" value="{{ $fleetFilter }}">@endif
@@ -212,32 +212,32 @@
                                 <th class="py-3 pr-3 whitespace-nowrap">
                                     <div class="inline-flex items-center gap-1 whitespace-nowrap">
                                         <span>Hari di laut</span>
-                                        @include('pages.partials.maritime_info', ['label' => 'hari di laut', 'text' => 'Jumlah laporan At Sea pada periode terpilih (satu laporan dihitung satu hari).'])
+                                        @include('report_analysis.partials.info', ['label' => 'hari di laut', 'text' => 'Jumlah laporan At Sea pada periode terpilih (satu laporan dihitung satu hari).'])
                                     </div>
                                 </th>
                                 <th class="py-3 pr-3 text-right whitespace-nowrap">Pelayaran</th>
                                 <th class="py-3 pr-3 text-right whitespace-nowrap">
                                     <div class="inline-flex items-center justify-end gap-1 whitespace-nowrap">
                                         <span>Kecepatan (knot)</span>
-                                        @include('pages.partials.maritime_info', ['label' => 'kecepatan', 'text' => 'Nilai tengah (median) kecepatan dari laporan berlayar 20–25 jam.'])
+                                        @include('report_analysis.partials.info', ['label' => 'kecepatan', 'text' => 'Nilai tengah (median) kecepatan dari laporan berlayar 20–25 jam.'])
                                     </div>
                                 </th>
                                 <th class="py-3 pr-3 text-right whitespace-nowrap">
                                     <div class="inline-flex items-center justify-end gap-1 whitespace-nowrap">
                                         <span>BBM M/E per NM (L)</span>
-                                        @include('pages.partials.maritime_info', ['label' => 'BBM M/E per NM', 'text' => 'BBM mesin utama (MFO + HSD) dibagi jarak tempuh dari laporan sah.'])
+                                        @include('report_analysis.partials.info', ['label' => 'BBM M/E per NM', 'text' => 'BBM mesin utama (MFO + HSD) dibagi jarak tempuh dari laporan sah.'])
                                     </div>
                                 </th>
                                 <th class="py-3 pr-3 text-right whitespace-nowrap">
                                     <div class="inline-flex items-center justify-end gap-1 whitespace-nowrap">
                                         <span>MFO per 24 jam layar (L)</span>
-                                        @include('pages.partials.maritime_info', ['label' => 'MFO per 24 jam layar', 'text' => 'MFO yang terpakai per 24 jam berlayar, dirinci per mesin (M/E, A/E, boiler).'])
+                                        @include('report_analysis.partials.info', ['label' => 'MFO per 24 jam layar', 'text' => 'MFO yang terpakai per 24 jam berlayar, dirinci per mesin (M/E, A/E, boiler).'])
                                     </div>
                                 </th>
                                 <th class="py-3 pl-3 pr-5 text-right whitespace-nowrap">
                                     <div class="inline-flex items-center justify-end gap-1 whitespace-nowrap">
                                         <span>HSD per hari (L)</span>
-                                        @include('pages.partials.maritime_info', ['label' => 'HSD per hari', 'text' => 'Rata-rata HSD mesin bantu (A/E, boiler, genset) per laporan harian.'])
+                                        @include('report_analysis.partials.info', ['label' => 'HSD per hari', 'text' => 'Rata-rata HSD mesin bantu (A/E, boiler, genset) per laporan harian.'])
                                     </div>
                                 </th>
                             </tr>
@@ -328,7 +328,7 @@
             $washes = ['mfo' => 'rgba(2,132,199,0.09)', 'hsd' => 'rgba(245,158,11,0.12)'];
             $infoCache = [];
             $info = function (string $label, string $text) use (&$infoCache) {
-                return $infoCache[$label."|".$text] ??= view('pages.partials.maritime_info', compact('label', 'text'))->render();
+                return $infoCache[$label."|".$text] ??= view('report_analysis.partials.info', compact('label', 'text'))->render();
             };
             $pattern = $ev['patterns'][0] ?? null;
             $monthRates = collect($vessel['months'])->keyBy('month');
@@ -566,7 +566,7 @@
                     <details class="relative" data-calc="fuel">
                         <summary class="{{ $infoBtnSummary }}" title="Info rumus konsumsi BBM">{!! $infoBtnIcon !!}<span class="sr-only">Info rumus konsumsi BBM</span></summary>
                         <ul class="{{ $popoverPanel }} space-y-2">
-                            @include('pages.partials.maritime_rate_calc', ['rates' => $h['rates'], 'meType' => $meType, 'hsdSources' => $hsdSources])
+                            @include('report_analysis.partials.rate_calc', ['rates' => $h['rates'], 'meType' => $meType, 'hsdSources' => $hsdSources])
                             <li><strong>Kisaran normal:</strong> pita variasi wajar bulanan kapal ini (tersedia bila ada minimal {{ \App\Services\VesselEvidence::MIN_MONTHS }} bulan laporan sah). Titik di luar pita dibandingkan dengan hari lain kapal ini pada kecepatan atau jumlah reefer yang setara.</li>
                         </ul>
                     </details>
@@ -1571,7 +1571,7 @@
                                     <details class="relative" data-calc="route">
                                         <summary class="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-sky-700 hover:underline [&::-webkit-details-marker]:hidden"><i class="fas fa-circle-info"></i> Ringkasan rumus rute</summary>
                                         <ul class="{{ $popoverPanel }} space-y-1.5">
-                                            @include('pages.partials.maritime_rate_calc', ['rates' => $route['rates'], 'meType' => $meType, 'hsdSources' => null])
+                                            @include('report_analysis.partials.rate_calc', ['rates' => $route['rates'], 'meType' => $meType, 'hsdSources' => null])
                                         </ul>
                                     </details>
                                 </div>
@@ -1597,7 +1597,7 @@
                                                 <tr class="bg-gray-50/40"><td colspan="6" class="px-3 py-2">
                                                     <details>
                                                         <summary class="cursor-pointer text-xs font-medium text-sky-700 hover:underline">Rincian · {{ count($passage['rows']) }} laporan harian{{ $passage['noted_rows'] ? ' · '.$passage['noted_rows'].' dengan catatan' : '' }}</summary>
-                                                        @include('pages.partials.maritime_passage_calc', ['passage' => $passage])
+                                                        @include('report_analysis.partials.passage_calc', ['passage' => $passage])
                                                         <table class="mt-2.5 w-full text-xs tabular-nums">
                                                             <thead class="border-b border-gray-200 text-gray-500"><tr><th class="p-1.5 text-left">Tanggal</th><th class="p-1.5 text-right">Jam</th><th class="p-1.5 text-right">NM</th><th class="p-1.5 text-right">Speed</th><th class="p-1.5 text-right">Jarak ÷ jam</th><th class="p-1.5 text-right">BBM (L)</th><th class="p-1.5 text-left">Catatan</th></tr></thead>
                                                             <tbody class="divide-y divide-gray-100">
@@ -1948,6 +1948,6 @@
         });
     }
 </script>
-@include('pages.partials.maritime_page_styles')
-@include('pages.partials.maritime_soft_nav')
+@include('report_analysis.partials.page_styles')
+@include('report_analysis.partials.soft_nav')
 @endsection

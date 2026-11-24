@@ -112,6 +112,6 @@
         </div>
     </div>
 </div>
-@include('pages.partials.maritime_page_styles')
-@include('pages.partials.maritime_soft_nav')
+@include('report_analysis.partials.page_styles')
+@include('report_analysis.partials.soft_nav')
 @endsection

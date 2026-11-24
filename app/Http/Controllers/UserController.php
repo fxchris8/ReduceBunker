@@ -10,7 +10,7 @@ class UserController extends Controller
     public function index()
     {
         $users = User::orderBy('name')->get();
-        return view('pages.users.index', compact('users'));
+        return view('users.index', compact('users'));
     }
 
     public function updateRole(Request $request, User $user)

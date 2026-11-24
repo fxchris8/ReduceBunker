@@ -1,4 +1,4 @@
-{{-- Nomor halaman tabel analisis maritim: $paginator->links('pages.partials.maritime_pager'). Jumlah baris ditulis di kiri, tombol halaman di kanan. --}}
+{{-- Nomor halaman tabel analisis maritim: $paginator->links('report_analysis.partials.pager'). Jumlah baris ditulis di kiri, tombol halaman di kanan. --}}
 @php $pagerNum = static fn ($value) => number_format((int) $value, 0, ',', '.'); @endphp
 <nav class="flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Halaman tabel">
     <p class="tabular-nums text-xs text-gray-600">

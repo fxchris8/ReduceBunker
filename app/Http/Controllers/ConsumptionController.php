@@ -327,7 +327,7 @@ class ConsumptionController extends Controller
 
         if (!$request->filled('report_date')) {
             if (session()->has('consumption_report_date')) {
-                return view('pages.consumption', [
+                return view('consumption.index', [
                     'headers_port' => session('consumption_headers_port'),
                     'report14' => session('consumption_report14'),
                     'headers_sea' => session('consumption_headers_sea'),
@@ -339,7 +339,7 @@ class ConsumptionController extends Controller
                 ]);
             }
 
-            return view('pages.consumption', [
+            return view('consumption.index', [
                 'report14'      => null,
                 'report16'      => null,
                 'port_sea_data' => null,
@@ -375,7 +375,7 @@ class ConsumptionController extends Controller
                 ->get('http://ramiris.spil.co.id:3021/get-bunker-analysis');
 
                 if (!$response->successful()) {
-                    return view('pages.consumption', [
+                    return view('consumption.index', [
                         'error' => 'Gagal ambil data API (report_id: '.$reportId.', status: '.$response->status().')',
                         'report14' => [],
                         'report16' => [],
@@ -681,7 +681,7 @@ class ConsumptionController extends Controller
             'consumption_port_sea_data' => $port_sea_data,
         ]);
 
-        return view('pages.consumption', [
+        return view('consumption.index', [
             'headers_port' => $headers_port,
             'report14' => $colored_port,
             'headers_sea' => $headers_sea,

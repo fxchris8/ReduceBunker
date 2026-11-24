@@ -52,10 +52,10 @@
                 </div>
             @endif
 
-            @include('pages.partials.maritime_nav')
+            @include('report_analysis.partials.nav')
 
             <div class="flex flex-wrap items-end justify-between gap-4">
-                @include('pages.partials.period_presets', ['route' => 'report.analysis.data', 'start' => $filters['start_date'] ?? '', 'end' => $filters['end_date'] ?? '',
+                @include('report_analysis.partials.period_presets', ['route' => 'report.analysis.data', 'start' => $filters['start_date'] ?? '', 'end' => $filters['end_date'] ?? '',
                     'keep' => \Illuminate\Support\Arr::only($current, ['type', 'vessel_id', 'fleet', 'q', 'flag', 'per_page'])])
                 <form method="GET" action="{{ route('report.analysis.data') }}" class="flex flex-wrap items-end gap-2" aria-label="Periode">
                     @foreach(\Illuminate\Support\Arr::only($current, ['type', 'vessel_id', 'fleet', 'q', 'sort', 'dir', 'per_page']) + array_filter(['flag' => $flag]) as $name => $value)
@@ -81,7 +81,7 @@
                 @endforeach
             </nav>
 
-            @include('pages.partials.maritime_vessel_picker', ['pickerVessels' => $pickerVessels, 'pickerVessel' => $pickerVessel,
+            @include('report_analysis.partials.vessel_picker', ['pickerVessels' => $pickerVessels, 'pickerVessel' => $pickerVessel,
                 'pickerFleet' => $filters['fleet'] ?? null, 'pickerRoute' => 'report.analysis.data',
                 'pickerQuery' => \Illuminate\Support\Arr::except($current, ['vessel_id', 'fleet'])])
 
@@ -235,7 +235,7 @@
                                         @endif
                                         <div class="grid gap-5 {{ count($payloads) > 1 ? 'xl:grid-cols-2' : '' }}">
                                             @foreach($payloads as $label => $raw)
-                                                @include('pages.partials.maritime_source_fields', ['label' => 'Isi sumber · '.$label, 'raw' => $raw, 'narrow' => count($payloads) > 1])
+                                                @include('report_analysis.partials.source_fields', ['label' => 'Isi sumber · '.$label, 'raw' => $raw, 'narrow' => count($payloads) > 1])
                                             @endforeach
                                         </div>
                                     </div>
@@ -261,7 +261,7 @@
                         </tbody>
                     </table>
                 </div>
-                <div class="border-t border-gray-200 px-5 py-3">{{ $records->links('pages.partials.maritime_pager') }}</div>
+                <div class="border-t border-gray-200 px-5 py-3">{{ $records->links('report_analysis.partials.pager') }}</div>
             </section>
         </div>
     </div>
@@ -297,7 +297,7 @@
     if (active) { active.parentElement.scrollLeft = active.offsetLeft - active.parentElement.offsetLeft - 16; }
 })();
 </script>
-@include('pages.partials.maritime_table_script')
-@include('pages.partials.maritime_page_styles')
-@include('pages.partials.maritime_soft_nav')
+@include('report_analysis.partials.table_script')
+@include('report_analysis.partials.page_styles')
+@include('report_analysis.partials.soft_nav')
 @endsection

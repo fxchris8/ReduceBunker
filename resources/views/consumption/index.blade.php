@@ -27,7 +27,7 @@
                 </div>
             @endif
 
-            <form method="GET" action="{{ route('pages.consumption') }}" class="flex flex-wrap items-end gap-3 mb-6">
+            <form method="GET" action="{{ route('consumption.index') }}" class="flex flex-wrap items-end gap-3 mb-6">
                 <div>
                     <label for="report_date" class="mb-1 block text-sm font-medium text-gray-700">
                         Tanggal Laporan

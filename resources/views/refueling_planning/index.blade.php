@@ -17,7 +17,7 @@
                 </div>
             @endif
 
-            <form id="planning-form" method="GET" action="{{ route('po.planning') }}" class="mb-4" onsubmit="showPlanningLoading(this)">
+            <form id="planning-form" method="GET" action="{{ route('refueling-planning.index') }}" class="mb-4" onsubmit="showPlanningLoading(this)">
                 <input type="hidden" name="hit_api" value="1">
                 <div class="flex flex-wrap items-end gap-4 mb-4">
                     <div class="px-4 py-2 rounded-md text-lg">

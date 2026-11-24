@@ -44,7 +44,7 @@
                             <tr class="border-b border-gray-100 align-top hover:bg-gray-50/80 transition-colors" data-anomaly-type="{{ $code }}" data-findings="{{ $found['findings'] }}" data-reports="{{ $found['reports'] }}" data-vessels="{{ count($found['vessels']) }}">
                                 <td class="py-2.5 pl-5 pr-3"><div class="flex items-start gap-1">
                                     <a class="pt-0.5 font-semibold text-sky-700 hover:text-sky-800 hover:underline {{ $resumeFilters['finding_code'] === $code ? 'underline' : '' }}" href="{{ route('report.analysis.checks', ['finding_code' => $code] + $query) }}#daftar-temuan">{{ $rules[$code]['label'] }}</a>
-                                    @include('pages.partials.maritime_info', ['label' => 'Arti dan perlakuan '.$rules[$code]['label'], 'text' => $rules[$code]['meaning'].' Perlakuan: '.$rules[$code]['treatment']])
+                                    @include('report_analysis.partials.info', ['label' => 'Arti dan perlakuan '.$rules[$code]['label'], 'text' => $rules[$code]['meaning'].' Perlakuan: '.$rules[$code]['treatment']])
                                 </div></td>
                                 <td class="py-2.5 pr-3 text-gray-700">{{ $rules[$code]['effect'] }}</td>
                                 <td class="py-2.5 pr-3"><div class="flex items-center justify-end gap-2"><span aria-hidden="true" class="inline-block h-1.5 w-20 rounded-full bg-slate-100"><span class="block h-1.5 rounded-full" data-bar="{{ round(100 * $found['findings'] / $mostFindings) }}" style="width: {{ round(100 * $found['findings'] / $mostFindings) }}%; background: #0284c7"></span></span><span class="w-12 text-right font-semibold tabular-nums">{{ $int($found['findings']) }}</span></div></td>
@@ -198,5 +198,5 @@
             </tbody>
         </table>
     </div>
-    <div class="border-t border-gray-200 px-5 py-3">{{ $findings->fragment('daftar-temuan')->links('pages.partials.maritime_pager') }}</div>
+    <div class="border-t border-gray-200 px-5 py-3">{{ $findings->fragment('daftar-temuan')->links('report_analysis.partials.pager') }}</div>
 </section>

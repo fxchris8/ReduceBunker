@@ -68,7 +68,7 @@ class ReportAnalysisController extends Controller
         // Hanya pilihan yang lolos validasi yang diingat; angka tetap dihitung ulang dari data setiap kali dibuka.
         $request->session()->put('maritime.analysis', array_filter($request->only(self::REMEMBERED), fn ($value) => $value !== null && $value !== ''));
 
-        return view('pages.report_analysis', [
+        return view('report_analysis.index', [
             'start' => $start->toDateString(), 'end' => $end->toDateString(),
             'vessels' => $vessels, 'vesselId' => $vesselId,
             'vessel' => $vessel, 'sim' => $sim,
@@ -172,7 +172,7 @@ class ReportAnalysisController extends Controller
         $findings = new LengthAwarePaginator(array_slice($listed, ($page - 1) * 50, 50),
             count($listed), 50, $page, ['path' => $request->url(), 'query' => $request->query()]);
 
-        return view('pages.report_analysis_checks', [
+        return view('report_analysis.checks', [
             'analysis' => $analysis,
             'management' => app(\App\Services\ManagementInsights::class)->scope($vesselId, $start, $end),
             'dailyAnomalies' => app(DailyAnomalyScan::class)->scan($start, $end, $vesselId, null, $allAssessment),
@@ -344,7 +344,7 @@ class ReportAnalysisController extends Controller
         $detail = $service->voyageDetail($id);
         abort_if($detail === null, 404);
 
-        return view('pages.report_analysis_voyage', ['detail' => $detail, 'reconciliation' => app(VoyageReconciliation::class)->forVoyage($id)]);
+        return view('report_analysis.voyage', ['detail' => $detail, 'reconciliation' => app(VoyageReconciliation::class)->forVoyage($id)]);
     }
 
     public function syncDaily(Request $request)
@@ -572,7 +572,7 @@ class ReportAnalysisController extends Controller
         $expression = self::DATA_SORTS[$type][$sort];
         $query->orderByRaw('('.$expression.') IS NULL')->orderByRaw('('.$expression.') '.$dir)->orderByDesc('id');
 
-        return view('pages.report_analysis_data', [
+        return view('report_analysis.data', [
             'type' => $type,
             'filters' => $filters,
             'flags' => $flags,
@@ -665,7 +665,7 @@ class ReportAnalysisController extends Controller
             }
         }
 
-        return view('pages.maritime_names', ['names' => $names, 'catalog' => $catalog, 'suggestions' => $suggestions,
+        return view('report_analysis.names', ['names' => $names, 'catalog' => $catalog, 'suggestions' => $suggestions,
             'aliases' => DB::table('maritime_port_aliases')->orderBy('alias')->get()]);
     }
 
