@@ -67,6 +67,11 @@
         load(target.href).then(function (page) {
             if (current !== token) { return; }
             var next = new DOMParser().parseFromString(page.html, 'text/html');
+            var curCss = document.querySelector('link[rel="stylesheet"][href*="tailwind.css"]');
+            var nextCss = next.querySelector('link[rel="stylesheet"][href*="tailwind.css"]');
+            if (curCss && nextCss && curCss.getAttribute('href') !== nextCss.getAttribute('href')) {
+                throw new Error('muat css baru');
+            }
             var nextMain = next.querySelector('main');
             if (!nextMain) { throw new Error('muat biasa'); }
             if (push) { history.pushState({ maritime: true, y: 0 }, '', page.url + target.hash); }

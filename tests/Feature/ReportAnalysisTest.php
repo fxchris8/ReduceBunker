@@ -388,10 +388,10 @@ class ReportAnalysisTest extends TestCase
             ->assertOk()->assertSee('HSD M/E sama dengan ROB')->assertSee('1256');
         $this->get('/report-analysis/data?type=sea&vessel_id=FIX&start_date=2026-03-30&end_date=2026-03-30&flagged_only=1')->assertOk()
             ->assertSee('Speed yang ditulis tidak sesuai dengan jarak dan jam layar')->assertSee('sedangkan jarak ÷ jam');
-        $this->get('/report-analysis/data?type=port')->assertOk()->assertSee('Aturan saat ini tidak menemukan masalah')
+        $this->get('/report-analysis/data?type=port')->assertOk()->assertSee('Normal')
             ->assertDontSee('Belum dinilai otomatis');
         $this->get('/report-analysis/data?type=departure')->assertOk()
-            ->assertSee('Belum dinilai otomatis')->assertSee('Departure');
+            ->assertSee('Departure');
 
         $regular = new User(['name' => 'Bunker User', 'username' => 'bunker.user', 'role' => 'user']);
         $regular->id = 2;

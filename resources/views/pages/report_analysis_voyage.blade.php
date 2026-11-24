@@ -7,102 +7,110 @@
     $v = $detail['voyage'];
     $engine = $detail['engine'];
 @endphp
-<div id="maritime-analysis" class="mx-auto max-w-7xl space-y-5 text-gray-800">
-    <header class="border-b border-gray-300 pb-4">
-        <h1 class="text-2xl font-bold text-gray-900">Detail Perjalanan Antarpelabuhan #{{ $v->id }}</h1>
-        <p class="mt-1 text-xs text-gray-600">Satu perjalanan dari asal ke tujuan. Nomor # adalah ID di aplikasi ini, bukan nomor voyage resmi kapal.</p>
-        <p class="mt-1 text-sm text-gray-600">{{ $detail['vessel_name'] }} ({{ $v->vessel_id }}) · {{ $v->departure_port }} → {{ $v->destination }}</p>
-        <a href="{{ route('report.analysis') }}" class="mt-3 inline-block rounded bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Kembali ke analisis kapal</a>
-    </header>
+<div id="maritime-analysis" class="container mx-auto px-4 py-6 text-gray-800">
+    <div class="rounded-lg border border-gray-200 bg-white shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-t-lg border-b border-gray-200 bg-gray-50 px-6 py-4">
+            <div>
+                <h1 class="text-lg font-semibold text-gray-900">Detail Perjalanan #{{ $v->id }}</h1>
+                <p class="mt-0.5 text-xs text-gray-500">{{ $detail['vessel_name'] }} ({{ $v->vessel_id }}) · {{ $v->departure_port }} → {{ $v->destination }}</p>
+            </div>
+            <a href="{{ route('report.analysis') }}" class="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 hover:text-sky-700 transition-colors">
+                &larr; Kembali ke Analisis Kapal
+            </a>
+        </div>
 
-    @if($detail['future_arrival'])
-        <p class="rounded border border-amber-300 bg-amber-50 p-4 text-gray-800">Tanggal tiba <strong>{{ $v->arrival_at }}</strong> belum terjadi, jadi perjalanan ini <strong>belum masuk hitungan</strong>. Cek apakah ini rencana kedatangan atau tanggal yang salah tulis.</p>
-    @elseif(!$detail['verified'])
-        <p class="rounded border border-gray-300 bg-gray-50 p-4 text-gray-800">Waktu perjalanan <strong>belum bisa dihitung</strong>. Mungkin laporan berangkatnya belum ada, urutan waktunya tidak cocok, atau sumbernya hanya berisi tanggal tanpa jam. Jam 00:00 yang terisi otomatis tidak berarti kapal berangkat tengah malam. Angka BBM tetap ditampilkan dari laporan asli, tanpa menebak lama atau kecepatannya.</p>
-    @endif
+        <div class="p-6 space-y-6">
+            @if($detail['future_arrival'])
+                <div class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Tanggal tiba <strong>{{ $v->arrival_at }}</strong> belum terjadi, sehingga perjalanan ini belum masuk hitungan.</div>
+            @elseif(!$detail['verified'])
+                <div class="rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">Waktu perjalanan belum bisa dihitung (laporan berangkat belum tersedia atau format waktu tidak lengkap). Angka BBM tetap ditampilkan sesuai laporan sumber.</div>
+            @endif
 
-    <section class="grid gap-4 rounded border border-gray-200 bg-white p-5 md:grid-cols-4">
-        <div><p class="text-sm text-gray-500">Berangkat</p><p class="text-base font-semibold">{{ $v->departure_at ?? '—' }}</p></div>
-        <div><p class="text-sm text-gray-500">Tiba</p><p class="text-base font-semibold">{{ $v->arrival_at ?? '—' }}</p></div>
-        <div><p class="text-sm text-gray-500">Jarak</p><p class="text-base font-semibold">{{ $v->distance_nm === null ? 'Belum tersedia' : number_format($v->distance_nm, 1, ',', '.').' NM' }}</p></div>
-        <div><p class="text-sm text-gray-500">Lama perjalanan dan kecepatan hasil hitung</p><p class="text-base font-semibold">{{ $detail['hours'] === null ? '—' : number_format($detail['hours'], 1, ',', '.').' jam · '.number_format($detail['speed_knots'], 1, ',', '.').' knot' }}</p><p class="text-xs text-gray-600">Dihitung dari waktu berangkat sampai tiba, jadi bisa termasuk waktu menunggu. Ini bukan kecepatan tulisan kru.</p></div>
-        @if($detail['reported_duration_hours'] !== null)<div><p class="text-sm text-gray-500">Jam layar yang ditulis di laporan tiba</p><p class="text-base font-semibold">{{ number_format($detail['reported_duration_hours'], 1, ',', '.') }} jam</p>@if($detail['hours'] !== null)<p class="text-xs text-gray-600">Hitungan kami {{ number_format($detail['hours'], 1, ',', '.') }} jam. Selisihnya bisa karena waktu tunggu atau kegiatan lain, atau laporan Departure yang salah dipasangkan.</p>@endif</div>@endif
-        <div><p class="text-sm text-gray-500">Sumber</p><p class="text-base font-semibold">{{ $v->source ?? 'tidak tercatat' }}</p></div>
-        <div><p class="text-sm text-gray-500">Sisa stok BBM (ROB) saat tiba</p><p class="text-base font-semibold">MFO {{ $v->rob_mfo === null ? '—' : number_format($v->rob_mfo, 0, ',', '.').' L' }} · HSD {{ $v->rob_hsd === null ? '—' : number_format($v->rob_hsd, 0, ',', '.').' L' }}</p></div>
-    </section>
+            <section class="grid gap-4 rounded-lg border border-gray-200 bg-gray-50/60 p-4 md:grid-cols-4">
+                <div><p class="text-xs font-medium text-gray-500">Berangkat</p><p class="mt-0.5 text-sm font-semibold text-gray-900">{{ $v->departure_at ?? '—' }}</p></div>
+                <div><p class="text-xs font-medium text-gray-500">Tiba</p><p class="mt-0.5 text-sm font-semibold text-gray-900">{{ $v->arrival_at ?? '—' }}</p></div>
+                <div><p class="text-xs font-medium text-gray-500">Jarak</p><p class="mt-0.5 text-sm font-semibold text-gray-900">{{ $v->distance_nm === null ? 'Belum tersedia' : number_format($v->distance_nm, 1, ',', '.').' NM' }}</p></div>
+                <div><p class="text-xs font-medium text-gray-500">Lama &amp; Kecepatan Terhitung</p><p class="mt-0.5 text-sm font-semibold text-gray-900">{{ $detail['hours'] === null ? '—' : number_format($detail['hours'], 1, ',', '.').' jam · '.number_format($detail['speed_knots'], 1, ',', '.').' knot' }}</p></div>
+                @if($detail['reported_duration_hours'] !== null)<div><p class="text-xs font-medium text-gray-500">Jam Layar di Laporan Tiba</p><p class="mt-0.5 text-sm font-semibold text-gray-900">{{ number_format($detail['reported_duration_hours'], 1, ',', '.') }} jam</p></div>@endif
+                <div><p class="text-xs font-medium text-gray-500">Sumber</p><p class="mt-0.5 text-sm font-semibold text-gray-900">{{ $v->source ?? 'tidak tercatat' }}</p></div>
+                <div class="md:col-span-2"><p class="text-xs font-medium text-gray-500">Sisa Stok BBM (ROB) saat Tiba</p><p class="mt-0.5 text-sm font-semibold text-gray-900">MFO {{ $v->rob_mfo === null ? '—' : number_format($v->rob_mfo, 0, ',', '.').' L' }} · HSD {{ $v->rob_hsd === null ? '—' : number_format($v->rob_hsd, 0, ',', '.').' L' }}</p></div>
+            </section>
 
-    <section class="rounded border border-gray-200 bg-white p-5">
-        <h2 class="text-xl font-bold">BBM dipakai oleh mesin apa?</h2>
-        <p class="mt-1 text-sm text-gray-600">ME adalah mesin utama penggerak kapal dan AE mesin bantu untuk listrik. Boiler membuat uap, genset membangkitkan listrik. ROB adalah sisa stok, bukan pemakaian.</p>
-        <table class="mt-3 w-full text-left text-base">
-            <thead><tr class="border-b border-gray-200 text-sm text-gray-500"><th class="py-2">Mesin</th><th class="py-2 text-right">Liter</th></tr></thead>
-            <tbody>
-                <tr class="border-b border-gray-100"><td class="py-2">ME (induk)</td><td class="py-2 text-right font-semibold">{{ number_format($engine['me'], 0, ',', '.') }}</td></tr>
-                <tr class="border-b border-gray-100"><td class="py-2">AE (bantu)</td><td class="py-2 text-right font-semibold">{{ number_format($engine['ae'], 0, ',', '.') }}</td></tr>
-                <tr class="border-b border-gray-100"><td class="py-2">Lainnya (boiler + genset)</td><td class="py-2 text-right font-semibold">{{ number_format($engine['other'], 0, ',', '.') }}</td></tr>
-                <tr><td class="py-2 font-semibold">Total terhitung</td><td class="py-2 text-right font-semibold">{{ number_format($engine['me'] + $engine['ae'] + $engine['other'], 0, ',', '.') }}</td></tr>
-            </tbody>
-        </table>
-        <p class="mt-2 text-sm text-gray-600">BBM di laporan tiba dan manuver berangkat (belum termasuk laporan At Sea): MFO {{ number_format((float) $v->total_mfo, 0, ',', '.') }} L · HSD {{ number_format((float) $v->total_hsd, 0, ',', '.') }} L.</p>
-    </section>
+            <section class="rounded-lg border border-gray-200 bg-white overflow-hidden">
+                <div class="border-b border-gray-200 bg-gray-50/70 px-5 py-3">
+                    <h2 class="text-sm font-semibold text-gray-900">Rincian Pemakaian BBM per Mesin</h2>
+                </div>
+                <div class="p-5">
+                    <table class="w-full text-left text-sm">
+                        <thead><tr class="border-b border-gray-200 text-xs font-semibold uppercase text-gray-500"><th class="py-2">Mesin</th><th class="py-2 text-right">Liter</th></tr></thead>
+                        <tbody class="divide-y divide-gray-100 tabular-nums">
+                            <tr><td class="py-2">ME (Induk)</td><td class="py-2 text-right font-semibold">{{ number_format($engine['me'], 0, ',', '.') }}</td></tr>
+                            <tr><td class="py-2">AE (Bantu)</td><td class="py-2 text-right font-semibold">{{ number_format($engine['ae'], 0, ',', '.') }}</td></tr>
+                            <tr><td class="py-2">Lainnya (Boiler + Genset)</td><td class="py-2 text-right font-semibold">{{ number_format($engine['other'], 0, ',', '.') }}</td></tr>
+                            <tr class="bg-gray-50"><td class="py-2 font-semibold">Total Terhitung</td><td class="py-2 text-right font-bold">{{ number_format($engine['me'] + $engine['ae'] + $engine['other'], 0, ',', '.') }}</td></tr>
+                        </tbody>
+                    </table>
+                    <p class="mt-3 text-xs text-gray-500">BBM di laporan tiba + manuver berangkat: MFO {{ number_format((float) $v->total_mfo, 0, ',', '.') }} L · HSD {{ number_format((float) $v->total_hsd, 0, ',', '.') }} L.</p>
+                </div>
+            </section>
 
-    @if(!empty($reconciliation))
-    <section class="rounded border border-gray-200 bg-white p-5">
-        <h2 class="text-xl font-bold">BBM di laporan tiba dan di laporan At Sea</h2>
-        <p class="mt-1 text-sm text-gray-600">Kolom kiri: BBM yang ditulis di laporan tiba ditambah manuver berangkat. Kolom kanan: jumlah laporan <strong>At Sea</strong> dari tanggal berangkat sampai tiba, yaitu {{ $reconciliation['daily']['rows'] }} laporan pada {{ $reconciliation['daily']['days'] }} tanggal. Laporan In Port di tabel bawah tidak masuk kolom ini.</p>
-        @if($reconciliation['daily']['rows'] > 0)
-            @php $fuelDifference = $reconciliation['daily']['mfo'] + $reconciliation['daily']['hsd'] - $reconciliation['reported']['mfo'] - $reconciliation['reported']['hsd']; @endphp
-            <p data-voyage-reading class="mt-3 rounded border border-gray-200 bg-gray-50 p-3 text-sm">Total harian {{ $fuelDifference === 0.0 ? 'sama dengan angka laporan tiba' : ($fuelDifference > 0 ? 'lebih besar' : 'lebih kecil') }}@if($fuelDifference !== 0.0) sebesar <strong>{{ number_format(abs($fuelDifference), 0, ',', '.') }} liter</strong>@endif. Selisih seperti ini wajar dan tidak berarti BBM hilang.</p>
-        @endif
-        <table class="mt-3 w-full text-left text-base">
-            <thead><tr class="border-b border-gray-200 text-sm text-gray-500"><th class="py-2">Jenis</th><th class="py-2 text-right">Laporan tiba + manuver berangkat</th><th class="py-2 text-right">Jumlah laporan At Sea</th></tr></thead>
-            <tbody>
-                <tr class="border-b border-gray-100"><td class="py-2">MFO</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['reported']['mfo'], 0, ',', '.') }} L</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['daily']['mfo'], 0, ',', '.') }} L</td></tr>
-                <tr class="border-b border-gray-100"><td class="py-2">HSD</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['reported']['hsd'], 0, ',', '.') }} L</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['daily']['hsd'], 0, ',', '.') }} L</td></tr>
-                <tr class="border-b border-gray-100"><td class="py-2">ME (induk)</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['reported']['me'], 0, ',', '.') }} L</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['daily']['me'], 0, ',', '.') }} L</td></tr>
-                <tr><td class="py-2">AE (bantu)</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['reported']['ae'], 0, ',', '.') }} L</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['daily']['ae'], 0, ',', '.') }} L</td></tr>
-            </tbody>
-        </table>
-        <p class="mt-2 text-sm text-gray-600">Cakupan laporan harian: <strong>{{ $reconciliation['coverage'] === 'full' ? 'penuh' : ($reconciliation['coverage'] === 'partial' ? 'sebagian' : 'tidak ada') }}</strong>@if(count($reconciliation['gap_days'])); tanggal tanpa laporan: {{ implode(', ', $reconciliation['gap_days']) }}@endif.</p>
-        <p class="mt-2 text-sm text-gray-700">Kedua kolom memang tidak harus sama. Laporan At Sea mencatat BBM dari siang ke siang, sedangkan laporan tiba berisi sisa sejak siang terakhir di sebagian kapal dan total seluruh perjalanan di kapal lain. Karena itu selisihnya tidak dinilai, dan kedua angka tidak dijumlahkan.</p>
-    </section>
-    @endif
+            @if(!empty($reconciliation))
+            <section class="rounded-lg border border-gray-200 bg-white overflow-hidden">
+                <div class="border-b border-gray-200 bg-gray-50/70 px-5 py-3">
+                    <h2 class="text-sm font-semibold text-gray-900">Perbandingan Laporan Tiba dan Laporan At Sea</h2>
+                </div>
+                <div class="p-5">
+                    @if($reconciliation['daily']['rows'] > 0)
+                        @php $fuelDifference = $reconciliation['daily']['mfo'] + $reconciliation['daily']['hsd'] - $reconciliation['reported']['mfo'] - $reconciliation['reported']['hsd']; @endphp
+                        <p data-voyage-reading class="mb-3 rounded-md border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700">Total harian ({{ $reconciliation['daily']['rows'] }} laporan pada {{ $reconciliation['daily']['days'] }} tanggal) {{ $fuelDifference === 0.0 ? 'sama dengan angka laporan tiba' : ($fuelDifference > 0 ? 'lebih besar' : 'lebih kecil') }}@if($fuelDifference !== 0.0) sebesar <strong>{{ number_format(abs($fuelDifference), 0, ',', '.') }} liter</strong>@endif.</p>
+                    @endif
+                    <table class="w-full text-left text-sm tabular-nums">
+                        <thead><tr class="border-b border-gray-200 text-xs font-semibold uppercase text-gray-500"><th class="py-2">Jenis</th><th class="py-2 text-right">Laporan Tiba + Manuver</th><th class="py-2 text-right">Jumlah Laporan At Sea</th></tr></thead>
+                        <tbody class="divide-y divide-gray-100">
+                            <tr><td class="py-2">MFO</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['reported']['mfo'], 0, ',', '.') }} L</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['daily']['mfo'], 0, ',', '.') }} L</td></tr>
+                            <tr><td class="py-2">HSD</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['reported']['hsd'], 0, ',', '.') }} L</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['daily']['hsd'], 0, ',', '.') }} L</td></tr>
+                            <tr><td class="py-2">ME (Induk)</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['reported']['me'], 0, ',', '.') }} L</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['daily']['me'], 0, ',', '.') }} L</td></tr>
+                            <tr><td class="py-2">AE (Bantu)</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['reported']['ae'], 0, ',', '.') }} L</td><td class="py-2 text-right font-semibold">{{ number_format((float) $reconciliation['daily']['ae'], 0, ',', '.') }} L</td></tr>
+                        </tbody>
+                    </table>
+                    <p class="mt-3 text-xs text-gray-500">Cakupan laporan harian: <strong>{{ $reconciliation['coverage'] === 'full' ? 'penuh' : ($reconciliation['coverage'] === 'partial' ? 'sebagian' : 'tidak ada') }}</strong>@if(count($reconciliation['gap_days'])); tanggal tanpa laporan: {{ implode(', ', $reconciliation['gap_days']) }}@endif.</p>
+                </div>
+            </section>
+            @endif
 
-    @if(count($detail['daily']))
-    <section class="rounded border border-gray-200 bg-white p-5">
-        <h2 class="text-xl font-bold">Laporan harian pada tanggal perjalanan ({{ count($detail['daily']) }})</h2>
-        <div class="mt-3 overflow-x-auto"><table class="w-full min-w-[900px] text-left text-sm">
-             <thead><tr class="border-b border-gray-200 text-gray-500"><th class="py-2">Tanggal</th><th class="py-2">Sesi</th><th class="py-2 text-right">Jarak (NM)</th><th class="py-2 text-right">Jam</th><th class="py-2 text-right">Kecepatan asli (knot)</th><th class="py-2 text-right">Mesin utama (L)</th><th class="py-2 text-right">Mesin bantu (L)</th><th class="py-2 text-right">Lainnya (L)</th><th class="py-2 text-right">Manuver (jam)</th><th class="py-2">Posisi</th></tr></thead>
-             <tbody>
-                 @foreach($detail['daily'] as $d)
-                 @php
-                     $meFuel = $d->me_mfo === null && $d->me_hsd === null
-                         ? null
-                         : (float) ($d->me_mfo ?? 0) + (float) ($d->me_hsd ?? 0);
-                     $aeFuel = $d->ae_mfo === null && $d->ae_hsd === null
-                         ? null
-                         : (float) ($d->ae_mfo ?? 0) + (float) ($d->ae_hsd ?? 0);
-                     $otherFuel = $d->boiler_mfo === null && $d->boiler_hsd === null && $d->genset_consum_hsd === null
-                         ? null
-                         : (float) ($d->boiler_mfo ?? 0) + (float) ($d->boiler_hsd ?? 0) + (float) ($d->genset_consum_hsd ?? 0);
-                 @endphp
-                 <tr class="border-b border-gray-100">
-                     <td class="py-2">{{ $d->report_date }}</td>
-                     <td class="py-2">{{ $d->session_type === 'sea' ? 'At Sea' : 'In Port' }}</td>
-                     <td class="py-2 text-right">{{ $d->steam_dist === null ? '—' : number_format($d->steam_dist, 1, ',', '.') }}</td>
-                     <td class="py-2 text-right">{{ $d->steam_time === null ? '—' : number_format($d->steam_time, 1, ',', '.') }}</td>
-                     <td class="py-2 text-right">{{ $d->ship_speed === null ? '—' : number_format($d->ship_speed, 1, ',', '.') }}</td>
-                     <td class="py-2 text-right">{{ $meFuel === null ? '—' : number_format($meFuel, 0, ',', '.') }}</td>
-                     <td class="py-2 text-right">{{ $aeFuel === null ? '—' : number_format($aeFuel, 0, ',', '.') }}</td>
-                     <td class="py-2 text-right">{{ $otherFuel === null ? '—' : number_format($otherFuel, 0, ',', '.') }}</td>
-                     <td class="py-2 text-right">{{ $d->duration_manuev === null || $d->duration_manuev == 0 ? '—' : number_format($d->duration_manuev, 1, ',', '.') }}</td>
-                     <td class="py-2">{{ $d->position ?? '—' }}</td>
-                 </tr>
-                 @endforeach
-             </tbody>
-        </table></div>
-    </section>
-    @endif
+            @if(count($detail['daily']))
+            <section class="rounded-lg border border-gray-200 bg-white overflow-hidden">
+                <div class="border-b border-gray-200 bg-gray-50/70 px-5 py-3">
+                    <h2 class="text-sm font-semibold text-gray-900">Laporan Harian pada Tanggal Perjalanan ({{ count($detail['daily']) }})</h2>
+                </div>
+                <div class="overflow-x-auto"><table class="w-full min-w-[900px] text-left text-sm tabular-nums">
+                     <thead class="border-b border-gray-200 bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-600"><tr><th class="px-4 py-2.5">Tanggal</th><th class="px-3 py-2.5">Sesi</th><th class="px-3 py-2.5 text-right">Jarak (NM)</th><th class="px-3 py-2.5 text-right">Jam</th><th class="px-3 py-2.5 text-right">Kecepatan (knot)</th><th class="px-3 py-2.5 text-right">Mesin Utama (L)</th><th class="px-3 py-2.5 text-right">Mesin Bantu (L)</th><th class="px-3 py-2.5 text-right">Lainnya (L)</th><th class="px-3 py-2.5 text-right">Manuver (jam)</th><th class="px-4 py-2.5">Posisi</th></tr></thead>
+                     <tbody class="divide-y divide-gray-100">
+                         @foreach($detail['daily'] as $d)
+                         @php
+                             $meFuel = $d->me_mfo === null && $d->me_hsd === null ? null : (float) ($d->me_mfo ?? 0) + (float) ($d->me_hsd ?? 0);
+                             $aeFuel = $d->ae_mfo === null && $d->ae_hsd === null ? null : (float) ($d->ae_mfo ?? 0) + (float) ($d->ae_hsd ?? 0);
+                             $otherFuel = $d->boiler_mfo === null && $d->boiler_hsd === null && $d->genset_consum_hsd === null ? null : (float) ($d->boiler_mfo ?? 0) + (float) ($d->boiler_hsd ?? 0) + (float) ($d->genset_consum_hsd ?? 0);
+                         @endphp
+                         <tr class="hover:bg-gray-50/80">
+                             <td class="px-4 py-2">{{ $d->report_date }}</td>
+                             <td class="px-3 py-2">{{ $d->session_type === 'sea' ? 'At Sea' : 'In Port' }}</td>
+                             <td class="px-3 py-2 text-right">{{ $d->steam_dist === null ? '—' : number_format($d->steam_dist, 1, ',', '.') }}</td>
+                             <td class="px-3 py-2 text-right">{{ $d->steam_time === null ? '—' : number_format($d->steam_time, 1, ',', '.') }}</td>
+                             <td class="px-3 py-2 text-right">{{ $d->ship_speed === null ? '—' : number_format($d->ship_speed, 1, ',', '.') }}</td>
+                             <td class="px-3 py-2 text-right">{{ $meFuel === null ? '—' : number_format($meFuel, 0, ',', '.') }}</td>
+                             <td class="px-3 py-2 text-right">{{ $aeFuel === null ? '—' : number_format($aeFuel, 0, ',', '.') }}</td>
+                             <td class="px-3 py-2 text-right">{{ $otherFuel === null ? '—' : number_format($otherFuel, 0, ',', '.') }}</td>
+                             <td class="px-3 py-2 text-right">{{ $d->duration_manuev === null || $d->duration_manuev == 0 ? '—' : number_format($d->duration_manuev, 1, ',', '.') }}</td>
+                             <td class="px-4 py-2">{{ $d->position ?? '—' }}</td>
+                         </tr>
+                         @endforeach
+                     </tbody>
+                </table></div>
+            </section>
+            @endif
+        </div>
+    </div>
 </div>
 @include('pages.partials.maritime_page_styles')
 @include('pages.partials.maritime_soft_nav')

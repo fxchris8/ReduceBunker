@@ -292,6 +292,14 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertDontSee('BBM per hari di laut')->assertDontSee('MFO 600 · HSD 50')->assertDontSee('Total BBM');
     }
 
+    public function test_vessel_header_date_range_uses_latest_report_date(): void
+    {
+        $this->twoFleets();
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('data-vessel-date-range>1 Jun 2026 – 2 Jun 2026<', false);
+    }
+
     public function test_a_day_the_main_engine_ran_on_hsd_is_named_and_kept_out_of_the_daily_rates(): void
     {
         $this->fiveDaysAtTenKnots();
@@ -320,8 +328,8 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSee('data-sim-result="hsd">505<', false)->assertSee('−45 L')
             // Simulasi hanya di kartunya; tabel rute tidak lagi punya kolom perkiraan.
             ->assertDontSee('Pada 12,0 knot · perkiraan')
-            // Batas ketepatan hasil uji data selalu menyertai perkiraan.
-            ->assertSee('kalau titik normal diambil dari bulan lain');
+            // Keterangan bahwa hasil simulasi bersifat estimasi kisaran.
+            ->assertSee('Hasil simulasi bersifat estimasi kisaran');
     }
 
     public function test_normal_passage_takes_the_real_duration_of_the_route(): void
@@ -502,7 +510,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::SPRING)->assertOk()
             ->assertSee('data-route-test="nyata"', false)
             ->assertSeeInOrder(['SURABAYA → MAKASSAR', '2,5', 'JAKARTA → SURABAYA', '2,1'], false)
-            ->assertSee('naik-turun antar-pelayaran di rute yang sama (p')->assertSee('dibanding rata-rata kapal · 2 rute')->assertSee('Rata-rata kapal 2,3 L/NM')
+            ->assertSee('variasi naik-turun antar-pelayaran pada rute yang sama')->assertSee('dibanding rata-rata kapal · 2 rute')->assertSee('Rata-rata kapal 2,3 L/NM')
             ->assertSeeInOrder(['data-route-row="SURABAYA → MAKASSAR"', '4 pelayaran', '+9,6%', '2,5', 'MFO 2,50 + HSD 0',
                 'data-route-row="JAKARTA → SURABAYA"', '5 pelayaran', '−8,7%', '2,1', 'MFO 2,08 + HSD 0'], false)->getContent();
 
@@ -618,7 +626,7 @@ class MaritimeAnalysisPageTest extends TestCase
         preg_match('#data-tile="me_nm".*?</button>#s', $html, $tile);
         $this->assertSame(1, substr_count($tile[0], '#b45309'));
         preg_match('#data-view="tabel".*?</table>#s', $html, $table);
-        preg_match_all('#<tr class="border-b border-gray-100"><td class="p-2">([^<]+)</td>(.*?)</tr>#s', $table[0], $rows);
+        preg_match_all('#<tr[^>]*><td[^>]*>([^<]+)</td>(.*?)</tr>#s', $table[0], $rows);
         $badged = array_values(array_filter($rows[1], fn ($month, $i) => str_contains($rows[2][$i], 'bg-amber-100'), ARRAY_FILTER_USE_BOTH));
         $this->assertSame(['Okt 2026'], $badged);
     }
@@ -694,9 +702,9 @@ class MaritimeAnalysisPageTest extends TestCase
     {
         $this->sixMonthsWithAJump();
 
-        // Kecepatan laporan 9–11 knot, BBM per jam tetap dalam sebulan: eksponen data 0.
+        // Info rumus simulasi tampil ringkas tanpa log eksponen debugging internal.
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
-            ->assertSee('data-speed-data', false)->assertSee('BBM M/E per jam hampir tidak ikut kecepatan yang ditulis (eksponen 0,00');
+            ->assertSee('data-calc="simulation"', false)->assertDontSee('eksponen 0,00');
     }
 
     public function test_speed_section_shows_the_share_of_sailing_hours_per_knot(): void
@@ -716,10 +724,10 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertMatchesRegularExpression('#data-speed-normal-label[^>]*>normal 10,0 knot<#', $html);
         // Histogram: batang selebar rentangnya (tanpa celah), jadi garis 10,0 knot ada di dalam batang 9,50–10,49, bukan di celah putih.
         $this->assertSame(3, substr_count($html, 'data-speed-bar class="absolute inset-x-0 bottom-0'));
-        // Nilai tengah (10 knot) dipakai; rata-rata hari yang sama (9, 10, 10, 11, 11 → 10,2) disebut di Cara hitung.
+        // Nilai tengah (10 knot) dipakai; rata-rata hari yang sama (9, 10, 10, 11, 11 → 10,2) disebut di info kecepatan.
         $this->assertStringContainsString('nilai tengah (median) speed dari 30 laporan berlayar 20–25 jam', $html);
-        $this->assertStringContainsString('Rata-ratanya 10,20 knot', $html);
-        $this->assertStringContainsString('jadi 10,0 knot jatuh di batang 9,50–10,49.', $html);
+        $this->assertStringContainsString('rata-rata 10,20 knot', $html);
+        $this->assertStringContainsString('jatuh di batang 9,50–10,49.', $html);
     }
 
     public function test_reefer_section_shows_the_hsd_added_per_reefer_when_it_is_real(): void
@@ -744,6 +752,23 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertSame([['0', '1–5'], ['50', '170']], [$bins[1], $bins[2]]);
         // Laporan lama tanpa isian A/E.
         $this->assertStringContainsString('A/E tidak tertulis: 30 laporan', $html);
+    }
+
+    public function test_reefer_bin_lines_never_overflow_past_100_percent_chart_width(): void
+    {
+        // Maksimum reefer 11 membuat bin 11–15; sebelumnya bin melebihi batas skala X (12) sehingga keluar dari card.
+        $this->sixMonthsWithAJump(fn (int $i) => ['total_rf' => $i % 12, 'ae_hsd' => 100 + 20 * ($i % 12)]);
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()->getContent();
+
+        preg_match_all('#data-reefer-bin="[^"]+"[^>]*style="left:\s*([0-9.]+)%;\s*width:\s*([0-9.]+)%#', $html, $matches, PREG_SET_ORDER);
+        $this->assertNotEmpty($matches);
+        foreach ($matches as $match) {
+            $left = (float) $match[1];
+            $width = (float) $match[2];
+            $this->assertGreaterThanOrEqual(0.0, $left);
+            $this->assertLessThanOrEqual(100.01, $left + $width);
+        }
     }
 
     public function test_reefer_scatter_shows_without_a_headline_when_the_effect_is_not_proven(): void
@@ -868,8 +893,8 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertStringNotContainsString('Rumus kru', $panel[0]);
         $this->assertStringNotContainsString('Kru menulis', $panel[0]);
         $this->assertStringContainsString('Ada 2 laporan At Sea lain yang tidak dicek, karena jam layarnya di luar 20–25 jam atau angkanya tidak sah.', $panel[0]);
-        $this->assertStringContainsString('vessel_consumption_daily', $panel[0]);
-        $this->assertStringContainsString('report_id 16', $panel[0]);
+        $this->assertStringNotContainsString('vessel_consumption_daily', $panel[0]);
+        $this->assertStringNotContainsString('report_id 16', $panel[0]);
         $this->assertMatchesRegularExpression('#Data diambil.*?WIB#s', $panel[0]);
         preg_match_all('#<tr data-crew-report[^>]*>(.*?)</tr>#s', $panel[0], $reports);
         $this->assertCount(20, $reports[1]);
@@ -1245,7 +1270,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->sixMonthsBusierAtTheSameSpeed();
 
         $this->actingAs($this->user())->get('/report-analysis?'.self::HALF_YEAR)->assertOk()
-            ->assertSee('data-attention="changes"', false)->assertSee('Lebih boros atau hemat dari hari lain kapal itu pada kecepatan sama')
+            ->assertSee('data-attention="changes"', false)->assertSee('Anomali Konsumsi BBM')
             ->assertSee('>FIX +80%<', false)->assertSee('BBM M/E per NM 80% lebih boros (Jun 2026)')
             ->assertSee('data-issues="change"', false)->assertDontSee('data-attention="patterns"', false);
     }
