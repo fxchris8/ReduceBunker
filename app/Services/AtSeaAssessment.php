@@ -136,6 +136,7 @@ class AtSeaAssessment
         $to = min($end->copy()->addDays(4)->toDateString(), Carbon::now('Asia/Jakarta')->toDateString());
         $vesselId = $vesselId === null ? null : MaritimeNames::vessel($vesselId);
         $daily = DB::table('vessel_consumption_daily')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->when($vesselId !== null, fn ($query) => $query->where('vessel_id', $vesselId))
             ->whereBetween('report_date', [$from, $to])->orderBy('vessel_id')->orderBy('report_date')
             ->select(['id', 'vessel_id', 'report_date', 'session_type', 'departure', 'destination', 'steam_time', 'steam_dist',
@@ -148,6 +149,7 @@ class AtSeaAssessment
             ->get();
         // Versi laporan yang tidak terpilih saat sinkron; bisa berisi laporan hari sebelumnya yang dikirim telat.
         $versions = DB::table('vessel_consumption_daily')->where('session_type', 'sea')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->when($vesselId !== null, fn ($query) => $query->where('vessel_id', $vesselId))
             ->whereBetween('report_date', [$from, $to])->whereRaw("JSON_CONTAINS_PATH(raw_payload, 'one', '$._source_reports')")
             ->selectRaw("id, JSON_EXTRACT(raw_payload, '$._source_reports') AS versions")->pluck('versions', 'id')
@@ -163,7 +165,9 @@ class AtSeaAssessment
             }
         }
         $measured = fn (string $payload) => "COALESCE(JSON_UNQUOTE(JSON_EXTRACT($payload, '$._event_time_unmeasured')), 'false') <> 'true'";
-        $voyages = DB::table('voyages')->when($vesselId !== null, fn ($query) => $query->where('vessel_id', $vesselId))
+        $voyages = DB::table('voyages')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
+            ->when($vesselId !== null, fn ($query) => $query->where('vessel_id', $vesselId))
             ->where(function ($query) use ($from, $to) {
                 $query->whereBetween('arrival_at', [$from.' 00:00:00', $to.' 23:59:59'])
                     ->orWhereBetween('departure_at', [$from.' 00:00:00', $to.' 23:59:59']);
@@ -186,6 +190,7 @@ class AtSeaAssessment
             }
         }
         $departures = DB::table('voyage_departure_reports')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->when($vesselId !== null, fn ($query) => $query->where('vessel_id', $vesselId))
             ->whereBetween('departed_at', [$from.' 00:00:00', $to.' 23:59:59'])
             ->get(['id', 'vessel_id', 'departed_at']);

@@ -21,7 +21,9 @@ class ReportCoverage
     {
         $dates = array_map(fn (Carbon $date) => $date->toDateString(), CarbonPeriod::create($start->copy()->startOfDay(), $end->copy()->startOfDay())->toArray());
         $reported = [];
-        foreach (DB::table('vessel_consumption_daily')->whereBetween('report_date', [$dates[0], end($dates)])
+        foreach (DB::table('vessel_consumption_daily')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
+            ->whereBetween('report_date', [$dates[0], end($dates)])
             ->distinct()->get(['vessel_id', 'report_date']) as $row) {
             $reported[$row->vessel_id][substr((string) $row->report_date, 0, 10)] = true;
         }

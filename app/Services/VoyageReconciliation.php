@@ -12,7 +12,9 @@ class VoyageReconciliation
 
     public function forVoyage(int $voyageId): ?array
     {
-        $voyage = DB::table('voyages')->where('id', $voyageId)->first();
+        $voyage = DB::table('voyages')->where('id', $voyageId)
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
+            ->first();
         if (! $voyage) {
             return null;
         }

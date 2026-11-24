@@ -25,7 +25,8 @@ class VesselPassages
         $assessment = $this->assessment->forPeriod($start, $end, $vesselId);
         $assessment['rows_by_id'] = FuelRates::markSwitched($assessment['rows_by_id']);
         $passages = $this->passages($assessment, $this->arrivals($start, $end, $vesselId), $start, $end);
-        $daily = DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId);
+        $daily = DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId)
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS);
         $latestDate = (clone $daily)->where('report_date', '<=', $end->toDateString())->max('report_date');
         // Laporan di laut dan di pelabuhan bisa bertanggal sama; jamnya tidak tercatat, jadi keduanya ditampilkan.
         $latest = $latestDate === null ? [] : (clone $daily)->where('report_date', $latestDate)->orderByDesc('session_type')
@@ -59,7 +60,7 @@ class VesselPassages
             'routes' => $this->routes($items->where('source_type', 'sea')->values()->all()),
             'short_trips' => $items->where('source_type', 'arrival_only')->values()->all(),
             'latest' => $latest, 'rob_usual' => $robUsual,
-            'fleet' => DB::table('maritime_vessel_fleets')->where('vessel_id', $vesselId)->value('fleet'),
+            'fleet' => MaritimeNames::isExcludedVessel($vesselId) ? null : DB::table('maritime_vessel_fleets')->where('vessel_id', $vesselId)->value('fleet'),
             // Baris dalam periode untuk simulasi kecepatan.
             'sea_rows' => $seaRows,
             // Laju BBM per bulan untuk grafik variasi bulanan.
@@ -156,13 +157,16 @@ class VesselPassages
     {
         $names = DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all();
 
-        return DB::table('vessel_consumption_daily')->where('session_type', 'sea')->distinct()->orderBy('vessel_id')
+        return DB::table('vessel_consumption_daily')->where('session_type', 'sea')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
+            ->distinct()->orderBy('vessel_id')
             ->pluck('vessel_id')->mapWithKeys(fn ($id) => [$id => $names[$id] ?? $id])->all();
     }
 
     private function arrivals(Carbon $start, Carbon $end, ?string $vesselId = null): Collection
     {
         return DB::table('voyages')->whereNotNull('arrival_at')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->when($vesselId, fn ($query) => $query->where('vessel_id', $vesselId))
             ->whereBetween('arrival_at', [$start->copy()->subDays(14)->startOfDay(),
                 min($end->copy()->addDays(self::ARRIVAL_CONTEXT_DAYS)->endOfDay(), now())])
@@ -175,6 +179,7 @@ class VesselPassages
     private function portDays(Carbon $start, Carbon $end, ?string $vesselId = null): array
     {
         return DB::table('vessel_consumption_daily')->where('session_type', 'port')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->when($vesselId, fn ($query) => $query->where('vessel_id', $vesselId))
             ->whereBetween('report_date', [$start->toDateString(), $end->toDateString()])
             ->groupBy('vessel_id')->selectRaw('vessel_id, COUNT(DISTINCT report_date) AS days')

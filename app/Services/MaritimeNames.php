@@ -103,9 +103,17 @@ class MaritimeNames
         return array_keys(self::PORT_ALIASES);
     }
 
+    /** Kode kapal dummy yang dikecualikan dari analisis laporan maritim. */
+    public const EXCLUDED_VESSELS = ['DUM', 'ZZZ'];
+
     public static function vessel(mixed $value): string
     {
         return strtoupper(trim((string) $value));
+    }
+
+    public static function isExcludedVessel(mixed $value): bool
+    {
+        return in_array(self::vessel($value), self::EXCLUDED_VESSELS, true);
     }
 
     public static function route(?string $key): ?string
