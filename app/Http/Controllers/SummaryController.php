@@ -6,6 +6,7 @@ use App\Models\Vessel;
 use App\Models\VesselConsumptionDaily;
 use App\Models\VesselSisterType;
 use App\Services\BunkerAnalysisService;
+use App\Services\UnifiedReportSync;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -1495,7 +1496,7 @@ class SummaryController extends Controller
         ]);
     }
 
-    public function syncDate(Request $request, BunkerAnalysisService $bunkerAnalysis)
+    public function syncDate(Request $request, UnifiedReportSync $unifiedSync)
     {
         Gate::authorize('admin-access');
 
@@ -1511,13 +1512,30 @@ class SummaryController extends Controller
         }
 
         try {
-            $result = $bunkerAnalysis->syncForDate($targetDate);
+            $result = $unifiedSync->run($targetDate, $targetDate);
+            $docs = $result['documents'] ?? [];
+
+            if ($docs !== [] && ($result['total_failed'] ?? 0) >= count($docs)) {
+                $firstError = collect($docs)->pluck('error')->filter()->first() ?? 'Gagal menghubungi server API.';
+
+                return redirect()->back()->with('error', 'Gagal sinkronisasi data dari API: ' . $firstError);
+            }
+
+            $stored = static fn (array $doc): int => ($doc['new'] ?? 0) + ($doc['updated'] ?? 0) + ($doc['unchanged'] ?? 0);
+            $partialNote = ($result['total_failed'] ?? 0) > 0
+                ? sprintf(' (%d dari %d jenis laporan gagal).', $result['total_failed'], count($docs))
+                : '.';
 
             return redirect()->back()->with('success', sprintf(
-                'Sinkronisasi tanggal %s berhasil: %d vessel Port, %d vessel Sea.',
+                'Sinkronisasi tanggal %s selesai: %d Arrival, %d Departure, %d At Sea, %d In Port (%d baru, %d diperbarui)%s',
                 $targetDate->format('d/m/Y'),
-                $result['port'] ?? 0,
-                $result['sea'] ?? 0
+                $stored($docs['kedatangan'] ?? []),
+                $stored($docs['keberangkatan'] ?? []),
+                $stored($docs['di_laut'] ?? []),
+                $stored($docs['di_pelabuhan'] ?? []),
+                $result['total_new'] ?? 0,
+                $result['total_updated'] ?? 0,
+                $partialNote
             ));
         } catch (\Throwable $e) {
             report($e);

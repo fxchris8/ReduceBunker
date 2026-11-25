@@ -1337,6 +1337,62 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertMatchesRegularExpression('#<tr class="[^"]*bg-blue-50[^"]*">\s*<td[^>]*>9,1 knot</td>#', $html);
     }
 
+    public function test_home_and_data_pages_warn_when_period_has_unsynced_dates_and_hide_when_complete(): void
+    {
+        $this->twoFleets();
+
+        // Data hanya 1–2 Jun 2026; periode 1–5 Jun 2026 belum ter-sync sampai 5 Jun 2026.
+        $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-05')->assertOk()
+            ->assertSee('data-sync-warning', false)
+            ->assertSee('Data laporan belum ter-sync sampai 5 Jun 2026 (data terakhir tercatat: 2 Jun 2026).')
+            ->assertSee('Belum di-sync: 3–5 Jun 2026 (3 hari).')
+            ->assertSee('data-quick-sync', false)
+            ->assertSee('Sync Sekarang (3–5 Jun 2026)')
+            ->assertSee('#data-coverage', false);
+
+        // User non-admin tetap melihat warning dan tautan ke Pemeriksaan data, tetapi tanpa tombol Sync Sekarang.
+        $regular = new User(['name' => 'Staff', 'username' => 'staff', 'role' => 'user']);
+        $regular->id = 2;
+        $this->actingAs($regular)->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-05')->assertOk()
+            ->assertSee('data-sync-warning', false)
+            ->assertDontSee('data-quick-sync', false)
+            ->assertSee('#data-coverage', false);
+
+        // Tab Data Sumber juga menampilkan warning saat ada tanggal belum di-sync.
+        $this->actingAs($this->user())->get('/report-analysis/data?start_date=2026-06-01&end_date=2026-06-05')->assertOk()
+            ->assertSee('data-sync-warning', false)
+            ->assertSee('Data laporan belum ter-sync sampai 5 Jun 2026 (data terakhir tercatat: 2 Jun 2026).')
+            ->assertSee('data-quick-sync', false);
+
+        // Periode 1–2 Jun 2026 sudah lengkap ter-sync: tidak ada warning di Kapal maupun Data Sumber.
+        $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-02')->assertOk()
+            ->assertDontSee('data-sync-warning', false);
+        $this->actingAs($this->user())->get('/report-analysis/data?start_date=2026-06-01&end_date=2026-06-02')->assertOk()
+            ->assertDontSee('data-sync-warning', false);
+    }
+
+    public function test_home_page_shows_active_sync_progress_banner_while_background_sync_is_running(): void
+    {
+        $this->twoFleets();
+        DB::table('maritime_sync_runs')->insert([
+            'id' => '11111111-1111-4111-8111-111111111111',
+            'active_key' => 'active',
+            'from_date' => '2026-06-03',
+            'to_date' => '2026-06-05',
+            'status' => 'running',
+            'processed_documents' => 4,
+            'completed_days' => 1,
+            'message' => 'Mengambil 2026-06-04 — 0/4 laporan diperiksa.',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-05')->assertOk()
+            ->assertSee('data-sync-active', false)
+            ->assertSee('Sedang mengambil data')
+            ->assertDontSee('data-sync-warning', false);
+    }
+
     /** Maret–Juni 2026: tiap bulan 5 hari Jakarta → Surabaya (M/E MFO 500 L) dan 5 hari Surabaya → Makassar (600 L); Juli hanya 2 hari. */
     private function fourMonthsTwoRoutes(): void
     {

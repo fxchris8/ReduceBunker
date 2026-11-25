@@ -14,7 +14,7 @@ class ReportCoverage
 {
     /**
      * @param  ?\Closure(string): bool  $inFleet
-     * @return array{days: int, unsynced: list<array{from: string, to: string, days: int}>,
+     * @return array{days: int, latest_date: ?string, unsynced: list<array{from: string, to: string, days: int}>,
      *     vessels: list<array{id: string, name: string, reported: int, missing: int, runs: list<array{from: string, to: string, days: int}>}>}
      */
     public function scan(Carbon $start, Carbon $end, ?string $vesselId = null, ?\Closure $inFleet = null): array
@@ -44,7 +44,82 @@ class ReportCoverage
         }
         usort($vessels, fn ($a, $b) => [$b['missing'], $a['id']] <=> [$a['missing'], $b['id']]);
 
-        return ['days' => count($dates), 'unsynced' => self::runs($unsynced), 'vessels' => $vessels];
+        $latestRaw = DB::table('vessel_consumption_daily')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
+            ->where('report_date', '<=', end($dates))
+            ->max('report_date');
+
+        return [
+            'days' => count($dates),
+            'latest_date' => $latestRaw ? substr((string) $latestRaw, 0, 10) : null,
+            'unsynced' => self::runs($unsynced),
+            'vessels' => $vessels,
+        ];
+    }
+
+    /**
+     * Ringkasan ringan status sinkronisasi untuk banner peringatan di halaman Kapal dan Data Sumber.
+     *
+     * @return array{
+     *     start_date: string,
+     *     end_date: string,
+     *     days: int,
+     *     latest_date: ?string,
+     *     unsynced_days: int,
+     *     unsynced: list<array{from: string, to: string, days: int}>,
+     *     quick_sync: ?array{from: string, to: string, days: int, capped: bool}
+     * }
+     */
+    public function unsyncedNotice(Carbon $start, Carbon $end): array
+    {
+        $startStr = $start->copy()->startOfDay()->toDateString();
+        $endStr = $end->copy()->startOfDay()->toDateString();
+        $dates = array_map(
+            fn (Carbon $date) => $date->toDateString(),
+            CarbonPeriod::create($start->copy()->startOfDay(), $end->copy()->startOfDay())->toArray()
+        );
+
+        $syncedDates = DB::table('vessel_consumption_daily')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
+            ->whereBetween('report_date', [$startStr, $endStr])
+            ->distinct()
+            ->pluck('report_date')
+            ->map(fn ($date) => substr((string) $date, 0, 10))
+            ->flip()
+            ->all();
+
+        $unsyncedDates = array_values(array_filter($dates, fn ($date) => ! isset($syncedDates[$date])));
+        $runs = self::runs($unsyncedDates);
+
+        $latestRaw = DB::table('vessel_consumption_daily')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
+            ->where('report_date', '<=', $endStr)
+            ->max('report_date');
+
+        $quickSync = null;
+        if ($runs !== []) {
+            $lastRun = $runs[array_key_last($runs)];
+            $capped = $lastRun['days'] > 30;
+            $quickFrom = $capped
+                ? Carbon::parse($lastRun['to'], 'Asia/Jakarta')->subDays(29)->toDateString()
+                : $lastRun['from'];
+            $quickSync = [
+                'from' => $quickFrom,
+                'to' => $lastRun['to'],
+                'days' => $capped ? 30 : $lastRun['days'],
+                'capped' => $capped,
+            ];
+        }
+
+        return [
+            'start_date' => $startStr,
+            'end_date' => $endStr,
+            'days' => count($dates),
+            'latest_date' => $latestRaw ? substr((string) $latestRaw, 0, 10) : null,
+            'unsynced_days' => count($unsyncedDates),
+            'unsynced' => $runs,
+            'quick_sync' => $quickSync,
+        ];
     }
 
     /** Tanggal berurutan digabung menjadi rentang. */

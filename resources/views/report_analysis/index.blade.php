@@ -50,9 +50,11 @@
                         <i class="fas fa-check-circle text-emerald-600 text-base"></i>
                         <span class="font-medium">{{ session('success') }}</span>
                     </div>
-                    <a href="{{ route('fuel-baseline.index') }}" class="font-semibold text-emerald-800 underline hover:text-emerald-900 ml-4 whitespace-nowrap text-xs">
-                        Lihat di Baseline Management &rarr;
-                    </a>
+                    @if(!session('sync_run_id'))
+                        <a href="{{ route('fuel-baseline.index') }}" class="font-semibold text-emerald-800 underline hover:text-emerald-900 ml-4 whitespace-nowrap text-xs">
+                            Lihat di Baseline Management &rarr;
+                        </a>
+                    @endif
                 </div>
             @endif
             @if(session('error'))
@@ -85,6 +87,8 @@
                     <button type="submit" class="h-9 rounded-md bg-sky-600 px-4 text-sm font-medium text-white hover:bg-sky-700 transition-colors">Tampilkan</button>
                 </form>
             </div>
+
+            @include('report_analysis.partials.sync_warning', ['syncNotice' => $syncNotice, 'syncRun' => $syncRun])
 
     @if($vessel === null)
         @php

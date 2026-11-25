@@ -54,7 +54,7 @@
                     <form method="POST" action="{{ route('dashboard.sync-date') }}" @submit="submitting = true" class="p-4 space-y-4">
                         @csrf
                         <div>
-                            <p class="text-xs text-gray-500 mb-2">Ditemukan data yang belum tersinkronisasi di bulan ini:</p>
+                            <p class="text-xs text-gray-500 mb-2">Ditemukan data yang belum tersinkronisasi di bulan ini. Sinkronisasi akan menarik keempat laporan maritim (Arrival, Departure, At Sea, dan In Port) untuk tanggal terpilih.</p>
                             <label for="sync_date" class="block text-sm font-medium text-gray-700 mb-1">
                                 Pilih Tanggal:
                             </label>

@@ -45,6 +45,12 @@
         </div>
 
         <div class="p-6 space-y-5">
+            @if(session('success'))
+                <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800 flex items-center gap-2" role="status">
+                    <i class="fas fa-check-circle text-emerald-600"></i>
+                    <span>{{ session('success') }}</span>
+                </div>
+            @endif
             @if($errors->any())
                 <div class="rounded-lg border border-red-200 bg-red-50 p-3.5 text-sm text-red-700 flex items-center gap-2" role="alert">
                     <i class="fas fa-exclamation-circle text-red-600"></i>
@@ -70,6 +76,8 @@
                     <button class="h-9 rounded-md bg-sky-600 px-4 text-sm font-medium text-white hover:bg-sky-700 transition-colors">Terapkan</button>
                 </form>
             </div>
+
+            @include('report_analysis.partials.sync_warning', ['syncNotice' => $syncNotice, 'syncRun' => $syncRun])
 
             <nav class="flex gap-x-2 overflow-x-auto border-b border-gray-200" aria-label="Jenis laporan">
                 @foreach($types as $key => $label)

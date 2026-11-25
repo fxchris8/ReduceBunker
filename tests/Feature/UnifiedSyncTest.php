@@ -169,4 +169,50 @@ class UnifiedSyncTest extends TestCase
             ->post(route('report.analysis.sync-all'), ['from' => '2026-09-18', 'to' => '2026-09-18'])
             ->assertForbidden();
     }
+
+    public function test_dashboard_sync_date_pulls_all_four_maritime_documents(): void
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        $this->fakeApi();
+
+        try {
+            $response = $this->actingAs($this->user())
+                ->post(route('dashboard.sync-date'), ['date' => '2026-09-18']);
+
+            $response->assertRedirect();
+            $response->assertSessionHas('success', function (string $message) {
+                return str_contains($message, '1 Arrival')
+                    && str_contains($message, '1 Departure')
+                    && str_contains($message, '1 At Sea')
+                    && str_contains($message, '1 In Port');
+            });
+
+            $this->assertSame(1, DB::table('voyages')->where('vessel_id', 'TST')->count());
+            $this->assertSame(1, DB::table('voyage_departure_reports')->where('vessel_id', 'TST')->count());
+            $this->assertSame(2, DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')->where('report_date', '2026-09-18')->count());
+        } finally {
+            DB::table('voyages')->where('vessel_id', 'TST')->delete();
+            DB::table('voyage_departure_reports')->where('vessel_id', 'TST')->delete();
+            DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')->delete();
+            DB::table('sync_progress')->where('sync_type', 'unified')->where('target_date', '2026-09-18')->delete();
+        }
+    }
+
+    public function test_dashboard_sync_date_reports_error_when_all_documents_fail(): void
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        Http::fake([
+            'http://bunker.test/*' => Http::response(['error' => 'unavailable'], 503),
+        ]);
+
+        try {
+            $response = $this->actingAs($this->user())
+                ->post(route('dashboard.sync-date'), ['date' => '2026-09-18']);
+
+            $response->assertRedirect();
+            $response->assertSessionHas('error');
+        } finally {
+            DB::table('sync_progress')->where('sync_type', 'unified')->where('target_date', '2026-09-18')->delete();
+        }
+    }
 }

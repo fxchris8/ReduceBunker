@@ -13,6 +13,7 @@ use App\Services\MaritimeAnomalyExport;
 use App\Services\MaritimeCache;
 use App\Services\MaritimeNames;
 use App\Services\MaritimeReportService;
+use App\Services\ReportCoverage;
 use App\Services\SpeedFuelSimulation;
 use App\Services\VesselEvidence;
 use App\Services\VesselPassages;
@@ -55,6 +56,8 @@ class ReportAnalysisController extends Controller
         $period = $start->toDateString().'|'.$end->toDateString().'|'.$passages->dataVersion();
         $fleet = $vesselId ? [] : MaritimeCache::remember('maritime.fleet:'.$period, fn () => $passages->fleet($start, $end));
         $vessel = $vesselId ? MaritimeCache::remember('maritime.vessel:'.$vesselId.'|'.$period, fn () => $passages->forVessel($vesselId, $start, $end)) : null;
+        $syncNotice = MaritimeCache::remember('maritime.sync-notice:'.$period, fn () => app(ReportCoverage::class)->unsyncedNotice($start, $end));
+        $syncRun = DB::table('maritime_sync_runs')->orderByDesc('created_at')->first();
         $simNormal = $vessel === null ? null : app(SpeedFuelSimulation::class)->normal($vessel['sea_rows']);
         // Rute simulasi: punya jarak dan BBM dari pelayaran lengkap, urut seperti tabel rute (tersering dulu).
         // Rute yang tidak ada pada kapal dan tanggal ini (tautan lama) jatuh ke rute tersering.
@@ -84,6 +87,8 @@ class ReportAnalysisController extends Controller
             'fleetCodes' => array_values(array_filter([...VesselPassages::FLEETS, 'tanpa'],
                 fn ($code) => in_array($code, $present, true) || $code === $fleetFilter)),
             'fleetFilter' => $fleetFilter,
+            'syncNotice' => $syncNotice,
+            'syncRun' => $syncRun,
         ]);
     }
 
@@ -572,6 +577,21 @@ class ReportAnalysisController extends Controller
         $expression = self::DATA_SORTS[$type][$sort];
         $query->orderByRaw('('.$expression.') IS NULL')->orderByRaw('('.$expression.') '.$dir)->orderByDesc('id');
 
+        $todayJakarta = today('Asia/Jakarta')->endOfDay();
+        $noticeEnd = ! empty($filters['end_date'])
+            ? min(Carbon::parse($filters['end_date'], 'Asia/Jakarta')->endOfDay(), $todayJakarta)
+            : $todayJakarta;
+        $noticeStart = ! empty($filters['start_date'])
+            ? Carbon::parse($filters['start_date'], 'Asia/Jakarta')->startOfDay()
+            : $noticeEnd->copy()->subDays(29)->startOfDay();
+        $syncNotice = $noticeStart->lte($noticeEnd)
+            ? MaritimeCache::remember(
+                'maritime.sync-notice:'.$noticeStart->toDateString().'|'.$noticeEnd->toDateString().'|'.$version,
+                fn () => app(ReportCoverage::class)->unsyncedNotice($noticeStart, $noticeEnd)
+            )
+            : ['start_date' => $noticeStart->toDateString(), 'end_date' => $noticeEnd->toDateString(), 'days' => 0, 'latest_date' => null, 'unsynced_days' => 0, 'unsynced' => [], 'quick_sync' => null];
+        $syncRun = DB::table('maritime_sync_runs')->orderByDesc('created_at')->first();
+
         return view('report_analysis.data', [
             'type' => $type,
             'filters' => $filters,
@@ -589,6 +609,8 @@ class ReportAnalysisController extends Controller
             'pickerVessel' => $vesselId,
             'vesselNames' => DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all(),
             'records' => $query->paginate((int) ($filters['per_page'] ?? 50))->withQueryString(),
+            'syncNotice' => $syncNotice,
+            'syncRun' => $syncRun,
             'counts' => [
                 'voyage' => DB::table('voyages')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)->count(),
                 'departure' => DB::table('voyage_departure_reports')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)->count(),
