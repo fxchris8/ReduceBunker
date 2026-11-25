@@ -23,8 +23,7 @@
                     </ul>
                 </div>
             @endif
-
-            <form method="POST" action="{{ route('fuel-baseline.store') }}" x-data="{ addNew: 'existing' }">
+            <form method="POST" action="{{ route('fuel-baseline.store') }}" x-data="{ addNew: '{{ old('_vessel_mode', $initialMode) }}' }">
                 @csrf
 
                 {{-- Radio toggle --}}
@@ -39,42 +38,47 @@
                 </div>
 
                 {{-- EXISTING --}}
-                <div x-show="addNew === 'existing'" class="grid grid-cols-2 gap-4 mb-4">
-                    <div class="col-span-2">
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Vessel</label>
-                        <select name="vessel_id"
-                                class="border border-gray-300 rounded-md px-4 py-2 w-full focus:ring-2 focus:ring-blue-500 text-sm">
-                            <option value="">-- Select Vessel --</option>
-                            @foreach($vessels as $vessel)
-                                @php $hasBaseline = in_array($vessel->vessel_id, $existingVesselIds); @endphp
-                                <option value="{{ $vessel->vessel_id }}"
-                                        {{ old('vessel_id') == $vessel->vessel_id ? 'selected' : '' }}
-                                        {{ $hasBaseline ? 'disabled' : '' }}
-                                        class="{{ $hasBaseline ? 'text-gray-400 bg-gray-100' : '' }}">
-                                    {{ $vessel->vessel_id }} ({{ $vessel->vessel_name }})
-                                </option>
-                            @endforeach
-                        </select>
+                <fieldset x-show="addNew === 'existing'" :disabled="addNew !== 'existing'">
+                    <div class="grid grid-cols-2 gap-4 mb-4">
+                        <div class="col-span-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Vessel</label>
+                            <select name="vessel_id"
+                                    class="border border-gray-300 rounded-md px-4 py-2 w-full focus:ring-2 focus:ring-blue-500 text-sm">
+                                @if($vessels->isEmpty())
+                                    <option value="">-- Semua vessel sudah memiliki baseline --</option>
+                                @else
+                                    <option value="">-- Select Vessel --</option>
+                                    @foreach($vessels as $vessel)
+                                        <option value="{{ $vessel->vessel_id }}"
+                                                {{ old('vessel_id', $initialMode === 'existing' ? $prefillVesselId : '') == $vessel->vessel_id ? 'selected' : '' }}>
+                                            {{ $vessel->vessel_id }} ({{ $vessel->vessel_name }})
+                                        </option>
+                                    @endforeach
+                                @endif
+                            </select>
+                        </div>
                     </div>
-                </div>
+                </fieldset>
 
                 {{-- ADD VESSEL --}}
-                <div x-show="addNew === 'new'" class="grid grid-cols-2 gap-4 mb-4">
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Vessel Code <span class="text-gray-400 font-normal">(3 chars)</span></label>
-                        <input type="text" name="new_vessel_id" maxlength="3"
-                            value="{{ old('new_vessel_id') }}"
-                            placeholder="AKA"
-                            class="border border-gray-300 rounded-md px-4 py-2 w-full uppercase focus:ring-2 focus:ring-blue-500 text-sm">
+                <fieldset x-show="addNew === 'new'" :disabled="addNew !== 'new'">
+                    <div class="grid grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Vessel Code <span class="text-gray-400 font-normal">(3 chars)</span></label>
+                            <input type="text" name="new_vessel_id" maxlength="3"
+                                value="{{ old('new_vessel_id', $initialMode === 'new' ? $prefillVesselId : '') }}"
+                                placeholder="AKA"
+                                class="border border-gray-300 rounded-md px-4 py-2 w-full uppercase focus:ring-2 focus:ring-blue-500 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Vessel Name</label>
+                            <input type="text" name="new_vessel_name"
+                                value="{{ old('new_vessel_name', $initialMode === 'new' ? $prefillVesselName : '') }}"
+                                placeholder="AKASHIA"
+                                class="border border-gray-300 rounded-md px-4 py-2 w-full focus:ring-2 focus:ring-blue-500 text-sm">
+                        </div>
                     </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Vessel Name</label>
-                        <input type="text" name="new_vessel_name"
-                            value="{{ old('new_vessel_name') }}"
-                            placeholder="AKASHIA"
-                            class="border border-gray-300 rounded-md px-4 py-2 w-full focus:ring-2 focus:ring-blue-500 text-sm">
-                    </div>
-                </div>
+                </fieldset>
 
                 <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Fuel Type</p>
                 <div class="grid grid-cols-2 gap-4 mb-4">

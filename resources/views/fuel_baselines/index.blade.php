@@ -13,7 +13,7 @@
         <div class="bg-yellow-50 border border-yellow-300 text-yellow-800 p-4 mb-4 rounded-lg shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-3">
             <div>
                 <p class="font-bold">Warning!</p>
-                <p class="text-sm">Terdapat <span class="font-bold">{{ count($missingVessels) }} vessel</span> di API yang belum ada di database.</p>
+                <p class="text-sm">Terdapat <span class="font-bold">{{ count($missingVessels) }} vessel</span> belum terdaftar di baseline.</p>
             </div>
             <button
                 type="button"
@@ -30,7 +30,7 @@
                 <div class="w-full max-w-3xl rounded-lg bg-white shadow-xl" onclick="event.stopPropagation()">
                     <div class="flex items-center justify-between px-5 py-4 border-b">
                         <div>
-                            <h3 class="text-lg font-semibold text-gray-900">Vessel Tidak Ditemukan di Database</h3>
+                            <h3 class="text-lg font-semibold text-gray-900">Vessel Tidak Terdaftar di Baseline</h3>
                             <p class="text-sm text-gray-500">Total: {{ count($missingVessels) }} vessel</p>
                         </div>
                         <button
@@ -54,6 +54,9 @@
                                             <th class="px-4 py-2 border-b w-16">No</th>
                                             <th class="px-4 py-2 border-b w-32">Vessel ID</th>
                                             <th class="px-4 py-2 border-b">Vessel Name</th>
+                                            @can('admin-access')
+                                            <th class="px-4 py-2 border-b">Action</th>
+                                            @endcan
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -62,6 +65,14 @@
                                             <td class="px-4 py-2 border-b text-gray-500">{{ $loop->iteration }}</td>
                                             <td class="px-4 py-2 border-b font-medium">{{ data_get($vessel, 'vessel_id') }}</td>
                                             <td class="px-4 py-2 border-b">{{ data_get($vessel, 'vessel_name') }}</td>
+                                            @can('admin-access')
+                                            <td class="px-4 py-2 border-b">
+                                                <a href="{{ route('fuel-baseline.create', [
+                                                    'vessel_id' => data_get($vessel, 'vessel_id'),
+                                                    'vessel_name' => data_get($vessel, 'vessel_name'),
+                                                ]) }}" class="text-blue-500 hover:underline">+ Add Baseline</a>
+                                            </td>
+                                            @endcan
                                         </tr>
                                         @endforeach
                                     </tbody>
@@ -758,7 +769,7 @@ function fetchMaritimePreview() {
 function renderMaritimeFleetPreview(data) {
     document.getElementById('hiddenStartDate').value = data.start_date;
     document.getElementById('hiddenEndDate').value = data.end_date;
-    
+
     // Tab counts
     document.getElementById('tabCount_all').textContent = data.total_vessels || 0;
     document.getElementById('tabCount_warning').textContent = data.warning_vessels_count || 0;

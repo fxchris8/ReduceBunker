@@ -140,12 +140,28 @@ class FuelBaselineController extends Controller
         ));
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        $vessels = Vessel::orderBy('vessel_id')->get();
-        $existingVesselIds = FuelBaseline::pluck('vessel_id')->toArray();
+        $vessels = Vessel::whereDoesntHave('baseline')
+            ->orderBy('vessel_id')
+            ->get();
 
-        return view('fuel_baselines.create', compact('vessels', 'existingVesselIds'));
+        $prefillVesselId = strtoupper(trim((string) $request->query('vessel_id', '')));
+        $prefillVesselName = strtoupper(trim((string) $request->query('vessel_name', '')));
+
+        $vesselExistsInDb = $prefillVesselId !== ''
+            && Vessel::where('vessel_id', $prefillVesselId)->exists();
+
+        $initialMode = ($prefillVesselId !== '' && !$vesselExistsInDb)
+            ? 'new'
+            : 'existing';
+
+        return view('fuel_baselines.create', compact(
+            'vessels',
+            'prefillVesselId',
+            'prefillVesselName',
+            'initialMode'
+        ));
     }
 
     public function store(Request $request)
