@@ -127,7 +127,48 @@ class MaritimeAnalysisPageTest extends TestCase
             // Total di laut: 4 laporan × (500 + 100) L MFO dan 4 × 50 L HSD.
             ->assertSee('data-summary="mfo-total">2.400<', false)->assertSee('data-summary="hsd-total">200<', false);
         $this->get('/report-analysis?fleet=G&'.self::PERIOD)->assertOk()
-            ->assertSee('data-summary="vessels">1<', false)->assertSee('data-summary="days">2<', false);
+            ->assertSee('data-summary="vessels">1<', false)->assertSee('data-summary="days">2<', false)
+            ->assertSee('data-summary="mfo-total">1.200<', false)->assertSee('data-summary="hsd-total">100<', false)
+            ->assertSee('data-summary="valid">100%<', false)
+            ->assertDontSee('data-summary="me-nm"', false)
+            ->assertDontSee('data-summary="mfo-24h"', false)
+            ->assertDontSee('data-summary="hsd-day"', false);
+    }
+
+    public function test_fleet_warning_compares_vessels_within_same_fleet_for_fuel_and_propeller_slip(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert([
+            ['vessel_id' => 'FIA', 'fleet' => 'G'],
+            ['vessel_id' => 'FIB', 'fleet' => 'G'],
+            ['vessel_id' => 'FIX', 'fleet' => 'G'],
+        ]);
+        $this->fixtureVessel('FIA', 'SPIL SATU', 2000);
+        $this->fixtureVessel('FIB', 'SPIL DUA', 2000);
+        $this->fixtureVessel('FIX', 'SPIL TIGA', 2000);
+
+        foreach (['2026-06-01', '2026-06-02', '2026-06-03'] as $date) {
+            $this->day('FIA', $date, ['me_mfo' => 500, 'prop_slip' => 9.0]);
+            $this->day('FIB', $date, ['me_mfo' => 500, 'prop_slip' => 10.0]);
+            // FIX lebih boros +40% (700 vs median 500) dan propeller slip 21% (+11 pt di atas median fleet 10%) -> indikasi fouling.
+            $this->day('FIX', $date, ['me_mfo' => 700, 'prop_slip' => 21.0]);
+        }
+
+        $this->actingAs($this->user())->get('/report-analysis?fleet=G&'.self::PERIOD)->assertOk()
+            ->assertSee('Propeller Slip (%)')
+            ->assertSee('data-rate="prop-slip">21,0%<', false)
+            ->assertSee('data-slip-fleet>Fleet 10,0% (+11,0 pt)<', false)
+            ->assertSee('data-attention="fleet-compare"', false)
+            ->assertSee('Perbandingan Kapal Se-Fleet (BBM &amp; Slip)', false)
+            ->assertSee('L/NM +40% · Slip 21,0% (+11,0 pt)')
+            ->assertSee('data-fleet-diag="fuel_slip"', false)
+            ->assertSee('data-issues="fleet"', false);
+
+        // Halaman detail kapal menampilkan baris pembanding median propeller slip fleet yang sinkron.
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('data-slip-fleet-compare', false)
+            ->assertSee('Fleet G')
+            ->assertSee('10,0%')
+            ->assertSee('+11,0 pt dari median Fleet G');
     }
 
     public function test_fleet_names_vessels_with_low_valid_data(): void
@@ -1271,7 +1312,8 @@ class MaritimeAnalysisPageTest extends TestCase
 
         $this->actingAs($this->user())->get('/report-analysis?'.self::HALF_YEAR)->assertOk()
             ->assertSee('data-attention="changes"', false)->assertSee('Anomali Konsumsi BBM')
-            ->assertSee('>FIX +80%<', false)->assertSee('BBM M/E per NM 80% lebih boros (Jun 2026)')
+            ->assertSee('>FIX +80%<', false)->assertSee('· M/E per NM (Jun 2026)')
+            ->assertSee('BBM M/E per NM 80% lebih boros (Jun 2026)')
             ->assertSee('data-issues="change"', false)->assertDontSee('data-attention="patterns"', false);
     }
 

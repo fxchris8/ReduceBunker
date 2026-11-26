@@ -39,6 +39,24 @@ final class VesselEvidence
     /** Pelayaran lebih pendek dari ini (jam layar sah) tidak ikut beda antar-rute: BBM-nya banyak manuver, jadi L/NM tidak mewakili. */
     public const MIN_PASSAGE_HOURS = 6;
 
+    /** MAN Energy Solutions (Basic Principles of Ship Propulsion, Sec. 2.6) & BaselineFromMaritimeAnalysis: 15% Sea Margin. */
+    public const FLEET_SEA_MARGIN_PCT = 15.0;
+
+    /** MAN Energy Solutions (Sec. 2.5): 5% Light Running Margin (3–7%) sebelum propeller masuk zona Heavy Running. */
+    public const FLEET_LRM_SLIP_PT = 5.0;
+
+    /** Carlton (2018): batas atas apparent propeller slip desain normal kapal niaga (5–15%). */
+    public const FLEET_DESIGN_SLIP_MAX_PCT = 15.0;
+
+    /** Ambang slip absolut saat disertai lonjakan BBM/SFOC (Schultz 2007 / MAN ES heavy running). */
+    public const FLEET_SLIP_FOULING_ABS_PCT = 20.0;
+
+    /** Jumlah laporan sah minimal agar kapal masuk perbandingan antar-kapal dalam satu fleet. */
+    public const MIN_FLEET_BENCHMARK_REPORTS = 3;
+
+    /** Toleransi rasio daya mesin (±25%) untuk dianggap rekan sekelas dalam satu fleet (perbandingan langsung L/NM). */
+    public const FLEET_POWER_CLASS_TOLERANCE = 0.25;
+
     /**
      * @param  array  $vessel  hasil VesselPassages::forVessel()
      * @param  ?list<string>  $hsd  sumber HSD per hari yang dihitung (FuelRates::HSD_SOURCES); null = semua
@@ -1218,6 +1236,175 @@ final class VesselEvidence
             "reports" => count($valid),
             "points" => $points,
         ];
+    }
+
+    /**
+     * Perbandingan antar-kapal dalam satu fleet secara faktual:
+     * 1. BBM M/E per NM (L/NM): hanya dibandingkan antar kapal sekelas di fleet yang sama (satu Sister Type
+     *    atau daya mesin ±25%, jenis BBM utama sama). Kapal di fleet campuran tanpa rekan sekelas tidak dipaksa dibandingkan.
+     * 2. Apparent Propeller Slip (%): dibandingkan terhadap median fleet yang sama.
+     * Ambang mengacu pada MAN Energy Solutions (15% Sea Margin & 5% Light Running Margin), Carlton (2018:
+     * apparent slip desain normal 5–15%), dan ISO 19030 (penyaringan data operasional).
+     *
+     * @param  list<array<string, mixed>>  $fleet
+     * @param  array<string, array{power_kw?: ?float, gt?: ?float, sister_type_id?: ?int, sister_name?: ?string}>  $specs
+     * @return array<string, array<string, mixed>>
+     */
+    public static function fleetBenchmarks(array $fleet, array $specs = []): array
+    {
+        $byFleet = [];
+        foreach ($fleet as $row) {
+            $fleetCode = $row["fleet"] ?? null;
+            if ($fleetCode === null || $fleetCode === "") {
+                continue;
+            }
+            $id = (string) $row["id"];
+            $spec = $specs[$id] ?? [];
+            $rates = $row["rates"] ?? [];
+            $meNm = $rates["per_nm"]["me"] ?? null;
+            $meReports = (int) ($rates["per_nm"]["me_reports"] ?? 0);
+            $powerKw = isset($spec["power_kw"]) && (float) $spec["power_kw"] > 0
+                ? (float) $spec["power_kw"]
+                : null;
+            $gt = isset($spec["gt"]) && (float) $spec["gt"] > 0
+                ? (float) $spec["gt"]
+                : null;
+            $propSlip = $row["prop_slip"] ?? null;
+            $slipMedian = is_array($propSlip) && isset($propSlip["median"]) && ($propSlip["reports"] ?? 0) >= self::MIN_FLEET_BENCHMARK_REPORTS
+                ? (float) $propSlip["median"]
+                : null;
+
+            $byFleet[$fleetCode][] = [
+                "id" => $id,
+                "fleet" => $fleetCode,
+                "me_fuel" => FuelRates::meFuel($rates),
+                "me_nm" => $meNm !== null ? (float) $meNm : null,
+                "me_reports" => $meReports,
+                "power_kw" => $powerKw,
+                "gt" => $gt,
+                "sister_type_id" => $spec["sister_type_id"] ?? null,
+                "slip_median" => $slipMedian,
+            ];
+        }
+
+        $results = [];
+        foreach ($byFleet as $members) {
+            $slips = array_values(array_filter(array_column($members, "slip_median"), fn($v) => $v !== null));
+            $fleetSlipMedian = count($slips) >= 2 ? self::median($slips) : null;
+
+            foreach ($members as $v) {
+                $sameFuel = array_values(array_filter(
+                    $members,
+                    fn($p) => $p["me_fuel"] === $v["me_fuel"] && $p["me_nm"] !== null && $p["me_nm"] > 0 && $p["me_reports"] >= self::MIN_FLEET_BENCHMARK_REPORTS,
+                ));
+
+                $basis = null;
+                $basisLabel = null;
+                $fuelValue = null;
+                $fuelFleetMedian = null;
+                $fuelPeerCount = 0;
+
+                if ($v["me_nm"] !== null && $v["me_nm"] > 0 && $v["me_reports"] >= self::MIN_FLEET_BENCHMARK_REPORTS) {
+                    $classPeers = array_values(array_filter($sameFuel, function ($p) use ($v) {
+                        if ($p["id"] === $v["id"]) {
+                            return true;
+                        }
+                        if ($v["sister_type_id"] !== null && $p["sister_type_id"] === $v["sister_type_id"]) {
+                            return true;
+                        }
+                        if ($v["power_kw"] !== null && $p["power_kw"] !== null) {
+                            return abs($p["power_kw"] / $v["power_kw"] - 1.0) <= self::FLEET_POWER_CLASS_TOLERANCE;
+                        }
+                        if ($v["power_kw"] === null && $p["power_kw"] === null && $v["gt"] !== null && $p["gt"] !== null) {
+                            return abs($p["gt"] / $v["gt"] - 1.0) <= self::FLEET_POWER_CLASS_TOLERANCE;
+                        }
+
+                        return $v["power_kw"] === null && $p["power_kw"] === null && $v["gt"] === null && $p["gt"] === null;
+                    }));
+
+                    if (count($classPeers) >= 2) {
+                        $basis = "l_nm";
+                        $basisLabel = "BBM M/E per NM";
+                        $fuelValue = $v["me_nm"];
+                        $fuelFleetMedian = self::median(array_column($classPeers, "me_nm"));
+                        $fuelPeerCount = count($classPeers);
+                    }
+                }
+
+                $fuelPct = $fuelValue !== null && $fuelFleetMedian !== null && $fuelFleetMedian > 0
+                    ? 100.0 * ($fuelValue / $fuelFleetMedian - 1.0)
+                    : null;
+                $fuelHigh = $fuelPct !== null && $fuelPct >= self::FLEET_SEA_MARGIN_PCT;
+
+                $slipDiffPt = $v["slip_median"] !== null && $fleetSlipMedian !== null
+                    ? $v["slip_median"] - $fleetSlipMedian
+                    : null;
+                $slipHigh = $v["slip_median"] !== null
+                    && $slipDiffPt !== null
+                    && $v["slip_median"] > self::FLEET_DESIGN_SLIP_MAX_PCT
+                    && $slipDiffPt >= self::FLEET_LRM_SLIP_PT;
+                $slipWithFuel = $slipHigh || ($v["slip_median"] !== null && $v["slip_median"] >= self::FLEET_SLIP_FOULING_ABS_PCT);
+
+                $diagnosis = null;
+                if ($fuelHigh || $slipHigh) {
+                    $pctStr = $fuelPct !== null ? self::num(abs($fuelPct), 0) : "";
+                    $valStr = $fuelValue !== null ? self::num($fuelValue, 1) . " L/NM" : "";
+                    $medStr = $fuelFleetMedian !== null ? self::num($fuelFleetMedian, 1) . " L/NM" : "";
+                    $slipStr = $v["slip_median"] !== null ? self::num($v["slip_median"], 1) : "";
+                    $fleetSlipStr = $fleetSlipMedian !== null ? self::num($fleetSlipMedian, 1) : "";
+                    $slipDiffAbsStr = $slipDiffPt !== null ? self::num(abs($slipDiffPt), 1) : "";
+                    $slipDiffSign = $slipDiffPt !== null ? ($slipDiffPt >= 0 ? "+" : "−") . $slipDiffAbsStr : "";
+
+                    if ($fuelHigh && $slipWithFuel) {
+                        $diagnosis = [
+                            "kind" => "fuel_slip",
+                            "short" => "L/NM & Slip tinggi",
+                            "chip_detail" => "L/NM +" . $pctStr . "% · Slip " . $slipStr . "%" . ($slipDiffPt !== null ? " (" . $slipDiffSign . " pt)" : ""),
+                            "badge" => "L/NM +" . $pctStr . "% & Slip " . $slipStr . "% di atas Fleet",
+                            "text" => $basisLabel . " " . $valStr . " (+" . $pctStr . "% dari median rekan sekelas di fleet " . $medStr . ", " . $fuelPeerCount . " kapal) dan propeller slip "
+                                . $slipStr . "%" . ($slipDiffPt !== null ? " (" . $slipDiffSign . " pt vs median fleet " . $fleetSlipStr . "%)" : "")
+                                . ". Dapat dipengaruhi rute/arus, beban, atau kondisi lambung & baling-baling.",
+                        ];
+                    } elseif ($fuelHigh) {
+                        $diagnosis = [
+                            "kind" => "fuel",
+                            "short" => "L/NM tinggi di Fleet",
+                            "chip_detail" => "L/NM +" . $pctStr . "% vs Fleet",
+                            "badge" => "L/NM +" . $pctStr . "% di atas rekan sekelas Fleet",
+                            "text" => $basisLabel . " " . $valStr . " (+" . $pctStr . "% dari median rekan sekelas di fleet " . $medStr . ", " . $fuelPeerCount . " kapal)"
+                                . ($v["slip_median"] !== null ? ", dengan propeller slip " . $slipStr . "%." : ".")
+                                . " Perlu ditinjau profil kecepatan, rute, atau performa mesin.",
+                        ];
+                    } else {
+                        $diagnosis = [
+                            "kind" => "slip",
+                            "short" => "Slip tinggi di Fleet",
+                            "chip_detail" => "Slip " . $slipStr . "% (+" . $slipDiffAbsStr . " pt vs Fleet)",
+                            "badge" => "Propeller slip " . $slipStr . "% (+" . $slipDiffAbsStr . " pt vs Fleet)",
+                            "text" => "Propeller slip " . $slipStr . "% (+" . $slipDiffAbsStr . " pt di atas median fleet " . $fleetSlipStr
+                                . "%), melewati batas normal 15% & margin 5 pt (MAN ES / Carlton). Dapat dipengaruhi cuaca/arus, muatan, kondisi lambung/baling-baling, atau kalibrasi pitch/RPM.",
+                        ];
+                    }
+                }
+
+                $results[$v["id"]] = [
+                    "basis" => $basis,
+                    "basis_label" => $basisLabel,
+                    "fuel_value" => $fuelValue,
+                    "fuel_fleet_median" => $fuelFleetMedian,
+                    "fuel_pct" => $fuelPct,
+                    "fuel_high" => $fuelHigh,
+                    "fuel_peer_count" => $fuelPeerCount,
+                    "slip_median" => $v["slip_median"],
+                    "fleet_slip_median" => $fleetSlipMedian,
+                    "slip_diff_pt" => $slipDiffPt,
+                    "slip_high" => $slipHigh,
+                    "diagnosis" => $diagnosis,
+                ];
+            }
+        }
+
+        return $results;
     }
 
     /** Kuantil dengan interpolasi linear (sama dengan bawaan numpy). */
