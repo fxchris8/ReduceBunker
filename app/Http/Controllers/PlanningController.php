@@ -936,7 +936,7 @@ class PlanningController extends Controller
 
         if (!$hasFetchedPlanning) {
             if (session()->has('planning_reports')) {
-                return view('po.planning', [
+                return view('refueling_planning.index', [
                     'reportDate'   => session('planning_date'),
                     'nextWeekDate' => session('planning_next_week_date'),
                     'headerRows' => session('planning_headerRows'),
@@ -948,13 +948,13 @@ class PlanningController extends Controller
                     'saldo' => session('planning_saldo'),
                 ]);
             }
-            return view('po.planning', $planningViewData);
+            return view('refueling_planning.index', $planningViewData);
         }
 
         if (!$request->filled('rob_tanker_mfo') || !$request->filled('rob_tanker_hsd')
             || !$request->filled('harga_mfo') || !$request->filled('harga_hsd')
             || !$request->filled('input_saldo_rp')) {
-            return view('po.planning', array_merge($planningViewData, [
+            return view('refueling_planning.index', array_merge($planningViewData, [
                 'error' => 'ROB Tanker, Harga BBM, dan Input Saldo wajib diisi.',
             ]));
         }
@@ -966,13 +966,13 @@ class PlanningController extends Controller
         $saldo        = $this->toNullableFloat($request->input('input_saldo_rp'));
 
         if ($hargaMfo === null || $hargaHsd === null || $saldo === null) {
-            return view('po.planning', array_merge($planningViewData, [
+            return view('refueling_planning.index', array_merge($planningViewData, [
                 'error' => 'Harga BBM dan Saldo harus berupa angka.',
             ]));
         }
 
         if ($robTankerMfo === null || $robTankerHsd === null) {
-            return view('po.planning', array_merge($planningViewData, [
+            return view('refueling_planning.index', array_merge($planningViewData, [
                 'error' => 'ROB Tanker MFO dan HSD harus berupa angka.',
             ]));
         }
@@ -990,7 +990,7 @@ class PlanningController extends Controller
             try {
                 $dvs_reports_raw = $this->fetchPlanningApiData('/get-data-dvs', $dvs_basePayload, 'DVS', 300);
             } catch (\RuntimeException $exception) {
-                return view('po.planning', array_merge($planningViewData, [
+                return view('refueling_planning.index', array_merge($planningViewData, [
                     'error' => $exception->getMessage(),
                 ]));
             }
@@ -1034,7 +1034,7 @@ class PlanningController extends Controller
                 try {
                     $rob_reports = $this->fetchPlanningApiData('/get-bunker-analysis', $rob_payload, 'bunker analysis report_id '.$reportId, 1800);
                 } catch (\RuntimeException $exception) {
-                    return view('po.planning', array_merge($planningViewData, [
+                    return view('refueling_planning.index', array_merge($planningViewData, [
                         'error' => $exception->getMessage(),
                         'report14' => [],
                         'report16' => [],
@@ -1110,7 +1110,7 @@ class PlanningController extends Controller
             try {
                 $master_route_data = $this->fetchPlanningApiData('/get-master-route', $master_route_payload, 'master route', 86400);
             } catch (\RuntimeException $exception) {
-                return view('po.planning', array_merge($planningViewData, [
+                return view('refueling_planning.index', array_merge($planningViewData, [
                     'error' => $exception->getMessage(),
                 ]));
             }
@@ -1206,7 +1206,7 @@ class PlanningController extends Controller
             'columns' => count($headerRows),
         ]);
 
-        return view('po.planning', [
+        return view('refueling_planning.index', [
             'reportDate'   => $dvs_formattedDate,
             'nextWeekDate' => $dvs_formattedNextWeekDate,
             'headerRows' => $headerRows,

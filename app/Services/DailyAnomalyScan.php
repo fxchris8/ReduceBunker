@@ -26,6 +26,7 @@ class DailyAnomalyScan
                 'd.genset_consum_hsd', 'd.steam_time', 'd.steam_dist', 'd.ship_speed'])
             ->selectRaw("JSON_OBJECT('_selection', JSON_EXTRACT(d.raw_payload, '$._selection'),
                 '_source_reports', JSON_EXTRACT(d.raw_payload, '$._source_reports')) AS raw_payload")
+            ->whereNotIn('d.vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->whereBetween('d.report_date', [$start->toDateString(), $end->toDateString()]);
         if ($vesselId) {
             $query->where('d.vessel_id', $vesselId);

@@ -11,7 +11,9 @@ use App\Services\DailyAnomalyScan;
 use App\Services\FuelRates;
 use App\Services\MaritimeAnomalyExport;
 use App\Services\MaritimeCache;
+use App\Services\MaritimeNames;
 use App\Services\MaritimeReportService;
+use App\Services\ReportCoverage;
 use App\Services\SpeedFuelSimulation;
 use App\Services\VesselEvidence;
 use App\Services\VesselPassages;
@@ -34,7 +36,7 @@ class ReportAnalysisController extends Controller
     {
         // Diambil sekali (pull): bila pilihan itu kini gagal divalidasi, kunjungan berikutnya membuka halaman awal, bukan galat berulang.
         if ($request->query() === [] && ($remembered = $request->session()->pull('maritime.analysis'))) {
-            return redirect()->route('report.analysis', $remembered);
+            return redirect()->route('report.analysis', $this->refreshRememberedPeriod($remembered, today('Asia/Jakarta')));
         }
         // Parameter lama (scope, route_key) sengaja diabaikan: tautan lama tetap terbuka.
         [$start, $end, $vesselId] = $this->period($request);
@@ -54,6 +56,12 @@ class ReportAnalysisController extends Controller
         $period = $start->toDateString().'|'.$end->toDateString().'|'.$passages->dataVersion();
         $fleet = $vesselId ? [] : MaritimeCache::remember('maritime.fleet:'.$period, fn () => $passages->fleet($start, $end));
         $vessel = $vesselId ? MaritimeCache::remember('maritime.vessel:'.$vesselId.'|'.$period, fn () => $passages->forVessel($vesselId, $start, $end)) : null;
+        $syncCutoff = ReportCoverage::latestExpectedDate()->toDateString();
+        $syncNotice = MaritimeCache::remember(
+            'maritime.sync-notice:'.$period.'|'.$syncCutoff,
+            fn () => app(ReportCoverage::class)->unsyncedNotice($start, $end)
+        );
+        $syncRun = DB::table('maritime_sync_runs')->orderByDesc('created_at')->first();
         $simNormal = $vessel === null ? null : app(SpeedFuelSimulation::class)->normal($vessel['sea_rows']);
         // Rute simulasi: punya jarak dan BBM dari pelayaran lengkap, urut seperti tabel rute (tersering dulu).
         // Rute yang tidak ada pada kapal dan tanggal ini (tautan lama) jatuh ke rute tersering.
@@ -65,9 +73,18 @@ class ReportAnalysisController extends Controller
         $currentBaseline = $vesselId ? FuelBaseline::where('vessel_id', $vesselId)->first() : null;
         $recommendedBaseline = $vessel !== null ? app(BaselineFromMaritimeAnalysis::class)->extractMetrics($vessel['headline'], $vessel['sea_rows'] ?? []) : null;
         // Hanya pilihan yang lolos validasi yang diingat; angka tetap dihitung ulang dari data setiap kali dibuka.
-        $request->session()->put('maritime.analysis', array_filter($request->only(self::REMEMBERED), fn ($value) => $value !== null && $value !== ''));
+        $remember = array_filter($request->only(self::REMEMBERED), fn ($value) => $value !== null && $value !== '');
+        if ($remember !== []) {
+            $todayStr = today('Asia/Jakarta')->toDateString();
+            if (($remember['end_date'] ?? null) === $todayStr) {
+                $remember['_end_was_today'] = $todayStr;
+            }
+            $request->session()->put('maritime.analysis', $remember);
+        } else {
+            $request->session()->forget('maritime.analysis');
+        }
 
-        return view('pages.report_analysis', [
+        return view('report_analysis.index', [
             'start' => $start->toDateString(), 'end' => $end->toDateString(),
             'vessels' => $vessels, 'vesselId' => $vesselId,
             'vessel' => $vessel, 'sim' => $sim,
@@ -83,13 +100,19 @@ class ReportAnalysisController extends Controller
             'fleetCodes' => array_values(array_filter([...VesselPassages::FLEETS, 'tanpa'],
                 fn ($code) => in_array($code, $present, true) || $code === $fleetFilter)),
             'fleetFilter' => $fleetFilter,
+            'syncNotice' => $syncNotice,
+            'syncRun' => $syncRun,
         ]);
     }
 
     public function applyBaseline(Request $request, BaselineFromMaritimeAnalysis $service)
     {
         $validated = $request->validate([
-            'vessel_id' => ['required', 'string', 'max:20', 'exists:vessels,vessel_id'],
+            'vessel_id' => ['required', 'string', 'max:20', 'exists:vessels,vessel_id', function (string $attribute, mixed $value, \Closure $fail) {
+                if (MaritimeNames::isExcludedVessel($value)) {
+                    $fail('Kapal yang dipilih tidak ditemukan. Pilih kapal dari daftar.');
+                }
+            }],
             'start_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'static_bl_me' => ['nullable', 'integer', 'min:0'],
@@ -167,7 +190,7 @@ class ReportAnalysisController extends Controller
         $findings = new LengthAwarePaginator(array_slice($listed, ($page - 1) * 50, 50),
             count($listed), 50, $page, ['path' => $request->url(), 'query' => $request->query()]);
 
-        return view('pages.report_analysis_checks', [
+        return view('report_analysis.checks', [
             'analysis' => $analysis,
             'management' => app(\App\Services\ManagementInsights::class)->scope($vesselId, $start, $end),
             'dailyAnomalies' => app(DailyAnomalyScan::class)->scan($start, $end, $vesselId, null, $allAssessment),
@@ -181,13 +204,16 @@ class ReportAnalysisController extends Controller
             'findingDir' => $dir,
             'masterVessels' => array_fill_keys(DB::table('vessels')->pluck('vessel_id')->all(), true),
             // Seluruh data kapal pilihan, bukan periode: tanggal masa depan tidak pernah masuk periode yang dipilih.
-            'futureDepartures' => DB::table('voyage_departure_reports')->when($vesselId, fn ($query) => $query->where('vessel_id', $vesselId))
+            'futureDepartures' => DB::table('voyage_departure_reports')
+                ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
+                ->when($vesselId, fn ($query) => $query->where('vessel_id', $vesselId))
                 ->where('departed_at', '>', now())->count(),
             'syncRun' => DB::table('maritime_sync_runs')->orderByDesc('created_at')->first(),
             'coverage' => app(\App\Services\ReportCoverage::class)->scan($start, $end, $vesselId, $vesselId === null ? $this->fleetMatcher($resumeFilters['fleet']) : null),
             'crew' => app(\App\Services\CrewNumbers::class)->scan($allAssessment, $start, $end, $vesselId, $vesselId === null ? $this->fleetMatcher($resumeFilters['fleet']) : null),
             // Pemilih kapal: kapal yang punya laporan di laut pada tanggal yang dipilih, ditambah kapal yang sedang dipilih.
             'pickerVessels' => $this->pickerVessels([...DB::table('vessel_consumption_daily')->where('session_type', 'sea')
+                ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
                 ->whereBetween('report_date', [$start->toDateString(), $end->toDateString()])->distinct()->pluck('vessel_id')->all(), ...array_filter([$vesselId])]),
         ]);
     }
@@ -195,10 +221,11 @@ class ReportAnalysisController extends Controller
     /** Tombol pemilih kapal: kode, nama, dan fleet-nya. */
     private function pickerVessels(array $ids): array
     {
+        $ids = array_values(array_filter(array_unique($ids), fn ($id) => ! MaritimeNames::isExcludedVessel($id)));
         $names = DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all();
         $fleets = DB::table('maritime_vessel_fleets')->pluck('fleet', 'vessel_id')->all();
 
-        return array_map(fn ($id) => ['id' => $id, 'name' => $names[$id] ?? $id, 'fleet' => $fleets[$id] ?? null], array_values(array_unique($ids)));
+        return array_map(fn ($id) => ['id' => $id, 'name' => $names[$id] ?? $id, 'fleet' => $fleets[$id] ?? null], $ids);
     }
 
     /** Pencocok kapal untuk satu fleet ('tanpa' = kode di luar daftar fleet), atau null bila tidak ada fleet yang dipilih. */
@@ -228,8 +255,9 @@ class ReportAnalysisController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
             'fleet' => ['nullable', Rule::in([...VesselPassages::FLEETS, 'tanpa'])],
         ], ['fleet.in' => 'Fleet tidak dikenal. Pilih dari tombol fleet.']);
-        if ($vesselId !== null && ! DB::table('vessels')->where('vessel_id', $vesselId)->exists()
-            && ! DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId)->exists()) {
+        if ($vesselId !== null && (MaritimeNames::isExcludedVessel($vesselId)
+            || (! DB::table('vessels')->where('vessel_id', $vesselId)->exists()
+                && ! DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId)->exists()))) {
             throw ValidationException::withMessages(['vessel_id' => 'Kapal yang dipilih tidak ditemukan.']);
         }
         $service = app(AtSeaAssessment::class);
@@ -329,12 +357,47 @@ class ReportAnalysisController extends Controller
         return [$start, $end, \App\Services\MaritimeNames::vessel($filters['vessel_id'] ?? '') ?: null];
     }
 
+    /**
+     * Bila filter terakhir yang disimpan memakai end_date = "hari ini" di hari sebelumnya,
+     * geser rentangnya ke hari ini agar status sync dan cache harian tetap selaras dengan tab lain.
+     *
+     * @param  array<string, mixed>  $remembered
+     * @return array<string, mixed>
+     */
+    private function refreshRememberedPeriod(array $remembered, Carbon $today): array
+    {
+        $savedToday = $remembered['_end_was_today'] ?? null;
+        unset($remembered['_end_was_today']);
+
+        $todayStr = $today->toDateString();
+        if (! is_string($savedToday) || $savedToday === $todayStr || ($remembered['end_date'] ?? null) !== $savedToday) {
+            return $remembered;
+        }
+
+        $savedDay = Carbon::createFromFormat('!Y-m-d', $savedToday, 'Asia/Jakarta');
+        if (isset($remembered['start_date']) && is_string($remembered['start_date'])) {
+            $presetStarts = [
+                $savedDay->copy()->subMonthsNoOverflow(3)->addDay()->toDateString() => $today->copy()->subMonthsNoOverflow(3)->addDay()->toDateString(),
+                $savedDay->copy()->subMonthsNoOverflow(6)->addDay()->toDateString() => $today->copy()->subMonthsNoOverflow(6)->addDay()->toDateString(),
+                $savedDay->copy()->startOfYear()->toDateString() => $today->copy()->startOfYear()->toDateString(),
+                $savedDay->copy()->subYear()->addDay()->toDateString() => $today->copy()->subYear()->addDay()->toDateString(),
+                $savedDay->copy()->subYears(2)->addDay()->toDateString() => $today->copy()->subYears(2)->addDay()->toDateString(),
+            ];
+            if (isset($presetStarts[$remembered['start_date']])) {
+                $remembered['start_date'] = $presetStarts[$remembered['start_date']];
+            }
+        }
+        $remembered['end_date'] = $todayStr;
+
+        return $remembered;
+    }
+
     public function show(int $id, MaritimeReportService $service)
     {
         $detail = $service->voyageDetail($id);
         abort_if($detail === null, 404);
 
-        return view('pages.report_analysis_voyage', ['detail' => $detail, 'reconciliation' => app(VoyageReconciliation::class)->forVoyage($id)]);
+        return view('report_analysis.voyage', ['detail' => $detail, 'reconciliation' => app(VoyageReconciliation::class)->forVoyage($id)]);
     }
 
     public function syncDaily(Request $request)
@@ -352,11 +415,18 @@ class ReportAnalysisController extends Controller
             'from' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'to' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
         ]);
-        $today = today('Asia/Jakarta')->toDateString();
-        $from = $data['from'] ?? $today;
+        $nowJakarta = Carbon::now('Asia/Jakarta');
+        $today = $nowJakarta->toDateString();
+        $latestExpected = ReportCoverage::latestExpectedDate($nowJakarta)->toDateString();
+        $from = $data['from'] ?? $latestExpected;
         $to = $data['to'] ?? $from;
         if ($from > $to) {
             throw ValidationException::withMessages(['from' => 'Tanggal mulai harus sebelum tanggal selesai.']);
+        }
+        if ($to === $today && $nowJakarta->hour < ReportCoverage::DAILY_SYNC_READY_HOUR) {
+            throw ValidationException::withMessages([
+                'to' => sprintf('Sinkronisasi data untuk hari ini baru dapat dilakukan setelah pukul %02d:00 WIB.', ReportCoverage::DAILY_SYNC_READY_HOUR),
+            ]);
         }
         if (Carbon::parse($from)->diffInDays(Carbon::parse($to)) >= 30) {
             throw ValidationException::withMessages(['to' => 'Paling banyak 30 hari sekali tekan. Untuk rentang lebih panjang, pakai perintah console.']);
@@ -420,7 +490,7 @@ class ReportAnalysisController extends Controller
             'port' => ['table' => 'vessel_consumption_daily', 'date' => 'report_date'],
         ];
         $dataset = $datasets[$type];
-        $query = DB::table($dataset['table']);
+        $query = DB::table($dataset['table'])->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS);
         if (in_array($type, ['sea', 'port'], true)) {
             $query->where('session_type', $type);
         }
@@ -449,11 +519,13 @@ class ReportAnalysisController extends Controller
         $flags = [];
         if ($type === 'voyage') {
             $first = min(array_filter([
-                DB::table('voyages')->min('arrival_at'), DB::table('voyages')->min('departure_at'),
-                DB::table('vessel_consumption_daily')->min('report_date'),
+                DB::table('voyages')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)->min('arrival_at'),
+                DB::table('voyages')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)->min('departure_at'),
+                DB::table('vessel_consumption_daily')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)->min('report_date'),
             ]) ?: [today('Asia/Jakarta')->toDateString()]);
             $last = max(array_filter([
-                DB::table('voyages')->max('arrival_at'), DB::table('vessel_consumption_daily')->max('report_date'),
+                DB::table('voyages')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)->max('arrival_at'),
+                DB::table('vessel_consumption_daily')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)->max('report_date'),
                 today('Asia/Jakarta')->toDateString(),
             ]));
             $range = ['start_date' => substr($first, 0, 10), 'end_date' => substr($last, 0, 10)];
@@ -546,7 +618,7 @@ class ReportAnalysisController extends Controller
 
         $usedDepartures = [];
         if ($type === 'departure') {
-            $usedQuery = DB::table('voyages')->whereNotNull('departure_at');
+            $usedQuery = DB::table('voyages')->whereNotNull('departure_at')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS);
             if (! empty($filters['vessel_id'])) {
                 $usedQuery->where('vessel_id', strtoupper(trim($filters['vessel_id'])));
             }
@@ -560,7 +632,23 @@ class ReportAnalysisController extends Controller
         $expression = self::DATA_SORTS[$type][$sort];
         $query->orderByRaw('('.$expression.') IS NULL')->orderByRaw('('.$expression.') '.$dir)->orderByDesc('id');
 
-        return view('pages.report_analysis_data', [
+        $todayJakarta = today('Asia/Jakarta')->endOfDay();
+        $noticeEnd = ! empty($filters['end_date'])
+            ? min(Carbon::parse($filters['end_date'], 'Asia/Jakarta')->endOfDay(), $todayJakarta)
+            : $todayJakarta;
+        $noticeStart = ! empty($filters['start_date'])
+            ? Carbon::parse($filters['start_date'], 'Asia/Jakarta')->startOfDay()
+            : $noticeEnd->copy()->subDays(29)->startOfDay();
+        $syncCutoff = ReportCoverage::latestExpectedDate()->toDateString();
+        $syncNotice = $noticeStart->lte($noticeEnd)
+            ? MaritimeCache::remember(
+                'maritime.sync-notice:'.$noticeStart->toDateString().'|'.$noticeEnd->toDateString().'|'.$version.'|'.$syncCutoff,
+                fn () => app(ReportCoverage::class)->unsyncedNotice($noticeStart, $noticeEnd)
+            )
+            : ['start_date' => $noticeStart->toDateString(), 'end_date' => $noticeEnd->toDateString(), 'days' => 0, 'latest_date' => null, 'unsynced_days' => 0, 'unsynced' => [], 'quick_sync' => null];
+        $syncRun = DB::table('maritime_sync_runs')->orderByDesc('created_at')->first();
+
+        return view('report_analysis.data', [
             'type' => $type,
             'filters' => $filters,
             'flags' => $flags,
@@ -577,11 +665,13 @@ class ReportAnalysisController extends Controller
             'pickerVessel' => $vesselId,
             'vesselNames' => DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all(),
             'records' => $query->paginate((int) ($filters['per_page'] ?? 50))->withQueryString(),
+            'syncNotice' => $syncNotice,
+            'syncRun' => $syncRun,
             'counts' => [
-                'voyage' => DB::table('voyages')->count(),
-                'departure' => DB::table('voyage_departure_reports')->count(),
-                'sea' => DB::table('vessel_consumption_daily')->where('session_type', 'sea')->count(),
-                'port' => DB::table('vessel_consumption_daily')->where('session_type', 'port')->count(),
+                'voyage' => DB::table('voyages')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)->count(),
+                'departure' => DB::table('voyage_departure_reports')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)->count(),
+                'sea' => DB::table('vessel_consumption_daily')->where('session_type', 'sea')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)->count(),
+                'port' => DB::table('vessel_consumption_daily')->where('session_type', 'port')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)->count(),
             ],
         ]);
     }
@@ -634,7 +724,7 @@ class ReportAnalysisController extends Controller
         foreach (['voyages' => ['departure_port', 'destination'], 'voyage_departure_reports' => ['destination'],
             'vessel_consumption_daily' => ['departure', 'destination']] as $table => $fields) {
             foreach ($fields as $field) {
-                foreach (DB::table($table)->select($field)->selectRaw('COUNT(*) n')->whereNotNull($field)->groupBy($field)->get() as $row) {
+                foreach (DB::table($table)->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)->select($field)->selectRaw('COUNT(*) n')->whereNotNull($field)->groupBy($field)->get() as $row) {
                     $name = \App\Services\MaritimeNames::port($row->$field);
                     $names[$name] = ($names[$name] ?? 0) + $row->n;
                 }
@@ -653,7 +743,7 @@ class ReportAnalysisController extends Controller
             }
         }
 
-        return view('pages.maritime_names', ['names' => $names, 'catalog' => $catalog, 'suggestions' => $suggestions,
+        return view('report_analysis.names', ['names' => $names, 'catalog' => $catalog, 'suggestions' => $suggestions,
             'aliases' => DB::table('maritime_port_aliases')->orderBy('alias')->get()]);
     }
 
@@ -666,7 +756,8 @@ class ReportAnalysisController extends Controller
         if (\App\Services\MaritimeNames::port($alias) !== $alias || $alias === $canonical
             || in_array($alias, \App\Services\MaritimeNames::knownPorts(), true)
             || ! in_array($canonical, array_merge(\App\Services\MaritimeNames::knownPorts(),
-                DB::table('voyages')->distinct()->pluck('departure_port')->all(), DB::table('voyages')->distinct()->pluck('destination')->all()), true)) {
+                DB::table('voyages')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)->distinct()->pluck('departure_port')->all(),
+                DB::table('voyages')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)->distinct()->pluck('destination')->all()), true)) {
             throw ValidationException::withMessages(['alias' => 'Alias sudah dibakukan, sama dengan tujuan, atau nama tujuan belum dikenal.']);
         }
         DB::transaction(function () use ($request, $alias, $canonical) {
@@ -688,7 +779,7 @@ class ReportAnalysisController extends Controller
             }
         });
 
-        return back()->with('success', 'Alias dikonfirmasi. Data analisis dan pengambilan berikutnya memakai nama baku; payload asli tetap tersedia. Latih ulang model pada Forecast agar histori model mengikuti perubahan ini.');
+        return back()->with('success', 'Alias dikonfirmasi. Data analisis dan pengambilan berikutnya memakai nama baku; payload asli tetap tersedia.');
     }
 
     public function apiStatus(BunkerApiStatus $status)

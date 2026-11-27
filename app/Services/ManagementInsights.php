@@ -29,6 +29,7 @@ class ManagementInsights
     private function legQuery(Carbon $start, Carbon $end, ?string $vesselId): Builder
     {
         return DB::table('voyages as v')
+            ->whereNotIn('v.vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->where('v.arrival_at', '>=', $start->copy()->startOfDay()->toDateTimeString())
             ->where('v.arrival_at', '<=', $end->copy()->endOfDay()->toDateTimeString())
             ->when($vesselId, fn ($query) => $query->where('v.vessel_id', $vesselId));

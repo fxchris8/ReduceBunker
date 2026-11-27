@@ -26,7 +26,8 @@ final class CrewNumbers
     {
         $byVessel = [];
         foreach ($assessment['rows_by_id'] as $row) {
-            if ($row['in_period'] && ($vesselId !== null ? $row['vessel_id'] === $vesselId : $inFleet === null || $inFleet($row['vessel_id']))) {
+            if (! MaritimeNames::isExcludedVessel($row['vessel_id']) && $row['in_period']
+                && ($vesselId !== null ? $row['vessel_id'] === $vesselId : $inFleet === null || $inFleet($row['vessel_id']))) {
                 $byVessel[$row['vessel_id']][] = $row;
             }
         }
@@ -116,6 +117,7 @@ final class CrewNumbers
     {
         $result = [];
         foreach (DB::table('vessel_consumption_daily')->where('session_type', 'sea')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->whereBetween('report_date', [$start->toDateString(), $end->toDateString()])
             ->when($vesselId, fn ($query) => $query->where('vessel_id', $vesselId))
             ->orderBy('report_date')->get(['vessel_id', 'report_date', 'synced_at']) as $report) {

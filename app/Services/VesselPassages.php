@@ -25,7 +25,8 @@ class VesselPassages
         $assessment = $this->assessment->forPeriod($start, $end, $vesselId);
         $assessment['rows_by_id'] = FuelRates::markSwitched($assessment['rows_by_id']);
         $passages = $this->passages($assessment, $this->arrivals($start, $end, $vesselId), $start, $end);
-        $daily = DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId);
+        $daily = DB::table('vessel_consumption_daily')->where('vessel_id', $vesselId)
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS);
         $latestDate = (clone $daily)->where('report_date', '<=', $end->toDateString())->max('report_date');
         // Laporan di laut dan di pelabuhan bisa bertanggal sama; jamnya tidak tercatat, jadi keduanya ditampilkan.
         $latest = $latestDate === null ? [] : (clone $daily)->where('report_date', $latestDate)->orderByDesc('session_type')
@@ -52,6 +53,9 @@ class VesselPassages
 
         $items = collect($passages['items']);
         $seaRows = array_values(array_filter($assessment['rows_by_id'], fn ($row) => $row['in_period']));
+        $fleetCode = MaritimeNames::isExcludedVessel($vesselId) ? null : DB::table('maritime_vessel_fleets')->where('vessel_id', $vesselId)->value('fleet');
+        $months = $this->months($seaRows);
+        $vesselPropSlip = VesselEvidence::propSlip($seaRows, $months);
 
         return [
             'headline' => [...$this->headline($passages, $this->portDays($start, $end, $vesselId)[$vesselId] ?? 0, $seaRows), 'both_days' => $bothDays],
@@ -59,18 +63,83 @@ class VesselPassages
             'routes' => $this->routes($items->where('source_type', 'sea')->values()->all()),
             'short_trips' => $items->where('source_type', 'arrival_only')->values()->all(),
             'latest' => $latest, 'rob_usual' => $robUsual,
-            'fleet' => DB::table('maritime_vessel_fleets')->where('vessel_id', $vesselId)->value('fleet'),
+            'fleet' => $fleetCode,
+            // Pembanding median propeller slip rekan satu fleet agar sinkron dengan halaman armada.
+            'fleet_prop_slip' => $this->fleetPropSlip($fleetCode, $vesselId, $vesselPropSlip, $start, $end),
             // Baris dalam periode untuk simulasi kecepatan.
             'sea_rows' => $seaRows,
             // Laju BBM per bulan untuk grafik variasi bulanan.
-            'months' => $this->months($seaRows),
+            'months' => $months,
+        ];
+    }
+
+    /**
+     * Median propeller slip rekan satu fleet untuk baris pembanding di kartu Tren Propeller Slip halaman detail kapal.
+     *
+     * @return ?array{fleet: string, median: float, diff_pt: float, vessels: int}
+     */
+    private function fleetPropSlip(?string $fleetCode, string $vesselId, ?array $vesselPropSlip, Carbon $start, Carbon $end): ?array
+    {
+        if ($fleetCode === null || $vesselPropSlip === null || ($vesselPropSlip['reports'] ?? 0) < VesselEvidence::MIN_FLEET_BENCHMARK_REPORTS) {
+            return null;
+        }
+        $peerIds = DB::table('maritime_vessel_fleets')
+            ->where('fleet', $fleetCode)
+            ->where('vessel_id', '!=', $vesselId)
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
+            ->pluck('vessel_id')
+            ->all();
+        if ($peerIds === []) {
+            return null;
+        }
+        $rows = DB::table('vessel_consumption_daily')
+            ->where('session_type', 'sea')
+            ->whereIn('vessel_id', $peerIds)
+            ->whereBetween('report_date', [$start->toDateString(), $end->toDateString()])
+            ->whereNotNull('prop_slip')
+            ->where('prop_slip', '>', -100.0)
+            ->where('prop_slip', '<', 100.0)
+            ->where('steam_time', '>=', 1.0)
+            ->where('steam_time', '<=', 25.0)
+            ->where('ship_speed', '>=', 1.0)
+            ->where('ship_speed', '<=', 25.0)
+            ->get(['vessel_id', 'prop_slip']);
+
+        $medians = [(float) $vesselPropSlip['median']];
+        foreach ($rows->groupBy('vessel_id') as $peerRows) {
+            if ($peerRows->count() >= VesselEvidence::MIN_FLEET_BENCHMARK_REPORTS) {
+                $peerMedian = $peerRows->pluck('prop_slip')->map(fn ($v) => (float) $v)->median();
+                if ($peerMedian !== null) {
+                    $medians[] = (float) $peerMedian;
+                }
+            }
+        }
+        if (count($medians) < 2) {
+            return null;
+        }
+        sort($medians);
+        $mid = intdiv(count($medians), 2);
+        $fleetMedian = count($medians) % 2 ? $medians[$mid] : ($medians[$mid - 1] + $medians[$mid]) / 2;
+
+        return [
+            'fleet' => $fleetCode,
+            'median' => $fleetMedian,
+            'diff_pt' => (float) $vesselPropSlip['median'] - $fleetMedian,
+            'vessels' => count($medians),
         ];
     }
 
     /** @return array<int, array<string, mixed>> */
     public function fleet(Carbon $start, Carbon $end): array
     {
-        $names = DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all();
+        $vesselMeta = DB::table('vessels')
+            ->leftJoin('vessel_sister_types', 'vessels.sister_type_id', '=', 'vessel_sister_types.id')
+            ->select(['vessels.vessel_id', 'vessels.vessel_name', 'vessels.vc_main_power', 'vessels.sister_type_id',
+                'vessel_sister_types.name as sister_name', 'vessel_sister_types.is_non_sister'])
+            ->get()
+            ->keyBy('vessel_id');
+        $names = $vesselMeta->pluck('vessel_name', 'vessel_id')->all();
+        $specs = $this->vesselSpecs($vesselMeta);
         $fleets = DB::table('maritime_vessel_fleets')->pluck('fleet', 'vessel_id')->all();
         $assessment = $this->assessment->forPeriod($start, $end);
         $arrivals = $this->arrivals($start, $end)->groupBy('vessel_id');
@@ -85,18 +154,100 @@ class VesselPassages
             }
             $inPeriod = $rows->where('in_period', true)->values()->all();
             $headline = $this->headline($passages, $portDays[$vesselId] ?? 0, $inPeriod);
-            $charts = VesselEvidence::months($this->months($inPeriod), $headline['rates']);
+            $months = $this->months($inPeriod);
+            $charts = VesselEvidence::months($months, $headline['rates']);
             $fleet[] = ['id' => $vesselId, 'name' => $names[$vesselId] ?? $vesselId, 'in_master' => isset($names[$vesselId]),
                 'fleet' => $fleets[$vesselId] ?? null, ...$headline,
+                'prop_slip' => VesselEvidence::propSlip($inPeriod, $months),
                 // Untuk daftar "perlu dicek": bulan terakhir yang di luar variasi biasa beserta artinya.
                 'recent_signals' => VesselEvidence::recentSignals($charts, VesselEvidence::meanings($inPeriod, $charts)),
                 // Laporan yang dibaca ulang otomatis, untuk catatan kecil di tabel armada.
                 'fixes' => array_count_values(array_column(array_filter($assessment['findings'], fn ($finding) => $finding['vessel_id'] === $vesselId
                     && in_array($finding['code'], ['bbm_satuan', 'dugaan_kumulatif', 'laporan_telat'], true)), 'code'))];
         }
+        $benchmarks = VesselEvidence::fleetBenchmarks($fleet, $specs);
+        foreach ($fleet as &$item) {
+            $item['fleet_benchmark'] = $benchmarks[$item['id']] ?? null;
+        }
+        unset($item);
         usort($fleet, fn ($a, $b) => $b['sea_days'] <=> $a['sea_days']);
 
         return $fleet;
+    }
+
+    /**
+     * Spesifikasi daya mesin (kW), GT, dan kelompok sister per kapal untuk perbandingan antar-kapal se-fleet berbasis SFOC.
+     *
+     * @return array<string, array{power_kw: ?float, gt: ?float, sister_type_id: ?int, sister_name: ?string}>
+     */
+    private function vesselSpecs(Collection $vesselMeta): array
+    {
+        $specs = [];
+        $csvPath = base_path('ship-particular.csv');
+        if (is_file($csvPath) && ($handle = fopen($csvPath, 'r'))) {
+            $headers = fgetcsv($handle);
+            if (is_array($headers) && isset($headers[0])) {
+                $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', $headers[0]);
+                while (($values = fgetcsv($handle)) !== false) {
+                    if (count($values) !== count($headers)) {
+                        continue;
+                    }
+                    $row = array_combine($headers, $values);
+                    $id = strtoupper(trim((string) ($row['vesselid'] ?? '')));
+                    if ($id === '') {
+                        continue;
+                    }
+                    $powerKw = $this->parsePowerKw($row['vcmainpower'] ?? null);
+                    $gt = is_numeric($row['dblgrosstonnage'] ?? null) && (float) $row['dblgrosstonnage'] > 0
+                        ? (float) $row['dblgrosstonnage'] : null;
+                    $specs[$id] = ['power_kw' => $powerKw, 'gt' => $gt, 'sister_type_id' => null, 'sister_name' => null];
+                }
+            }
+            fclose($handle);
+        }
+
+        foreach ($vesselMeta as $id => $row) {
+            $key = strtoupper(trim((string) $id));
+            $dbPower = is_numeric($row->vc_main_power) && (float) $row->vc_main_power > 0
+                ? (float) $row->vc_main_power
+                : $this->parsePowerKw($row->vc_main_power ?? null);
+            $isNonSister = (bool) ($row->is_non_sister ?? false);
+            $specs[$key] = [
+                'power_kw' => $dbPower ?? ($specs[$key]['power_kw'] ?? null),
+                'gt' => $specs[$key]['gt'] ?? null,
+                'sister_type_id' => ! $isNonSister && $row->sister_type_id !== null ? (int) $row->sister_type_id : null,
+                'sister_name' => ! $isNonSister ? ($row->sister_name ?? null) : null,
+            ];
+        }
+
+        return $specs;
+    }
+
+    private function parsePowerKw(mixed $raw): ?float
+    {
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+        $text = strtoupper(str_replace(',', '', trim((string) $raw)));
+        if ($text === '') {
+            return null;
+        }
+        if (preg_match('/(\d+(?:\.\d+)?)\s*KW/', $text, $match)) {
+            $val = (float) $match[1];
+
+            return $val > 0 ? round($val, 1) : null;
+        }
+        $num = (float) preg_replace('/[^0-9.]/', '', $text);
+        if ($num <= 0) {
+            return null;
+        }
+        if (str_contains($text, 'PS')) {
+            $num *= 0.7355;
+        } elseif (str_contains($text, 'HP') || str_contains($text, 'BHP')) {
+            $num *= 0.7457;
+        }
+
+        return round($num, 1);
     }
 
     /**
@@ -156,13 +307,16 @@ class VesselPassages
     {
         $names = DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all();
 
-        return DB::table('vessel_consumption_daily')->where('session_type', 'sea')->distinct()->orderBy('vessel_id')
+        return DB::table('vessel_consumption_daily')->where('session_type', 'sea')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
+            ->distinct()->orderBy('vessel_id')
             ->pluck('vessel_id')->mapWithKeys(fn ($id) => [$id => $names[$id] ?? $id])->all();
     }
 
     private function arrivals(Carbon $start, Carbon $end, ?string $vesselId = null): Collection
     {
         return DB::table('voyages')->whereNotNull('arrival_at')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->when($vesselId, fn ($query) => $query->where('vessel_id', $vesselId))
             ->whereBetween('arrival_at', [$start->copy()->subDays(14)->startOfDay(),
                 min($end->copy()->addDays(self::ARRIVAL_CONTEXT_DAYS)->endOfDay(), now())])
@@ -175,6 +329,7 @@ class VesselPassages
     private function portDays(Carbon $start, Carbon $end, ?string $vesselId = null): array
     {
         return DB::table('vessel_consumption_daily')->where('session_type', 'port')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->when($vesselId, fn ($query) => $query->where('vessel_id', $vesselId))
             ->whereBetween('report_date', [$start->toDateString(), $end->toDateString()])
             ->groupBy('vessel_id')->selectRaw('vessel_id, COUNT(DISTINCT report_date) AS days')

@@ -631,6 +631,108 @@ class VesselEvidenceTest extends TestCase
         $this->assertLessThan(30, max(array_merge(...array_column($result['routes'], 'rates'))));
     }
 
+    public function test_propeller_slip_computes_monthly_medians_and_filters_invalid_rows(): void
+    {
+        $rows = [];
+        // 6 bulan: Jan–Mei stabil di sekitar 8–10% (termasuk satu hari slip negatif valid), Juni 28%.
+        foreach ([1 => [8.0, 9.0, 10.0], 2 => [8.5, 9.5, 10.5], 3 => [7.5, 8.5, 9.5], 4 => [8.0, 9.0, 10.0], 5 => [-2.0, 9.0, 10.0], 6 => [27.0, 28.0, 29.0]] as $month => $slips) {
+            foreach ($slips as $i => $slip) {
+                $rows[] = $this->row(['date' => sprintf('2026-%02d-%02d', $month, $i + 1), 'prop_slip' => $slip]);
+            }
+        }
+        // Baris tidak sah yang harus diabaikan: speed tidak sah (berhenti/slip 100%), jam tidak sah, slip kosong, dan salah ketik ekstrem <= -100%.
+        $rows[] = $this->row(['date' => '2026-06-10', 'speed_used' => null, 'prop_slip' => 100.0]);
+        $rows[] = $this->row(['date' => '2026-06-11', 'hours_ok' => false, 'prop_slip' => 50.0]);
+        $rows[] = $this->row(['date' => '2026-06-12', 'prop_slip' => null]);
+        $rows[] = $this->row(['date' => '2026-06-13', 'prop_slip' => -298.88]);
+        $rows[] = $this->row(['date' => '2026-06-14', 'prop_slip' => 100.0]);
+
+        $result = VesselEvidence::propSlip($rows);
+
+        $this->assertNotNull($result);
+        $this->assertSame(18, $result['reports']);
+        $this->assertEqualsWithDelta(9.25, $result['median'], 1e-9);
+        $this->assertEqualsWithDelta(-2.0, $result['min'], 1e-9);
+        $this->assertEqualsWithDelta(29.0, $result['max'], 1e-9);
+        $this->assertSame(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06'], array_column($result['points'], 'month'));
+        $this->assertEqualsWithDelta([9.0, 9.5, 8.5, 9.0, 9.0, 28.0], array_column($result['points'], 'value'), 1e-9);
+        $this->assertArrayNotHasKey('chart', $result);
+        // Tanpa data prop_slip sama sekali -> null.
+        $this->assertNull(VesselEvidence::propSlip([$this->row(['prop_slip' => null])]));
+    }
+
+    public function test_fleet_benchmarks_compare_same_class_vessels_by_l_per_nm_and_flag_fuel_and_slip(): void
+    {
+        $vessel = fn (string $id, float $meNm, float $slip) => [
+            'id' => $id,
+            'fleet' => 'K',
+            'rates' => [
+                'per_nm' => ['me' => $meNm, 'me_mfo_l' => $meNm * 2400, 'me_hsd_l' => 0.0, 'me_reports' => 10],
+            ],
+            'prop_slip' => ['median' => $slip, 'reports' => 10],
+        ];
+        // Fleet K homogen (semua daya 1.765 kW): median L/NM = 20,0, median Slip = 10,0%.
+        // BAU & BGI normal; BSA L/NM +25% + Slip 21% (+11 pt) -> fuel_slip;
+        // PAH L/NM +25% + Slip 9% (normal) -> fuel;
+        // PST L/NM normal + Slip 18% (+8 pt, >15%) -> slip.
+        $fleet = [
+            $vessel('BAU', 20.0, 9.0),
+            $vessel('BGI', 20.0, 10.0),
+            $vessel('BKU', 20.0, 10.0),
+            $vessel('BSA', 25.0, 21.0),
+            $vessel('PAH', 25.0, 9.0),
+            $vessel('PST', 20.0, 18.0),
+        ];
+        $specs = array_fill_keys(['BAU', 'BGI', 'BKU', 'BSA', 'PAH', 'PST'], ['power_kw' => 1765.0, 'gt' => 2995.0, 'sister_type_id' => 3]);
+
+        $benchmarks = VesselEvidence::fleetBenchmarks($fleet, $specs);
+
+        $this->assertNull($benchmarks['BAU']['diagnosis']);
+        $this->assertSame('l_nm', $benchmarks['BSA']['basis']);
+        $this->assertEqualsWithDelta(25.0, $benchmarks['BSA']['fuel_pct'], 1e-9);
+        $this->assertEqualsWithDelta(11.0, $benchmarks['BSA']['slip_diff_pt'], 1e-9);
+        $this->assertSame('fuel_slip', $benchmarks['BSA']['diagnosis']['kind']);
+
+        $this->assertSame('fuel', $benchmarks['PAH']['diagnosis']['kind']);
+        $this->assertStringContainsString('rekan sekelas', $benchmarks['PAH']['diagnosis']['text']);
+
+        $this->assertSame('slip', $benchmarks['PST']['diagnosis']['kind']);
+        $this->assertStringContainsString('median fleet', $benchmarks['PST']['diagnosis']['text']);
+    }
+
+    public function test_fleet_benchmarks_skip_l_per_nm_when_vessels_differ_in_class_but_still_compare_propeller_slip(): void
+    {
+        $vessel = fn (string $id, float $meNm, float $slip) => [
+            'id' => $id,
+            'fleet' => 'A',
+            'rates' => [
+                'per_nm' => ['me' => $meNm, 'me_mfo_l' => $meNm * 2400, 'me_hsd_l' => 0.0, 'me_reports' => 10],
+            ],
+            'prop_slip' => ['median' => $slip, 'reports' => 10],
+        ];
+        // Fleet A heterogen (beda daya >25%, tanpa rekan sekelas):
+        // Kapal besar (10.000 kW, 160 L/NM) tidak dibandingkan L/NM dengan kapal kecil (2.000 kW, 40 L/NM),
+        // tetapi Propeller Slip (%) tetap dibandingkan ke median fleet (10,0%).
+        $fleet = [
+            $vessel('ODI', 160.0, 10.0),
+            $vessel('HSJ', 80.0, 10.0),
+            $vessel('OSA', 40.0, 19.0),
+        ];
+        $specs = [
+            'ODI' => ['power_kw' => 10000.0, 'gt' => 26000.0, 'sister_type_id' => null],
+            'HSJ' => ['power_kw' => 5000.0, 'gt' => 8200.0, 'sister_type_id' => null],
+            'OSA' => ['power_kw' => 2000.0, 'gt' => 6000.0, 'sister_type_id' => null],
+        ];
+
+        $benchmarks = VesselEvidence::fleetBenchmarks($fleet, $specs);
+
+        $this->assertNull($benchmarks['ODI']['basis']);
+        $this->assertNull($benchmarks['ODI']['diagnosis']);
+        $this->assertNull($benchmarks['OSA']['basis']);
+        $this->assertSame('slip', $benchmarks['OSA']['diagnosis']['kind']);
+        $this->assertEqualsWithDelta(9.0, $benchmarks['OSA']['slip_diff_pt'], 1e-9);
+    }
+
     /** Tujuh bulan (Jan–Jul 2026), lima hari penuh per bulan pada 9–11 knot, BBM M/E = L/NM × jarak. */
     private function months(float $perNm, array $changes = []): array
     {

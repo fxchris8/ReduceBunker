@@ -127,7 +127,48 @@ class MaritimeAnalysisPageTest extends TestCase
             // Total di laut: 4 laporan × (500 + 100) L MFO dan 4 × 50 L HSD.
             ->assertSee('data-summary="mfo-total">2.400<', false)->assertSee('data-summary="hsd-total">200<', false);
         $this->get('/report-analysis?fleet=G&'.self::PERIOD)->assertOk()
-            ->assertSee('data-summary="vessels">1<', false)->assertSee('data-summary="days">2<', false);
+            ->assertSee('data-summary="vessels">1<', false)->assertSee('data-summary="days">2<', false)
+            ->assertSee('data-summary="mfo-total">1.200<', false)->assertSee('data-summary="hsd-total">100<', false)
+            ->assertSee('data-summary="valid">100%<', false)
+            ->assertDontSee('data-summary="me-nm"', false)
+            ->assertDontSee('data-summary="mfo-24h"', false)
+            ->assertDontSee('data-summary="hsd-day"', false);
+    }
+
+    public function test_fleet_warning_compares_vessels_within_same_fleet_for_fuel_and_propeller_slip(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert([
+            ['vessel_id' => 'FIA', 'fleet' => 'G'],
+            ['vessel_id' => 'FIB', 'fleet' => 'G'],
+            ['vessel_id' => 'FIX', 'fleet' => 'G'],
+        ]);
+        $this->fixtureVessel('FIA', 'SPIL SATU', 2000);
+        $this->fixtureVessel('FIB', 'SPIL DUA', 2000);
+        $this->fixtureVessel('FIX', 'SPIL TIGA', 2000);
+
+        foreach (['2026-06-01', '2026-06-02', '2026-06-03'] as $date) {
+            $this->day('FIA', $date, ['me_mfo' => 500, 'prop_slip' => 9.0]);
+            $this->day('FIB', $date, ['me_mfo' => 500, 'prop_slip' => 10.0]);
+            // FIX lebih boros +40% (700 vs median 500) dan propeller slip 21% (+11 pt di atas median fleet 10%) -> indikasi fouling.
+            $this->day('FIX', $date, ['me_mfo' => 700, 'prop_slip' => 21.0]);
+        }
+
+        $this->actingAs($this->user())->get('/report-analysis?fleet=G&'.self::PERIOD)->assertOk()
+            ->assertSee('Propeller Slip (%)')
+            ->assertSee('data-rate="prop-slip">21,0%<', false)
+            ->assertSee('data-slip-fleet>Fleet 10,0% (+11,0 pt)<', false)
+            ->assertSee('data-attention="fleet-compare"', false)
+            ->assertSee('Perbandingan Kapal Se-Fleet (BBM &amp; Slip)', false)
+            ->assertSee('L/NM +40% · Slip 21,0% (+11,0 pt)')
+            ->assertSee('data-fleet-diag="fuel_slip"', false)
+            ->assertSee('data-issues="fleet"', false);
+
+        // Halaman detail kapal menampilkan baris pembanding median propeller slip fleet yang sinkron.
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('data-slip-fleet-compare', false)
+            ->assertSee('Fleet G')
+            ->assertSee('10,0%')
+            ->assertSee('+11,0 pt dari median Fleet G');
     }
 
     public function test_fleet_names_vessels_with_low_valid_data(): void
@@ -224,6 +265,37 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertSame(2, substr_count($fleet, 'M/E 500 + A/E 100'));
     }
 
+    public function test_vessel_page_shows_monthly_propeller_slip_trend_card_and_table(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        foreach (['01' => 8.0, '02' => 9.0, '03' => 8.5, '04' => 9.5, '05' => 9.0, '06' => 28.0] as $month => $slip) {
+            foreach (range(1, 3) as $day) {
+                $this->day('FIX', sprintf('2026-%s-%02d', $month, $day), [
+                    'prop_slip' => $slip + ($day - 2) * 0.5,
+                    'distance_to_go' => 1500 - 240 * $day,
+                ]);
+            }
+        }
+        // Kapal berhenti (speed 0, slip 100%) tidak ikut perhitungan tren.
+        $this->day('FIX', '2026-06-10', ['ship_speed' => 0, 'steam_dist' => 0, 'prop_slip' => 100.0]);
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
+            ->assertSee('data-prop-slip', false)
+            ->assertSee('Tren Propeller Slip')
+            ->assertSee('data-slip-median>9,0%<', false)
+            ->assertSee('data-slip-reports>18 <', false)
+            ->assertSee('data-slip-point="2026-06"', false)
+            ->assertDontSee('data-slip-band', false)
+            ->assertDontSee('data-slip-outside', false)
+            ->assertDontSee('data-slip-callout', false)
+            ->assertSee('data-slip-view="tabel"', false)
+            ->getContent();
+
+        $this->assertStringContainsString('data-slip-month-value="2026-01">8,0%<', $html);
+        $this->assertStringContainsString('data-slip-month-value="2026-06">28,0%<', $html);
+    }
+
     public function test_a_rate_from_one_engine_only_says_so(): void
     {
         $this->twoFleets();
@@ -261,6 +333,14 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertDontSee('BBM per hari di laut')->assertDontSee('MFO 600 · HSD 50')->assertDontSee('Total BBM');
     }
 
+    public function test_vessel_header_date_range_uses_latest_report_date(): void
+    {
+        $this->twoFleets();
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('data-vessel-date-range>1 Jun 2026 – 2 Jun 2026<', false);
+    }
+
     public function test_a_day_the_main_engine_ran_on_hsd_is_named_and_kept_out_of_the_daily_rates(): void
     {
         $this->fiveDaysAtTenKnots();
@@ -289,8 +369,8 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertSee('data-sim-result="hsd">505<', false)->assertSee('−45 L')
             // Simulasi hanya di kartunya; tabel rute tidak lagi punya kolom perkiraan.
             ->assertDontSee('Pada 12,0 knot · perkiraan')
-            // Batas ketepatan hasil uji data selalu menyertai perkiraan.
-            ->assertSee('kalau titik normal diambil dari bulan lain');
+            // Keterangan bahwa hasil simulasi bersifat estimasi kisaran.
+            ->assertSee('Hasil simulasi bersifat estimasi kisaran');
     }
 
     public function test_normal_passage_takes_the_real_duration_of_the_route(): void
@@ -471,7 +551,7 @@ class MaritimeAnalysisPageTest extends TestCase
         $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::SPRING)->assertOk()
             ->assertSee('data-route-test="nyata"', false)
             ->assertSeeInOrder(['SURABAYA → MAKASSAR', '2,5', 'JAKARTA → SURABAYA', '2,1'], false)
-            ->assertSee('naik-turun antar-pelayaran di rute yang sama (p')->assertSee('dibanding rata-rata kapal · 2 rute')->assertSee('Rata-rata kapal 2,3 L/NM')
+            ->assertSee('variasi naik-turun antar-pelayaran pada rute yang sama')->assertSee('dibanding rata-rata kapal · 2 rute')->assertSee('Rata-rata kapal 2,3 L/NM')
             ->assertSeeInOrder(['data-route-row="SURABAYA → MAKASSAR"', '4 pelayaran', '+9,6%', '2,5', 'MFO 2,50 + HSD 0',
                 'data-route-row="JAKARTA → SURABAYA"', '5 pelayaran', '−8,7%', '2,1', 'MFO 2,08 + HSD 0'], false)->getContent();
 
@@ -587,7 +667,7 @@ class MaritimeAnalysisPageTest extends TestCase
         preg_match('#data-tile="me_nm".*?</button>#s', $html, $tile);
         $this->assertSame(1, substr_count($tile[0], '#b45309'));
         preg_match('#data-view="tabel".*?</table>#s', $html, $table);
-        preg_match_all('#<tr class="border-b border-gray-100"><td class="p-2">([^<]+)</td>(.*?)</tr>#s', $table[0], $rows);
+        preg_match_all('#<tr[^>]*><td[^>]*>([^<]+)</td>(.*?)</tr>#s', $table[0], $rows);
         $badged = array_values(array_filter($rows[1], fn ($month, $i) => str_contains($rows[2][$i], 'bg-amber-100'), ARRAY_FILTER_USE_BOTH));
         $this->assertSame(['Okt 2026'], $badged);
     }
@@ -663,9 +743,9 @@ class MaritimeAnalysisPageTest extends TestCase
     {
         $this->sixMonthsWithAJump();
 
-        // Kecepatan laporan 9–11 knot, BBM per jam tetap dalam sebulan: eksponen data 0.
+        // Info rumus simulasi tampil ringkas tanpa log eksponen debugging internal.
         $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()
-            ->assertSee('data-speed-data', false)->assertSee('BBM M/E per jam hampir tidak ikut kecepatan yang ditulis (eksponen 0,00');
+            ->assertSee('data-calc="simulation"', false)->assertDontSee('eksponen 0,00');
     }
 
     public function test_speed_section_shows_the_share_of_sailing_hours_per_knot(): void
@@ -685,10 +765,10 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertMatchesRegularExpression('#data-speed-normal-label[^>]*>normal 10,0 knot<#', $html);
         // Histogram: batang selebar rentangnya (tanpa celah), jadi garis 10,0 knot ada di dalam batang 9,50–10,49, bukan di celah putih.
         $this->assertSame(3, substr_count($html, 'data-speed-bar class="absolute inset-x-0 bottom-0'));
-        // Nilai tengah (10 knot) dipakai; rata-rata hari yang sama (9, 10, 10, 11, 11 → 10,2) disebut di Cara hitung.
+        // Nilai tengah (10 knot) dipakai; rata-rata hari yang sama (9, 10, 10, 11, 11 → 10,2) disebut di info kecepatan.
         $this->assertStringContainsString('nilai tengah (median) speed dari 30 laporan berlayar 20–25 jam', $html);
-        $this->assertStringContainsString('Rata-ratanya 10,20 knot', $html);
-        $this->assertStringContainsString('jadi 10,0 knot jatuh di batang 9,50–10,49.', $html);
+        $this->assertStringContainsString('rata-rata 10,20 knot', $html);
+        $this->assertStringContainsString('jatuh di batang 9,50–10,49.', $html);
     }
 
     public function test_reefer_section_shows_the_hsd_added_per_reefer_when_it_is_real(): void
@@ -713,6 +793,23 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertSame([['0', '1–5'], ['50', '170']], [$bins[1], $bins[2]]);
         // Laporan lama tanpa isian A/E.
         $this->assertStringContainsString('A/E tidak tertulis: 30 laporan', $html);
+    }
+
+    public function test_reefer_bin_lines_never_overflow_past_100_percent_chart_width(): void
+    {
+        // Maksimum reefer 11 membuat bin 11–15; sebelumnya bin melebihi batas skala X (12) sehingga keluar dari card.
+        $this->sixMonthsWithAJump(fn (int $i) => ['total_rf' => $i % 12, 'ae_hsd' => 100 + 20 * ($i % 12)]);
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::HALF_YEAR)->assertOk()->getContent();
+
+        preg_match_all('#data-reefer-bin="[^"]+"[^>]*style="left:\s*([0-9.]+)%;\s*width:\s*([0-9.]+)%#', $html, $matches, PREG_SET_ORDER);
+        $this->assertNotEmpty($matches);
+        foreach ($matches as $match) {
+            $left = (float) $match[1];
+            $width = (float) $match[2];
+            $this->assertGreaterThanOrEqual(0.0, $left);
+            $this->assertLessThanOrEqual(100.01, $left + $width);
+        }
     }
 
     public function test_reefer_scatter_shows_without_a_headline_when_the_effect_is_not_proven(): void
@@ -837,8 +934,8 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertStringNotContainsString('Rumus kru', $panel[0]);
         $this->assertStringNotContainsString('Kru menulis', $panel[0]);
         $this->assertStringContainsString('Ada 2 laporan At Sea lain yang tidak dicek, karena jam layarnya di luar 20–25 jam atau angkanya tidak sah.', $panel[0]);
-        $this->assertStringContainsString('vessel_consumption_daily', $panel[0]);
-        $this->assertStringContainsString('report_id 16', $panel[0]);
+        $this->assertStringNotContainsString('vessel_consumption_daily', $panel[0]);
+        $this->assertStringNotContainsString('report_id 16', $panel[0]);
         $this->assertMatchesRegularExpression('#Data diambil.*?WIB#s', $panel[0]);
         preg_match_all('#<tr data-crew-report[^>]*>(.*?)</tr>#s', $panel[0], $reports);
         $this->assertCount(20, $reports[1]);
@@ -1214,8 +1311,9 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->sixMonthsBusierAtTheSameSpeed();
 
         $this->actingAs($this->user())->get('/report-analysis?'.self::HALF_YEAR)->assertOk()
-            ->assertSee('data-attention="changes"', false)->assertSee('Lebih boros atau hemat dari hari lain kapal itu pada kecepatan sama')
-            ->assertSee('>FIX +80%<', false)->assertSee('BBM M/E per NM 80% lebih boros (Jun 2026)')
+            ->assertSee('data-attention="changes"', false)->assertSee('Anomali Konsumsi BBM')
+            ->assertSee('>FIX +80%<', false)->assertSee('· M/E per NM (Jun 2026)')
+            ->assertSee('BBM M/E per NM 80% lebih boros (Jun 2026)')
             ->assertSee('data-issues="change"', false)->assertDontSee('data-attention="patterns"', false);
     }
 
@@ -1279,6 +1377,158 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertSame(['8.1', '9.1', '10.05', '11.1', '12.1'], $presets[1]);
         $this->assertMatchesRegularExpression('#data-speed-preset="9.1" aria-current="true"#', $html);
         $this->assertMatchesRegularExpression('#<tr class="[^"]*bg-blue-50[^"]*">\s*<td[^>]*>9,1 knot</td>#', $html);
+    }
+
+    public function test_home_and_data_pages_warn_when_period_has_unsynced_dates_and_hide_when_complete(): void
+    {
+        $this->twoFleets();
+
+        // Data hanya 1–2 Jun 2026; periode 1–5 Jun 2026 belum ter-sync sampai 5 Jun 2026.
+        $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-05')->assertOk()
+            ->assertSee('data-sync-warning', false)
+            ->assertSee('Data laporan belum ter-sync sampai 5 Jun 2026 (data terakhir tercatat: 2 Jun 2026).')
+            ->assertSee('Belum di-sync: 3–5 Jun 2026 (3 hari).')
+            ->assertSee('data-quick-sync', false)
+            ->assertSee('Sync Sekarang (3–5 Jun 2026)')
+            ->assertSee('#data-coverage', false);
+
+        // User non-admin tetap melihat warning dan tautan ke Pemeriksaan data, tetapi tanpa tombol Sync Sekarang.
+        $regular = new User(['name' => 'Staff', 'username' => 'staff', 'role' => 'user']);
+        $regular->id = 2;
+        $this->actingAs($regular)->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-05')->assertOk()
+            ->assertSee('data-sync-warning', false)
+            ->assertDontSee('data-quick-sync', false)
+            ->assertSee('#data-coverage', false);
+
+        // Tab Data Sumber juga menampilkan warning saat ada tanggal belum di-sync.
+        $this->actingAs($this->user())->get('/report-analysis/data?start_date=2026-06-01&end_date=2026-06-05')->assertOk()
+            ->assertSee('data-sync-warning', false)
+            ->assertSee('Data laporan belum ter-sync sampai 5 Jun 2026 (data terakhir tercatat: 2 Jun 2026).')
+            ->assertSee('data-quick-sync', false);
+
+        // Periode 1–2 Jun 2026 sudah lengkap ter-sync: tidak ada warning di Kapal maupun Data Sumber.
+        $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-02')->assertOk()
+            ->assertDontSee('data-sync-warning', false);
+        $this->actingAs($this->user())->get('/report-analysis/data?start_date=2026-06-01&end_date=2026-06-02')->assertOk()
+            ->assertDontSee('data-sync-warning', false);
+    }
+
+    public function test_home_page_shows_active_sync_progress_banner_while_background_sync_is_running(): void
+    {
+        $this->twoFleets();
+        DB::table('maritime_sync_runs')->insert([
+            'id' => '11111111-1111-4111-8111-111111111111',
+            'active_key' => 'active',
+            'from_date' => '2026-06-03',
+            'to_date' => '2026-06-05',
+            'status' => 'running',
+            'processed_documents' => 4,
+            'completed_days' => 1,
+            'message' => 'Mengambil 2026-06-04 — 0/4 laporan diperiksa.',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-05')->assertOk()
+            ->assertSee('data-sync-active', false)
+            ->assertSee('Sedang mengambil data')
+            ->assertDontSee('data-sync-warning', false);
+    }
+
+    public function test_sync_warning_and_today_sync_wait_until_1300_wib_like_dashboard(): void
+    {
+        $this->twoFleets(); // Data tersedia 1–2 Jun 2026.
+        \Illuminate\Support\Facades\Queue::fake();
+
+        try {
+            // 3 Jun 2026 pukul 08:30 WIB (sebelum 13:00): data hari ini belum diharapkan ada di API.
+            Carbon::setTestNow(Carbon::create(2026, 6, 3, 8, 30, 0, 'Asia/Jakarta'));
+
+            $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-03')->assertOk()
+                ->assertDontSee('data-sync-warning', false);
+            $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-03&end_date=2026-06-03')->assertOk()
+                ->assertDontSee('data-sync-warning', false);
+            $this->actingAs($this->user())->get('/report-analysis/data?start_date=2026-06-01&end_date=2026-06-03')->assertOk()
+                ->assertDontSee('data-sync-warning', false);
+
+            $checksHtml = $this->actingAs($this->user())->get('/report-analysis/checks?start_date=2026-06-01&end_date=2026-06-03')->assertOk()->getContent();
+            preg_match('#<details[^>]*data-coverage.*?</details>#s', $checksHtml, $coverageSection);
+            $this->assertStringNotContainsString('Belum di-sync:', $coverageSection[0]);
+            $this->assertStringContainsString('id="sync-to" name="to" value="2026-06-02"', $checksHtml);
+
+            // Sync manual untuk hari ini sebelum 13:00 WIB ditolak.
+            $this->actingAs($this->user())->post(route('report.analysis.sync-all'), [
+                'from' => '2026-06-03', 'to' => '2026-06-03',
+            ])->assertSessionHasErrors('to');
+
+            // 3 Jun 2026 pukul 13:00 WIB: hari ini mulai dianggap belum ter-sync tanpa menunggu perubahan data DB (cache cutoff bergeser).
+            Carbon::setTestNow(Carbon::create(2026, 6, 3, 13, 0, 0, 'Asia/Jakarta'));
+
+            $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-03')->assertOk()
+                ->assertSee('data-sync-warning', false)
+                ->assertSee('Data laporan belum ter-sync sampai 3 Jun 2026 (data terakhir tercatat: 2 Jun 2026).')
+                ->assertSee('Sync Sekarang (3 Jun 2026)');
+            $this->actingAs($this->user())->get('/report-analysis/data?start_date=2026-06-01&end_date=2026-06-03')->assertOk()
+                ->assertSee('data-sync-warning', false)
+                ->assertSee('Sync Sekarang (3 Jun 2026)');
+
+            $checksAfterHtml = $this->actingAs($this->user())->get('/report-analysis/checks?start_date=2026-06-01&end_date=2026-06-03')->assertOk()->getContent();
+            preg_match('#<details[^>]*data-coverage.*?</details>#s', $checksAfterHtml, $coverageAfter);
+            $this->assertStringContainsString('Belum di-sync: 3 Jun 2026 (1 hari).', $coverageAfter[0]);
+            $this->assertStringContainsString('id="sync-to" name="to" value="2026-06-03"', $checksAfterHtml);
+
+            // Sync manual untuk hari ini mulai pukul 13:00 WIB diizinkan.
+            $this->actingAs($this->user())->post(route('report.analysis.sync-all'), [
+                'from' => '2026-06-03', 'to' => '2026-06-03',
+            ])->assertRedirect()->assertSessionHasNoErrors();
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_sync_warning_before_1300_wib_still_warns_for_earlier_unsynced_days_only(): void
+    {
+        $this->twoFleets(); // Data tersedia 1–2 Jun 2026; 3 Jun belum di-sync.
+
+        try {
+            // 4 Jun 2026 pukul 09:00 WIB: 3 Jun harus diperingatkan, tetapi 4 Jun (hari ini) belum.
+            Carbon::setTestNow(Carbon::create(2026, 6, 4, 9, 0, 0, 'Asia/Jakarta'));
+
+            $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-04')->assertOk()
+                ->assertSee('data-sync-warning', false)
+                ->assertSee('Data laporan belum ter-sync sampai 3 Jun 2026 (data terakhir tercatat: 2 Jun 2026).')
+                ->assertSee('Belum di-sync: 3 Jun 2026 (1 hari).')
+                ->assertSee('Sync Sekarang (3 Jun 2026)')
+                ->assertDontSee('4 Jun 2026 (');
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_remembered_today_period_rolls_forward_to_new_day_while_historical_period_stays_fixed(): void
+    {
+        $this->twoFleets();
+
+        try {
+            // Kemarin (25 Nov 2026): user memilih preset 6 bulan + Fleet G (end_date = hari itu).
+            Carbon::setTestNow(Carbon::create(2026, 11, 25, 14, 0, 0, 'Asia/Jakarta'));
+            $this->actingAs($this->user())
+                ->get('/report-analysis?start_date=2026-05-26&end_date=2026-11-25&fleet=G')
+                ->assertOk();
+
+            // Hari ini (26 Nov 2026 pukul 13:30 WIB): membuka tab Kapal tanpa parameter otomatis menggeser ke 27 Mei – 26 Nov 2026.
+            Carbon::setTestNow(Carbon::create(2026, 11, 26, 13, 30, 0, 'Asia/Jakarta'));
+            $this->get('/report-analysis')
+                ->assertRedirect('/report-analysis?start_date=2026-05-27&end_date=2026-11-26&fleet=G');
+
+            // Sebaliknya, jika user memilih rentang historis (end_date bukan hari itu), pergantian hari tidak mengubahnya.
+            $this->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-30&fleet=G')->assertOk();
+            Carbon::setTestNow(Carbon::create(2026, 11, 27, 13, 30, 0, 'Asia/Jakarta'));
+            $this->get('/report-analysis')
+                ->assertRedirect('/report-analysis?start_date=2026-06-01&end_date=2026-06-30&fleet=G');
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     /** Maret–Juni 2026: tiap bulan 5 hari Jakarta → Surabaya (M/E MFO 500 L) dan 5 hari Surabaya → Makassar (600 L); Juli hanya 2 hari. */

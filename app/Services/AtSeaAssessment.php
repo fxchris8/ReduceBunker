@@ -117,7 +117,7 @@ class AtSeaAssessment
     private const HOURS_ROUNDING = 0.05;
 
     private const PAYLOAD_KEYS = ['id', 'steam_time', 'steam_dist', 'ship_speed', 'distance_to_go', 'departure', 'destination', 'me_mfo', 'me_hsd',
-        'ae', 'ae_pararel_duration'];
+        'ae', 'ae_pararel_duration', 'prop_slip', 'propeller_slip'];
 
     /** BBM M/E per jam dibandingkan hanya pada laporan sepanjang ini, dan hanya bila kapal punya cukup laporan. */
     private const FUEL_RATE_HOURS = [12, 25];
@@ -136,10 +136,11 @@ class AtSeaAssessment
         $to = min($end->copy()->addDays(4)->toDateString(), Carbon::now('Asia/Jakarta')->toDateString());
         $vesselId = $vesselId === null ? null : MaritimeNames::vessel($vesselId);
         $daily = DB::table('vessel_consumption_daily')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->when($vesselId !== null, fn ($query) => $query->where('vessel_id', $vesselId))
             ->whereBetween('report_date', [$from, $to])->orderBy('vessel_id')->orderBy('report_date')
             ->select(['id', 'vessel_id', 'report_date', 'session_type', 'departure', 'destination', 'steam_time', 'steam_dist',
-                'ship_speed', 'distance_to_go', 'me_mfo', 'me_hsd', 'ae_mfo', 'ae_hsd', 'boiler_mfo', 'boiler_hsd', 'genset_consum_hsd', 'total_rf'])
+                'ship_speed', 'distance_to_go', 'me_mfo', 'me_hsd', 'ae_mfo', 'ae_hsd', 'boiler_mfo', 'boiler_hsd', 'genset_consum_hsd', 'total_rf', 'prop_slip'])
             // Laporan mentah utuh setahun armada memakai ratusan MB; yang dibutuhkan hanya tujuh isian ini.
             // Payload kosong ('{}', data lama) tetap NULL supaya nilai kolom yang dipakai.
             ->selectRaw("CASE WHEN session_type = 'sea' AND JSON_LENGTH(raw_payload) > 0 THEN JSON_OBJECT("
@@ -148,6 +149,7 @@ class AtSeaAssessment
             ->get();
         // Versi laporan yang tidak terpilih saat sinkron; bisa berisi laporan hari sebelumnya yang dikirim telat.
         $versions = DB::table('vessel_consumption_daily')->where('session_type', 'sea')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->when($vesselId !== null, fn ($query) => $query->where('vessel_id', $vesselId))
             ->whereBetween('report_date', [$from, $to])->whereRaw("JSON_CONTAINS_PATH(raw_payload, 'one', '$._source_reports')")
             ->selectRaw("id, JSON_EXTRACT(raw_payload, '$._source_reports') AS versions")->pluck('versions', 'id')
@@ -163,7 +165,9 @@ class AtSeaAssessment
             }
         }
         $measured = fn (string $payload) => "COALESCE(JSON_UNQUOTE(JSON_EXTRACT($payload, '$._event_time_unmeasured')), 'false') <> 'true'";
-        $voyages = DB::table('voyages')->when($vesselId !== null, fn ($query) => $query->where('vessel_id', $vesselId))
+        $voyages = DB::table('voyages')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
+            ->when($vesselId !== null, fn ($query) => $query->where('vessel_id', $vesselId))
             ->where(function ($query) use ($from, $to) {
                 $query->whereBetween('arrival_at', [$from.' 00:00:00', $to.' 23:59:59'])
                     ->orWhereBetween('departure_at', [$from.' 00:00:00', $to.' 23:59:59']);
@@ -186,6 +190,7 @@ class AtSeaAssessment
             }
         }
         $departures = DB::table('voyage_departure_reports')
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->when($vesselId !== null, fn ($query) => $query->where('vessel_id', $vesselId))
             ->whereBetween('departed_at', [$from.' 00:00:00', $to.' 23:59:59'])
             ->get(['id', 'vessel_id', 'departed_at']);
@@ -247,7 +252,7 @@ class AtSeaAssessment
     private static function fromVersion(array $row, array $version, string $date, int $id): array
     {
         $fields = ['departure', 'destination', 'steam_time', 'steam_dist', 'ship_speed', 'distance_to_go', 'me_mfo', 'me_hsd',
-            'ae_mfo', 'ae_hsd', 'boiler_mfo', 'boiler_hsd', 'genset_consum_hsd', 'total_rf'];
+            'ae_mfo', 'ae_hsd', 'boiler_mfo', 'boiler_hsd', 'genset_consum_hsd', 'total_rf', 'prop_slip'];
 
         return ['id' => $id, 'report_date' => $date, 'raw_payload' => json_encode(array_intersect_key($version, array_flip(self::PAYLOAD_KEYS)))]
             + array_intersect_key($version, array_flip($fields)) + $row;
@@ -963,6 +968,8 @@ class AtSeaAssessment
             // Jumlah A/E yang jalan dan jam paralelnya, dari payload laporan; laporan lama tanpa payload = null.
             'ae_running' => is_numeric($payload['ae'] ?? null) ? (int) $payload['ae'] : null,
             'ae_parallel_hours' => is_numeric($payload['ae_pararel_duration'] ?? null) ? (float) $payload['ae_pararel_duration'] : null,
+            // Propeller slip (%) laporan At Sea; isian non-angka seperti "NaN" atau "-¿" diabaikan (null).
+            'prop_slip' => self::propSlip($source, $payload),
             'fuel_ok' => $fuel > 0 && ! $negativeFuel,
             'me_fuel' => $meMfo === null || $meHsd === null ? null : $meMfo + $meHsd,
             'distance_to_go' => $this->measurement($source, $payload, 'distance_to_go'),
@@ -978,6 +985,28 @@ class AtSeaAssessment
     {
         // Absorb representation error (e.g. 1.1 - 0.6), not a policy tolerance above 0.5 knot.
         return abs($source - $derived) > .5 + PHP_FLOAT_EPSILON * max(1, abs($source), abs($derived)) * 2;
+    }
+
+    /**
+     * Propeller slip (%) dari laporan At Sea. Sumber API mengirim propeller_slip ("NaN"/"-¿" saat gagal hitung)
+     * sambil mengisi prop_slip dengan "0"; bila propeller_slip terisi, nilainya yang dipakai agar dummy 0 tidak ikut.
+     */
+    private static function propSlip(array $source, array $payload): ?float
+    {
+        if ($payload === []) {
+            return self::measurement($source, [], 'prop_slip');
+        }
+        $rawPropeller = $payload['propeller_slip'] ?? null;
+        if ($rawPropeller !== null && trim((string) $rawPropeller) !== '') {
+            return self::measurement([], $payload, 'propeller_slip');
+        }
+        $rawSlip = $payload['prop_slip'] ?? null;
+        if ($rawSlip !== null && trim((string) $rawSlip) !== '') {
+            return self::measurement([], $payload, 'prop_slip');
+        }
+        $column = self::measurement($source, [], 'prop_slip');
+
+        return $column !== null && $column != 0.0 ? $column : null;
     }
 
     private static function measurement(array $source, array $payload, string $field): ?float

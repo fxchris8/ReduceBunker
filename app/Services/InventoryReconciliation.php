@@ -117,6 +117,7 @@ class InventoryReconciliation
         $query = DB::table('vessel_consumption_daily as d')
             ->select(['d.vessel_id', 'd.report_date', 'd.session_type', 'd.rob_mfo', 'd.rob_hsd',
                 'd.me_mfo', 'd.me_hsd', 'd.ae_mfo', 'd.ae_hsd', 'd.boiler_mfo', 'd.boiler_hsd', 'd.genset_consum_hsd'])
+            ->whereNotIn('d.vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->whereBetween('d.report_date', [$start->toDateString(), $end->toDateString()]);
         if ($vesselId) {
             $query->where('d.vessel_id', $vesselId);

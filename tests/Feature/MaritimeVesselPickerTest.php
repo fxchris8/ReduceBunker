@@ -43,8 +43,8 @@ class MaritimeVesselPickerTest extends TestCase
 
         $this->assertMatchesRegularExpression('#aria-current="page"[^>]*>Fleet A</a>#', $html);
         $this->assertMatchesRegularExpression('#aria-current="page"[^>]*>KM FIXTURE A \(FIA\)</a>#', $html);
-        // Tombol terpilih bergaya sama dengan tombol fleet di halaman Kapal (gelap), bukan merah.
-        $this->assertMatchesRegularExpression('#aria-current="page"\s*class="[^"]*bg-gray-900[^"]*">Fleet A</a>#', $html);
+        // Tombol terpilih memakai gaya aksen tema aplikasi (sky-600), bukan merah.
+        $this->assertMatchesRegularExpression('#aria-current="page"\s*class="[^"]*bg-sky-600[^"]*">Fleet A</a>#', $html);
         $this->assertStringNotContainsString('bg-red-700 font-semibold text-white', $html);
     }
 

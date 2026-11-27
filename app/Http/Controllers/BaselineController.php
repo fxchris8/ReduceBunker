@@ -374,7 +374,7 @@ class BaselineController extends Controller
             ];
         }
 
-        return view('po.baseline', [
+        return view('baseline_analysis.index', [
             'density' => $density,
             'tableData' => $tableData,
             'search' => $search,
@@ -417,7 +417,7 @@ class BaselineController extends Controller
 
         $metrics = $this->calculateVesselMetrics($vessel_id, $density, $power_kw, $steam_time);
 
-        return view('po.baseline_detail', array_merge([
+        return view('baseline_analysis.detail', array_merge([
             'vessels' => $vesselMap,
             'selectedVessel' => $vessel_id,
             'density' => $density,

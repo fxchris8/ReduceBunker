@@ -20,9 +20,10 @@ class MaritimeReportService
         $start = Carbon::parse($filters['start_date'] ?? $end->copy()->subMonthsNoOverflow(6)->addDay()->toDateString())->startOfDay();
         $specs = $this->shipParticulars();
         $names = DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all();
-        $catalog = DB::table('voyages')->select('vessel_id')
-            ->union(DB::table('vessel_consumption_daily')->select('vessel_id'))
-            ->union(DB::table('vessels')->select('vessel_id'))->orderBy('vessel_id')->pluck('vessel_id')
+        $catalog = DB::table('voyages')->select('vessel_id')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
+            ->union(DB::table('vessel_consumption_daily')->select('vessel_id')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS))
+            ->union(DB::table('vessels')->select('vessel_id')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS))
+            ->orderBy('vessel_id')->pluck('vessel_id')
             ->map(fn ($id) => ['id' => $id, 'name' => $names[$id] ?? $specs[$id]['name'] ?? $id])->all();
         $vesselId = MaritimeNames::vessel($filters['vessel_id'] ?? '') ?: null;
         if ($vesselId !== null && ! in_array($vesselId, array_column($catalog, 'id'), true)) {
@@ -34,6 +35,7 @@ class MaritimeReportService
         $anomalies = [];
         $sources = [];
         $rows = DB::table('voyages')->whereBetween('arrival_at', [$start, $end])
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->when($vesselId, fn ($query) => $query->where('vessel_id', $vesselId))->orderBy('arrival_at')->get();
         foreach ($rows as $row) {
             $reason = $this->validity->reason($row);
@@ -64,7 +66,9 @@ class MaritimeReportService
 
     public function voyageDetail(int $id): ?array
     {
-        $row = DB::table('voyages')->where('id', $id)->first();
+        $row = DB::table('voyages')->where('id', $id)
+            ->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
+            ->first();
         if (! $row) {
             return null;
         }

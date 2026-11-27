@@ -36,7 +36,7 @@ class VesselSisterController extends Controller
             'total_unassigned_vessels' => $unassignedVessels->count(),
         ];
 
-        return view('pages.vessel_sisters.index', compact(
+        return view('vessel_sisters.index', compact(
             'sisterTypes',
             'allVessels',
             'unassignedVessels',

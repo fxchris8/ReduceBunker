@@ -21,23 +21,230 @@
     };
 
     const _sisterPalette = [
-        '#2563EB', // blue-600
-        '#F59E0B', // amber-500
+        '#0284C7', // sky-600 (Ocean Blue)
+        '#F59E0B', // amber-500 (MFO Amber)
         '#10B981', // emerald-500
-        '#8B5CF6', // violet-500
-        '#EC4899', // pink-500
-        '#06B6D4', // cyan-500
+        '#2563EB', // blue-600
+        '#7C3AED', // violet-600
         '#EA580C', // orange-600
-        '#DC2626', // red-600
-        '#4F46E5', // indigo-600
         '#0D9488', // teal-600
-        '#65A30D', // lime-600
+        '#E11D48', // rose-600
+        '#475569', // slate-600
         '#D97706', // amber-600
+        '#059669', // emerald-600
+        '#1D4ED8', // blue-700
     ];
+
+    const _tooltipTheme = {
+        backgroundColor: '#1E293B',
+        titleColor: '#F8FAFC',
+        bodyColor: '#E2E8F0',
+        footerColor: '#94A3B8',
+        borderColor: '#334155',
+        borderWidth: 1,
+        padding: 10,
+        cornerRadius: 6,
+        boxPadding: 4,
+        titleFont: { size: 12, weight: '600' },
+        bodyFont: { size: 11 },
+        footerFont: { size: 11, weight: '500' },
+    };
+
+    function _hexToRgba(hex, alpha) {
+        const clean = (hex || '#475569').replace('#', '');
+        const bigint = parseInt(clean, 16);
+        const r = (bigint >> 16) & 255;
+        const g = (bigint >> 8) & 255;
+        const b = bigint & 255;
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function _createHatchPattern(hexColor) {
+        const pCanvas = document.createElement('canvas');
+        pCanvas.width = 8;
+        pCanvas.height = 8;
+        const pCtx = pCanvas.getContext('2d');
+        if (!pCtx) return hexColor;
+
+        pCtx.fillStyle = _hexToRgba(hexColor, 0.22);
+        pCtx.fillRect(0, 0, 8, 8);
+        pCtx.strokeStyle = _hexToRgba(hexColor, 0.78);
+        pCtx.lineWidth = 1.6;
+        pCtx.beginPath();
+        pCtx.moveTo(-2, 8);
+        pCtx.lineTo(8, -2);
+        pCtx.moveTo(0, 10);
+        pCtx.lineTo(10, 0);
+        pCtx.stroke();
+
+        return pCtx.createPattern(pCanvas, 'repeat') || hexColor;
+    }
+
+    function _formatCompactId(val) {
+        const num = Number(val || 0);
+        if (num >= 1000000) {
+            const jt = num / 1000000;
+            const formatted = jt.toFixed(1).replace(/\.0$/, '').replace('.', ',');
+            return `${formatted} jt`;
+        }
+        if (num >= 1000) {
+            const rb = num / 1000;
+            const formatted = rb >= 10 ? Math.round(rb).toString() : rb.toFixed(1).replace(/\.0$/, '').replace('.', ',');
+            return `${formatted} rb`;
+        }
+        return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(num);
+    }
+
+    function _formatCompactAxisId(val, unit) {
+        const num = Number(val || 0);
+        if (num === 0) return unit ? `0 ${unit}` : '0';
+        const c = _formatCompactId(num);
+        return unit ? `${c} ${unit}` : c;
+    }
+
+    const _crosshairPlugin = {
+        id: 'dashboardCrosshair',
+        afterDatasetsDraw(chart) {
+            const active = chart.tooltip && chart.tooltip._active;
+            if (!active || active.length === 0) return;
+
+            const idx = active[0].index;
+            const xScale = chart.scales?.x;
+            if (!xScale) return;
+
+            const x = xScale.getPixelForValue(idx);
+            const { top, bottom } = chart.chartArea;
+            const ctx = chart.ctx;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.setLineDash([3, 3]);
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+            ctx.moveTo(x, top);
+            ctx.lineTo(x, bottom);
+            ctx.stroke();
+            ctx.restore();
+        }
+    };
+
+    const _ytdBarAnnotationsPlugin = {
+        id: 'ytdBarAnnotations',
+        afterDatasetsDraw(chart) {
+            const metaInfo = chart.options?.plugins?.ytdMeta;
+            if (!metaInfo) return;
+
+            const { partialFlags = [], projectedSeries = [], unit = 'L' } = metaInfo;
+            const ctx = chart.ctx;
+            const yScale = chart.scales?.y;
+            if (!yScale) return;
+
+            ctx.save();
+            chart.data.datasets.forEach((ds, dsIdx) => {
+                const dsMeta = chart.getDatasetMeta(dsIdx);
+                if (!dsMeta || dsMeta.hidden) return;
+
+                const values = ds.data || [];
+                let peakIdx = -1;
+                let peakVal = 0;
+                values.forEach((v, i) => {
+                    const n = Number(v || 0);
+                    if (n > peakVal) {
+                        peakVal = n;
+                        peakIdx = i;
+                    }
+                });
+
+                const projArr = projectedSeries[dsIdx] || [];
+                const baseColor = ds._baseColor || (Array.isArray(ds.borderColor) ? ds.borderColor[0] : ds.borderColor) || '#475569';
+
+                dsMeta.data.forEach((bar, i) => {
+                    const val = Number(values[i] || 0);
+                    const isPartial = !!partialFlags[i];
+                    const projVal = projArr[i] !== null && projArr[i] !== undefined ? Number(projArr[i]) : null;
+
+                    // Dashed border + projection outline for ongoing partial month
+                    if (isPartial && val > 0) {
+                        const barWidth = bar.width;
+                        const left = bar.x - barWidth / 2;
+                        const height = Math.max(0, bar.base - bar.y);
+
+                        ctx.save();
+                        ctx.strokeStyle = baseColor;
+                        ctx.lineWidth = 1.5;
+                        ctx.setLineDash([4, 3]);
+                        ctx.strokeRect(left, bar.y, barWidth, height);
+
+                        if (projVal && projVal > val) {
+                            const projY = yScale.getPixelForValue(projVal);
+                            const projHeight = Math.max(0, bar.y - projY);
+                            ctx.fillStyle = _hexToRgba(baseColor, 0.06);
+                            ctx.fillRect(left, projY, barWidth, projHeight);
+                            ctx.strokeStyle = _hexToRgba(baseColor, 0.7);
+                            ctx.strokeRect(left, projY, barWidth, projHeight);
+
+                            // Projected label above the dashed projection cap (single-series or tallest in group)
+                            if (chart.data.datasets.length === 1 || dsIdx === 0) {
+                                ctx.setLineDash([]);
+                                ctx.font = '500 10px system-ui, -apple-system, sans-serif';
+                                ctx.fillStyle = '#64748B';
+                                ctx.textAlign = 'center';
+                                ctx.textBaseline = 'bottom';
+                                ctx.fillText(`~${_formatCompactId(projVal)}`, bar.x, Math.max(chart.chartArea.top + 10, projY - 3));
+                            }
+                        }
+                        ctx.restore();
+                    }
+
+                    // Direct value label on key bars: peak month & partial month (if no projection overlap)
+                    const shouldLabelPeak = (i === peakIdx && peakVal > 0);
+                    const shouldLabelPartial = (isPartial && val > 0 && (!projVal || projVal <= val));
+
+                    if (shouldLabelPeak || shouldLabelPartial) {
+                        ctx.save();
+                        ctx.font = '600 10px system-ui, -apple-system, sans-serif';
+                        ctx.fillStyle = '#0F172A';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'bottom';
+                        const labelText = isPartial ? `${_formatCompactId(val)}*` : _formatCompactId(val);
+                        const labelY = Math.max(chart.chartArea.top + 10, bar.y - 4);
+                        ctx.fillText(labelText, bar.x, labelY);
+                        ctx.restore();
+                    }
+                });
+            });
+            ctx.restore();
+        }
+    };
+
+    const _topVesselEndLabelsPlugin = {
+        id: 'topVesselEndLabels',
+        afterDatasetsDraw(chart) {
+            const ctx = chart.ctx;
+            const meta = chart.getDatasetMeta(0);
+            if (!meta || !meta.data) return;
+            const unit = chart.options?.plugins?.topVesselMeta?.unit || 'L';
+
+            ctx.save();
+            meta.data.forEach((bar, i) => {
+                const val = Number(chart.data.datasets[0].data[i] || 0);
+                const text = unit === 'L/NM'
+                    ? `${new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val)} ${unit}`
+                    : _formatCompactAxisId(val, unit);
+                ctx.font = i === 0 ? '700 11px system-ui, -apple-system, sans-serif' : '500 11px system-ui, -apple-system, sans-serif';
+                ctx.fillStyle = i === 0 ? '#0F172A' : '#475569';
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(text, bar.x + 8, bar.y);
+            });
+            ctx.restore();
+        }
+    };
 
     function dashboardComponent() {
         return {
             activeTab: @js($activeTab ?? 'monthly'),
+            chartsReady: false,
             search: '',
             modalOpen: false,
             loading: false,
@@ -87,8 +294,65 @@
 
             // YTD and Top 5 Vessel Data
             ytdChartData: @js($ytdChartData),
+            ytdMetric: 'all',
+            ytdFuelScope: 'all',
+            ytdOpenMenu: null,
+            ytdVesselModalOpen: false,
+            ytdVesselMonthIdx: 0,
+            ytdVesselModalTab: 'diff',
+            ytdVesselSearch: '',
+            ytdPrimaryMetrics: [
+                { key: 'all', label: 'MFO & HSD', color: '#0284C7', unit: 'L', isVolume: true },
+                { key: 'mfo', label: 'Total MFO', color: '#F59E0B', unit: 'L', isVolume: true },
+                { key: 'hsd', label: 'Total HSD', color: '#0284C7', unit: 'L', isVolume: true },
+            ],
+            ytdDetailMfoMetrics: [
+                { key: 'me_mfo', label: 'ME MFO', color: '#2563EB', unit: 'L', isVolume: true },
+                { key: 'ae_mfo', label: 'AE MFO', color: '#10B981', unit: 'L', isVolume: true },
+                { key: 'boiler_mfo', label: 'Boiler MFO', color: '#F59E0B', unit: 'L', isVolume: true },
+            ],
+            ytdDetailHsdMetrics: [
+                { key: 'me_hsd', label: 'ME HSD', color: '#2563EB', unit: 'L', isVolume: true },
+                { key: 'ae_hsd', label: 'AE HSD', color: '#10B981', unit: 'L', isVolume: true },
+                { key: 'boiler_hsd', label: 'Boiler HSD', color: '#EA580C', unit: 'L', isVolume: true },
+                { key: 'genset_consum_hsd', label: 'Genset', color: '#7C3AED', unit: 'L', isVolume: true },
+            ],
+            ytdRateMetrics: [
+                { key: 'avg_me_per_hour', label: 'Avg ME (L/Jam)', color: '#2563EB', unit: 'L/hr', isVolume: false },
+                { key: 'avg_ae_per_day', label: 'Avg AE (L/Hari)', color: '#10B981', unit: 'L/day', isVolume: false },
+                { key: 'avg_l_nm', label: 'Avg L/NM', color: '#0284C7', unit: 'L/NM', isVolume: false },
+            ],
+            get ytdMetricOptions() {
+                return [
+                    ...this.ytdPrimaryMetrics,
+                    ...this.ytdDetailMfoMetrics,
+                    ...this.ytdDetailHsdMetrics,
+                    ...this.ytdRateMetrics,
+                ];
+            },
             topVesselData: @js($topVesselData),
             topVesselFuel: 'mfo',
+            topVesselMenuOpen: false,
+            allVesselsMenuOpen: false,
+            topVesselRateMetrics: [
+                { key: 'avg_me_per_hour', label: 'Avg ME (L/Jam)', color: '#2563EB', unit: 'L/hr', subtitle: 'Rata-rata tertinggi' },
+                { key: 'avg_me_per_day', label: 'Avg ME (L/Day)', color: '#7C3AED', unit: 'L/day', subtitle: 'Rata-rata tertinggi' },
+                { key: 'avg_ae_per_day', label: 'Avg AE (L/Day)', color: '#10B981', unit: 'L/day', subtitle: 'Rata-rata tertinggi' },
+                { key: 'avg_l_nm', label: 'Avg L/NM', color: '#0284C7', unit: 'L/NM', subtitle: 'Rata-rata tertinggi' },
+            ],
+            get topVesselMetricOptions() {
+                return [
+                    { key: 'mfo', label: 'MFO', color: '#F59E0B', unit: 'L', subtitle: 'Konsumsi tertinggi' },
+                    { key: 'hsd', label: 'HSD', color: '#0284C7', unit: 'L', subtitle: 'Konsumsi tertinggi' },
+                    ...this.topVesselRateMetrics,
+                ];
+            },
+            getTopVesselMetricConfig(metric) {
+                return this.topVesselMetricOptions.find(m => m.key === metric) || this.topVesselMetricOptions[0];
+            },
+            isTopVesselRateActive() {
+                return this.topVesselRateMetrics.some(m => m.key === this.topVesselFuel);
+            },
             allVesselsModalOpen: false,
             allVesselsSearch: '',
 
@@ -105,6 +369,24 @@
             sisterSelectedMfoProp: null,
             sisterSelectedHsdProp: null,
             sisterDetailMetric: 'mfo',
+            sisterOpenMenu: null,
+            sisterPrimaryMetrics: [
+                { key: 'mfo', label: 'Total MFO', color: '#F59E0B' },
+                { key: 'hsd', label: 'Total HSD', color: '#0284C7' },
+            ],
+            sisterDetailMfoMetrics: [
+                { key: 'me_mfo', label: 'ME MFO', color: '#2563EB' },
+                { key: 'ae_mfo', label: 'AE MFO', color: '#10B981' },
+            ],
+            sisterDetailHsdMetrics: [
+                { key: 'me_hsd', label: 'ME HSD', color: '#2563EB' },
+                { key: 'ae_hsd', label: 'AE HSD', color: '#10B981' },
+            ],
+            sisterRateMetrics: [
+                { key: 'avg_me_per_hour', label: 'Avg ME (L/Jam)', color: '#2563EB' },
+                { key: 'avg_ae_per_day', label: 'Avg AE (L/Hari)', color: '#10B981' },
+                { key: 'avg_l_nm', label: 'Avg L/NM', color: '#0284C7' },
+            ],
             sisterDetailMetricOptions: [
                 { key: 'mfo', label: 'Total MFO' },
                 { key: 'hsd', label: 'Total HSD' },
@@ -116,6 +398,14 @@
                 { key: 'avg_ae_per_day', label: 'Avg AE (L/Hari)' },
                 { key: 'avg_l_nm', label: 'Avg L/NM' },
             ],
+
+            isSisterDetailActive() {
+                return ['me_mfo', 'ae_mfo', 'me_hsd', 'ae_hsd'].includes(this.sisterDetailMetric);
+            },
+
+            isSisterRateActive() {
+                return ['avg_me_per_hour', 'avg_ae_per_day', 'avg_l_nm'].includes(this.sisterDetailMetric);
+            },
 
             get selectedSisterType() {
                 const types = this.sisterData?.types || [];
@@ -132,6 +422,7 @@
                     this.selectedSisterTypeId = firstActive.id;
                 }
 
+                this.chartsReady = true;
                 this.$nextTick(() => {
                     this.renderMainCharts();
                     if (this.activeTab === 'sister') {
@@ -351,9 +642,15 @@
                         }
                     }
 
+                    if (res.data.ytd_chart_data) {
+                        this.ytdChartData = res.data.ytd_chart_data;
+                    }
+
                     if (res.data.dashboard_grand_summary) {
                         this.mainSummary = res.data.dashboard_grand_summary;
                         this.renderMainCharts();
+                    } else if (res.data.ytd_chart_data) {
+                        this.renderYtdBarChart();
                     }
 
                     if (res.data.sister_analysis_data) {
@@ -426,6 +723,7 @@
                                 display: false
                             },
                             tooltip: {
+                                ..._tooltipTheme,
                                 enabled: !isZero,
                                 callbacks: {
                                     label: (context) => {
@@ -484,19 +782,212 @@
                 });
             },
 
+            getYtdMetricConfig(metric) {
+                return this.ytdMetricOptions.find(m => m.key === metric) || this.ytdMetricOptions[0];
+            },
+
+            isYtdDetailActive() {
+                return [...this.ytdDetailMfoMetrics, ...this.ytdDetailHsdMetrics].some(m => m.key === this.ytdMetric);
+            },
+
+            isYtdRateActive() {
+                return this.ytdRateMetrics.some(m => m.key === this.ytdMetric);
+            },
+
+            getCurrentMonthVesselCount() {
+                const counts = this.ytdChartData?.vessel_counts || [];
+                if (!counts.length) return {{ $consumptions->count() }};
+                return counts[counts.length - 1] ?? 0;
+            },
+
+            getCurrentMonthCutoffLabel() {
+                const cutoffs = this.ytdChartData?.cutoff_labels || [];
+                if (!cutoffs.length) return '';
+                return cutoffs[cutoffs.length - 1] || '';
+            },
+
+            hasYtdChartData() {
+                const counts = this.ytdChartData?.vessel_counts || [];
+                return counts.some(c => Number(c) > 0);
+            },
+
+            hasTopVesselData() {
+                const fuel = this.topVesselFuel;
+                const items = (this.topVesselData && this.topVesselData[fuel]) ? this.topVesselData[fuel] : [];
+                return items.some(i => Number(i.total || 0) > 0);
+            },
+
+            formatMoM(curr, prev) {
+                const c = Number(curr || 0);
+                const p = Number(prev || 0);
+                if (p <= 0 || c <= 0) return null;
+                const pct = ((c - p) / p) * 100;
+                const sign = pct > 0 ? '+' : '';
+                return `${sign}${pct.toFixed(1).replace('.', ',')}%`;
+            },
+
+            setYtdMetric(metric) {
+                if (['all', 'mfo', 'hsd'].includes(metric)) {
+                    this.ytdFuelScope = metric;
+                }
+                this.ytdMetric = metric;
+                this.ytdOpenMenu = null;
+                this.renderYtdBarChart();
+            },
+
+            get selectedYtdVesselMonth() {
+                const details = this.ytdChartData?.vessel_details || [];
+                if (!details.length) return null;
+                return details[this.ytdVesselMonthIdx] || details[details.length - 1];
+            },
+
+            openYtdVesselModal(monthIndex = null) {
+                const details = this.ytdChartData?.vessel_details || [];
+                if (!details.length) return;
+                const targetIdx = (monthIndex !== null && monthIndex !== undefined && details[monthIndex])
+                    ? monthIndex
+                    : details.length - 1;
+                this.ytdVesselMonthIdx = targetIdx;
+                this.ytdVesselModalTab = details[targetIdx]?.prev_month_short ? 'diff' : 'active';
+                this.ytdVesselSearch = '';
+                this.ytdVesselModalOpen = true;
+            },
+
+            selectYtdVesselMonth(monthIndex) {
+                const details = this.ytdChartData?.vessel_details || [];
+                if (!details[monthIndex]) return;
+                this.ytdVesselMonthIdx = monthIndex;
+                this.ytdVesselSearch = '';
+                if (!details[monthIndex].prev_month_short && this.ytdVesselModalTab === 'diff') {
+                    this.ytdVesselModalTab = 'active';
+                }
+            },
+
+            closeYtdVesselModal() {
+                this.ytdVesselModalOpen = false;
+                this.ytdVesselSearch = '';
+            },
+
+            formatYtdVesselDiffLabel(detail) {
+                if (!detail || !detail.prev_month_short || detail.prev_count === null || detail.prev_count === undefined) {
+                    return '';
+                }
+                const diff = Number(detail.count || 0) - Number(detail.prev_count || 0);
+                if (diff === 0) return `sama dengan ${detail.prev_month_short}`;
+                return `${diff > 0 ? '+' : ''}${diff} vs ${detail.prev_month_short}`;
+            },
+
+            getFilteredYtdActiveVessels() {
+                const list = this.selectedYtdVesselMonth?.active || [];
+                const q = (this.ytdVesselSearch || '').trim().toLowerCase();
+                if (!q) return list;
+                return list.filter(v =>
+                    (v.id || '').toLowerCase().includes(q) || (v.name || '').toLowerCase().includes(q)
+                );
+            },
+
+            getFilteredYtdInactiveVessels() {
+                const list = this.selectedYtdVesselMonth?.inactive_master || [];
+                const q = (this.ytdVesselSearch || '').trim().toLowerCase();
+                if (!q) return list;
+                return list.filter(v =>
+                    (v.id || '').toLowerCase().includes(q) || (v.name || '').toLowerCase().includes(q)
+                );
+            },
+
             renderYtdBarChart() {
                 const canvas = document.getElementById('mainYtdBarChart');
-                if (!canvas || !this.ytdChartData) return;
+                if (!canvas || !this.ytdChartData || !this.hasYtdChartData()) return;
 
-                const labels = this.ytdChartData.labels || [];
-                const mfoData = this.ytdChartData.mfo || [];
-                const hsdData = this.ytdChartData.hsd || [];
+                const rawLabels = this.ytdChartData.labels || [];
+                const vesselCounts = this.ytdChartData.vessel_counts || [];
+                const partialFlags = this.ytdChartData.partial_flags || [];
+                const cutoffLabels = this.ytdChartData.cutoff_labels || [];
+                const projectedMetrics = this.ytdChartData.projected_metrics || {};
+
+                const labels = rawLabels.map((lbl, idx) => {
+                    const line1 = partialFlags[idx] && cutoffLabels[idx] ? cutoffLabels[idx] : lbl;
+                    const line2 = `${vesselCounts[idx] ?? 0} kapal`;
+                    return [line1, line2];
+                });
+
+                const buildBarColors = (values, baseColor) => values.map((_, idx) =>
+                    partialFlags[idx] ? _createHatchPattern(baseColor) : baseColor
+                );
+
+                let datasets = [];
+                let projectedSeries = [];
+
+                if (this.ytdMetric === 'all') {
+                    const mfoData = this.ytdChartData.metrics?.mfo || this.ytdChartData.mfo || [];
+                    const hsdData = this.ytdChartData.metrics?.hsd || this.ytdChartData.hsd || [];
+                    const mfoProj = projectedMetrics.mfo || [];
+                    const hsdProj = projectedMetrics.hsd || [];
+                    projectedSeries = [mfoProj, hsdProj];
+
+                    datasets = [
+                        {
+                            label: 'MFO',
+                            data: mfoData,
+                            _baseColor: '#F59E0B',
+                            backgroundColor: buildBarColors(mfoData, '#F59E0B'),
+                            borderColor: '#F59E0B',
+                            borderWidth: 0,
+                            borderRadius: 4,
+                            maxBarThickness: 26,
+                        },
+                        {
+                            label: 'HSD',
+                            data: hsdData,
+                            _baseColor: '#0284C7',
+                            backgroundColor: buildBarColors(hsdData, '#0284C7'),
+                            borderColor: '#0284C7',
+                            borderWidth: 0,
+                            borderRadius: 4,
+                            maxBarThickness: 26,
+                        }
+                    ];
+                } else {
+                    const cfg = this.getYtdMetricConfig(this.ytdMetric);
+                    const metricData = (this.ytdChartData.metrics && this.ytdChartData.metrics[this.ytdMetric])
+                        ? this.ytdChartData.metrics[this.ytdMetric]
+                        : [];
+                    const metricProj = projectedMetrics[this.ytdMetric] || [];
+                    projectedSeries = [metricProj];
+
+                    datasets = [
+                        {
+                            label: cfg.label,
+                            data: metricData,
+                            _baseColor: cfg.color,
+                            backgroundColor: buildBarColors(metricData, cfg.color),
+                            borderColor: cfg.color,
+                            borderWidth: 0,
+                            borderRadius: 4,
+                            maxBarThickness: 32,
+                        }
+                    ];
+                }
+
+                // Calculate suggestedMax including projected caps & direct value labels headroom
+                let maxAll = 0;
+                datasets.forEach((ds, dsIdx) => {
+                    (ds.data || []).forEach(v => {
+                        if (Number(v || 0) > maxAll) maxAll = Number(v || 0);
+                    });
+                    (projectedSeries[dsIdx] || []).forEach(pv => {
+                        if (pv !== null && pv !== undefined && Number(pv) > maxAll) maxAll = Number(pv);
+                    });
+                });
+                const suggestedMax = maxAll > 0 ? maxAll * 1.16 : undefined;
+                const unit = this.getYtdMetricConfig(this.ytdMetric).unit;
 
                 // Update data in-place if chart exists
                 if (_charts.mainYtd) {
                     _charts.mainYtd.data.labels = labels;
-                    _charts.mainYtd.data.datasets[0].data = mfoData;
-                    _charts.mainYtd.data.datasets[1].data = hsdData;
+                    _charts.mainYtd.data.datasets = datasets;
+                    _charts.mainYtd.options.plugins.ytdMeta = { partialFlags, projectedSeries, unit };
+                    _charts.mainYtd.options.scales.y.suggestedMax = suggestedMax;
                     _charts.mainYtd.update();
                     return;
                 }
@@ -506,62 +997,157 @@
 
                 _charts.mainYtd = new Chart(ctx, {
                     type: 'bar',
+                    plugins: [_crosshairPlugin, _ytdBarAnnotationsPlugin],
                     data: {
                         labels: labels,
-                        datasets: [
-                            {
-                                label: 'MFO',
-                                data: mfoData,
-                                backgroundColor: '#F59E0B',
-                                borderRadius: 4,
-                                maxBarThickness: 28,
-                            },
-                            {
-                                label: 'HSD',
-                                data: hsdData,
-                                backgroundColor: '#2563EB',
-                                borderRadius: 4,
-                                maxBarThickness: 28,
-                            }
-                        ]
+                        datasets: datasets
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
+                        layout: {
+                            padding: { top: 14 }
+                        },
                         interaction: {
                             intersect: false,
                             mode: 'index',
                         },
+                        onClick: (e, elements) => {
+                            if (elements && elements.length > 0) {
+                                this.openYtdVesselModal(elements[0].index);
+                            }
+                        },
+                        onHover: (event, elements) => {
+                            const target = event?.native?.target;
+                            if (target) {
+                                target.style.cursor = (elements && elements.length > 0) ? 'pointer' : 'default';
+                            }
+                        },
                         plugins: {
+                            ytdMeta: { partialFlags, projectedSeries, unit },
                             legend: {
                                 display: false
                             },
                             tooltip: {
+                                ..._tooltipTheme,
                                 callbacks: {
-                                    label: (ctx) => ` ${ctx.dataset.label}: ${this.formatNumber(ctx.raw)} L`
+                                    title: (tooltipItems) => {
+                                        const idx = tooltipItems[0]?.dataIndex ?? 0;
+                                        const mLabel = (this.ytdChartData?.labels || [])[idx] || '';
+                                        const yr = this.ytdChartData?.year || '';
+                                        const cutoff = (this.ytdChartData?.cutoff_labels || [])[idx];
+                                        return cutoff
+                                            ? `${mLabel} ${yr} (${cutoff})`.trim()
+                                            : `${mLabel} ${yr}`.trim();
+                                    },
+                                    label: (ctx) => {
+                                        const idx = ctx.dataIndex;
+                                        const curUnit = this.getYtdMetricConfig(this.ytdMetric).unit;
+                                        const isPartial = !!(this.ytdChartData?.partial_flags || [])[idx];
+                                        let line = ` ${ctx.dataset.label}: ${this.formatNumber(ctx.raw)} ${curUnit}`;
+                                        if (idx > 0) {
+                                            const prevLabel = (this.ytdChartData?.labels || [])[idx - 1] || '';
+                                            const prevVal = ctx.dataset.data[idx - 1];
+                                            const mom = this.formatMoM(ctx.raw, prevVal);
+                                            if (mom) {
+                                                line += isPartial
+                                                    ? ` (${mom} vs ${prevLabel}, parsial)`
+                                                    : ` (${mom} vs ${prevLabel})`;
+                                            }
+                                        }
+                                        return line;
+                                    },
+                                    afterBody: (tooltipItems) => {
+                                        const idx = tooltipItems[0]?.dataIndex ?? 0;
+                                        const isPartial = !!(this.ytdChartData?.partial_flags || [])[idx];
+                                        if (!isPartial) return [];
+
+                                        const curUnit = this.getYtdMetricConfig(this.ytdMetric).unit;
+                                        const projMap = this.ytdChartData?.projected_metrics || {};
+                                        const lines = [];
+                                        if (this.ytdMetric === 'all') {
+                                            const pMfo = projMap.mfo?.[idx];
+                                            const pHsd = projMap.hsd?.[idx];
+                                            if (pMfo) lines.push(` Proyeksi MFO: ~${_formatCompactAxisId(pMfo, curUnit)}`);
+                                            if (pHsd) lines.push(` Proyeksi HSD: ~${_formatCompactAxisId(pHsd, curUnit)}`);
+                                        } else {
+                                            const pVal = projMap[this.ytdMetric]?.[idx];
+                                            if (pVal) {
+                                                let pLine = ` Proyeksi penuh: ~${_formatCompactAxisId(pVal, curUnit)}`;
+                                                if (idx > 0) {
+                                                    const prevLabel = (this.ytdChartData?.labels || [])[idx - 1] || '';
+                                                    const prevVal = (this.ytdChartData?.metrics?.[this.ytdMetric] || [])[idx - 1];
+                                                    const projMom = this.formatMoM(pVal, prevVal);
+                                                    if (projMom) pLine += ` (${projMom} vs ${prevLabel})`;
+                                                }
+                                                lines.push(pLine);
+                                            }
+                                        }
+                                        return lines;
+                                    },
+                                    footer: (tooltipItems) => {
+                                        const idx = tooltipItems[0]?.dataIndex ?? 0;
+                                        const counts = this.ytdChartData?.vessel_counts || [];
+                                        const details = this.ytdChartData?.vessel_details || [];
+                                        const detail = details[idx] || null;
+                                        const vCount = counts[idx] ?? 0;
+                                        const lines = [];
+
+                                        if (idx > 0 && counts[idx - 1] > 0) {
+                                            const diff = vCount - counts[idx - 1];
+                                            const prevLabel = (this.ytdChartData?.labels || [])[idx - 1] || '';
+                                            const diffStr = diff === 0 ? `sama dengan ${prevLabel}` : `${diff > 0 ? '+' : ''}${diff} vs ${prevLabel}`;
+                                            lines.push(`Kapal aktif: ${vCount} kapal (${diffStr})`);
+
+                                            if (detail) {
+                                                const dropped = detail.dropped || [];
+                                                const added = detail.added || [];
+                                                if (dropped.length > 0) {
+                                                    const preview = dropped.slice(0, 5).map(v => v.id).join(', ');
+                                                    const extra = dropped.length > 5 ? ` +${dropped.length - 5} lainnya` : '';
+                                                    lines.push(`Tidak aktif vs ${prevLabel} (${dropped.length}): ${preview}${extra}`);
+                                                }
+                                                if (added.length > 0) {
+                                                    const preview = added.slice(0, 5).map(v => v.id).join(', ');
+                                                    const extra = added.length > 5 ? ` +${added.length - 5} lainnya` : '';
+                                                    lines.push(`Baru aktif vs ${prevLabel} (${added.length}): ${preview}${extra}`);
+                                                }
+                                            }
+                                        } else {
+                                            lines.push(`Kapal aktif: ${vCount} kapal`);
+                                        }
+
+                                        lines.push('Klik chart untuk rincian kapal');
+                                        return lines;
+                                    }
                                 }
                             }
                         },
                         scales: {
                             x: {
+                                border: { display: false },
                                 grid: {
                                     display: false
                                 },
                                 ticks: {
-                                    font: { size: 11 }
+                                    color: '#475569',
+                                    font: { size: 10 }
                                 }
                             },
                             y: {
                                 beginAtZero: true,
+                                suggestedMax: suggestedMax,
+                                border: { display: false },
                                 grid: {
-                                    color: '#F3F4F6'
+                                    color: 'rgba(148, 163, 184, 0.16)'
                                 },
                                 ticks: {
+                                    maxTicksLimit: 4,
+                                    color: '#64748B',
                                     font: { size: 10 },
                                     callback: (val) => {
-                                        if (val >= 1000000) return (val / 1000000).toFixed(1) + 'M L';
-                                        if (val >= 1000) return (val / 1000).toFixed(0) + 'k L';
-                                        return val + ' L';
+                                        const curUnit = this.getYtdMetricConfig(this.ytdMetric).unit;
+                                        return _formatCompactAxisId(val, curUnit);
                                     }
                                 }
                             }
@@ -572,20 +1158,26 @@
 
             renderTopVesselChart() {
                 const canvas = document.getElementById('mainTopVesselChart');
-                if (!canvas || !this.topVesselData) return;
+                if (!canvas || !this.topVesselData || !this.hasTopVesselData()) return;
 
                 const fuel = this.topVesselFuel;
+                const cfg = this.getTopVesselMetricConfig(fuel);
                 const items = (this.topVesselData && this.topVesselData[fuel]) ? this.topVesselData[fuel] : [];
                 const sorted = [...items];
-                const labels = sorted.map(i => i.vessel_id);
+                const labels = sorted.map(i => {
+                    const name = (i.vessel_name || i.vessel_id || '').trim();
+                    return name.length > 22 ? name.slice(0, 21) + '…' : name;
+                });
                 const data = sorted.map(i => i.total);
-                const barColor = fuel === 'mfo' ? '#F59E0B' : '#2563EB';
+                const barColors = sorted.map(() => cfg.color);
 
                 // Update data in-place if chart exists to avoid animation frame race
                 if (_charts.mainTopVessel) {
+                    _charts.mainTopVessel._vesselItems = sorted;
                     _charts.mainTopVessel.data.labels = labels;
                     _charts.mainTopVessel.data.datasets[0].data = data;
-                    _charts.mainTopVessel.data.datasets[0].backgroundColor = barColor;
+                    _charts.mainTopVessel.data.datasets[0].backgroundColor = barColors;
+                    _charts.mainTopVessel.options.plugins.topVesselMeta = { unit: cfg.unit };
                     _charts.mainTopVessel.update();
                     return;
                 }
@@ -595,11 +1187,12 @@
 
                 _charts.mainTopVessel = new Chart(ctx, {
                     type: 'bar',
+                    plugins: [_topVesselEndLabelsPlugin],
                     data: {
                         labels: labels,
                         datasets: [{
                             data: data,
-                            backgroundColor: barColor,
+                            backgroundColor: barColors,
                             borderRadius: 4,
                             maxBarThickness: 18,
                         }]
@@ -608,46 +1201,66 @@
                         indexAxis: 'y',
                         responsive: true,
                         maintainAspectRatio: false,
+                        layout: {
+                            padding: { right: 86 }
+                        },
                         plugins: {
+                            topVesselMeta: { unit: cfg.unit },
                             legend: {
                                 display: false
                             },
                             tooltip: {
+                                ..._tooltipTheme,
                                 callbacks: {
-                                    label: (ctx) => ` ${this.topVesselFuel.toUpperCase()}: ${this.formatNumber(ctx.raw)} L`
+                                    title: (tooltipItems) => {
+                                        const idx = tooltipItems[0]?.dataIndex ?? 0;
+                                        const item = tooltipItems[0]?.chart?._vesselItems?.[idx];
+                                        if (!item) return tooltipItems[0]?.label || '';
+                                        return item.vessel_name && item.vessel_name !== item.vessel_id
+                                            ? `${item.vessel_name} (${item.vessel_id})`
+                                            : item.vessel_id;
+                                    },
+                                    label: (ctx) => {
+                                        const activeCfg = this.getTopVesselMetricConfig(this.topVesselFuel);
+                                        return ` ${activeCfg.label}: ${this.formatNumber(ctx.raw)} ${activeCfg.unit}`;
+                                    }
                                 }
                             }
                         },
                         scales: {
                             y: {
+                                border: { display: false },
                                 grid: {
                                     display: false
                                 },
                                 ticks: {
-                                    font: { size: 11, weight: '600' }
+                                    color: '#0F172A',
+                                    font: { size: 11, weight: '500' }
                                 }
                             },
                             x: {
                                 beginAtZero: true,
+                                border: { display: false },
                                 grid: {
-                                    color: '#F3F4F6'
+                                    color: 'rgba(148, 163, 184, 0.16)'
                                 },
                                 ticks: {
+                                    maxTicksLimit: 4,
+                                    color: '#64748B',
                                     font: { size: 10 },
-                                    callback: (val) => {
-                                        if (val >= 1000000) return (val / 1000000).toFixed(1) + 'M L';
-                                        if (val >= 1000) return (val / 1000).toFixed(0) + 'k L';
-                                        return val + ' L';
-                                    }
+                                    callback: (val) => _formatCompactAxisId(val, this.getTopVesselMetricConfig(this.topVesselFuel).unit)
                                 }
                             }
                         }
                     }
                 });
+                _charts.mainTopVessel._vesselItems = sorted;
             },
 
             setTopVesselFuel(fuel) {
                 this.topVesselFuel = fuel;
+                this.topVesselMenuOpen = false;
+                this.allVesselsMenuOpen = false;
                 this.renderTopVesselChart();
                 if (this.allVesselsModalOpen) {
                     this.renderAllVesselsChart();
@@ -711,11 +1324,11 @@
                 const metric = this.modalLineMetric;
                 const metricConfigs = {
                     mfo: { label: 'Total MFO', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.12)' },
-                    hsd: { label: 'Total HSD', color: '#2563EB', bg: 'rgba(37, 99, 235, 0.12)' },
-                    me_mfo: { label: 'ME MFO', color: '#D97706', bg: 'rgba(217, 119, 6, 0.12)' },
-                    ae_mfo: { label: 'AE MFO', color: '#059669', bg: 'rgba(5, 150, 105, 0.12)' },
-                    me_hsd: { label: 'ME HSD', color: '#1D4ED8', bg: 'rgba(29, 78, 216, 0.12)' },
-                    ae_hsd: { label: 'AE HSD', color: '#0D9488', bg: 'rgba(13, 148, 136, 0.12)' },
+                    hsd: { label: 'Total HSD', color: '#0284C7', bg: 'rgba(2, 132, 199, 0.12)' },
+                    me_mfo: { label: 'ME MFO', color: '#2563EB', bg: 'rgba(37, 99, 235, 0.12)' },
+                    ae_mfo: { label: 'AE MFO', color: '#10B981', bg: 'rgba(16, 185, 129, 0.12)' },
+                    me_hsd: { label: 'ME HSD', color: '#2563EB', bg: 'rgba(37, 99, 235, 0.12)' },
+                    ae_hsd: { label: 'AE HSD', color: '#10B981', bg: 'rgba(16, 185, 129, 0.12)' },
                 };
 
                 const cfg = metricConfigs[metric] || metricConfigs.mfo;
@@ -741,6 +1354,7 @@
 
                 _charts.modalLine = new Chart(ctx, {
                     type: 'line',
+                    plugins: [_crosshairPlugin],
                     data: {
                         labels: labels,
                         datasets: [{
@@ -755,7 +1369,7 @@
                             pointBorderWidth: 1.5,
                             pointRadius: 4,
                             pointHoverRadius: 6,
-                            borderWidth: 2.5
+                            borderWidth: 2
                         }]
                     },
                     options: {
@@ -770,35 +1384,37 @@
                                 display: false
                             },
                             tooltip: {
+                                ..._tooltipTheme,
                                 callbacks: {
                                     label: (context) => {
                                         const val = context.parsed.y !== null ? context.parsed.y : 0;
-                                        return `${context.dataset.label}: ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(val)} L`;
+                                        return ` ${context.dataset.label}: ${this.formatNumber(val)} L`;
                                     }
                                 }
                             }
                         },
                         scales: {
                             x: {
+                                border: { display: false },
                                 grid: {
                                     display: false
                                 },
                                 ticks: {
+                                    color: '#475569',
                                     font: { size: 10 }
                                 }
                             },
                             y: {
                                 beginAtZero: true,
+                                border: { display: false },
                                 grid: {
-                                    color: 'rgba(0, 0, 0, 0.05)'
+                                    color: 'rgba(148, 163, 184, 0.16)'
                                 },
                                 ticks: {
+                                    maxTicksLimit: 4,
+                                    color: '#64748B',
                                     font: { size: 10 },
-                                    callback: (val) => {
-                                        if (val >= 1000000) return (val / 1000000).toFixed(1) + 'M';
-                                        if (val >= 1000) return (val / 1000).toFixed(0) + 'k';
-                                        return val;
-                                    }
+                                    callback: (val) => _formatCompactAxisId(val, 'L')
                                 }
                             }
                         }
@@ -820,11 +1436,12 @@
                     _charts.allVessels.destroy();
                     _charts.allVessels = null;
                 }
+                this.allVesselsMenuOpen = false;
                 this.allVesselsModalOpen = false;
             },
 
             getAllVesselsList() {
-                const key = this.topVesselFuel === 'mfo' ? 'all_mfo' : 'all_hsd';
+                const key = `all_${this.topVesselFuel}`;
                 return (this.topVesselData && this.topVesselData[key]) ? this.topVesselData[key] : [];
             },
 
@@ -833,18 +1450,28 @@
                 if (!canvas || !this.topVesselData) return;
 
                 const fuel = this.topVesselFuel;
-                const key = fuel === 'mfo' ? 'all_mfo' : 'all_hsd';
+                const cfg = this.getTopVesselMetricConfig(fuel);
+                const key = `all_${fuel}`;
                 const items = (this.topVesselData && this.topVesselData[key]) ? this.topVesselData[key] : [];
+                if (items.length === 0) return;
+
                 const sorted = [...items];
-                const labels = sorted.map(i => i.vessel_id);
+                const labels = sorted.map(i => {
+                    const name = (i.vessel_name && i.vessel_name !== i.vessel_id)
+                        ? `${i.vessel_name} (${i.vessel_id})`
+                        : i.vessel_id;
+                    return name.length > 28 ? name.slice(0, 27) + '…' : name;
+                });
                 const data = sorted.map(i => i.total);
-                const barColor = fuel === 'mfo' ? '#F59E0B' : '#2563EB';
+                const barColors = sorted.map(() => cfg.color);
 
                 // Update data in-place if chart exists to avoid animation frame race
                 if (_charts.allVessels) {
+                    _charts.allVessels._vesselItems = sorted;
                     _charts.allVessels.data.labels = labels;
                     _charts.allVessels.data.datasets[0].data = data;
-                    _charts.allVessels.data.datasets[0].backgroundColor = barColor;
+                    _charts.allVessels.data.datasets[0].backgroundColor = barColors;
+                    _charts.allVessels.options.plugins.topVesselMeta = { unit: cfg.unit };
                     _charts.allVessels.update();
                     return;
                 }
@@ -854,11 +1481,12 @@
 
                 _charts.allVessels = new Chart(ctx, {
                     type: 'bar',
+                    plugins: [_topVesselEndLabelsPlugin],
                     data: {
                         labels: labels,
                         datasets: [{
                             data: data,
-                            backgroundColor: barColor,
+                            backgroundColor: barColors,
                             borderRadius: 4,
                             maxBarThickness: 18,
                         }]
@@ -868,10 +1496,13 @@
                         responsive: true,
                         maintainAspectRatio: false,
                         animation: false,
+                        layout: {
+                            padding: { right: 86 }
+                        },
                         onClick: (e, elements, chart) => {
                             if (elements && elements.length > 0) {
                                 const index = elements[0].index;
-                                const vesselId = chart.data.labels[index];
+                                const vesselId = chart._vesselItems?.[index]?.vessel_id;
                                 if (vesselId) {
                                     this.closeAllVesselsModal();
                                     this.openDailyModal(vesselId);
@@ -879,48 +1510,56 @@
                             }
                         },
                         plugins: {
+                            topVesselMeta: { unit: cfg.unit },
                             legend: {
                                 display: false
                             },
                             tooltip: {
+                                ..._tooltipTheme,
                                 callbacks: {
-                                    label: (ctx) => ` ${this.topVesselFuel.toUpperCase()}: ${this.formatNumber(ctx.raw)} L (Klik untuk detail)`
+                                    title: (tooltipItems) => {
+                                        const idx = tooltipItems[0]?.dataIndex ?? 0;
+                                        const item = tooltipItems[0]?.chart?._vesselItems?.[idx];
+                                        if (!item) return '';
+                                        return item.vessel_name && item.vessel_name !== item.vessel_id
+                                            ? `${item.vessel_name} (${item.vessel_id})`
+                                            : item.vessel_id;
+                                    },
+                                    label: (ctx) => {
+                                        const activeCfg = this.getTopVesselMetricConfig(this.topVesselFuel);
+                                        return ` ${activeCfg.label}: ${this.formatNumber(ctx.raw)} ${activeCfg.unit} (Klik untuk detail)`;
+                                    }
                                 }
-                            },
-                            dataLabels: {
-                                anchor: 'end',
-                                align: 'end',
-                                color: '#000',
-                                font: { size: 11, weight: '600' },
-                                formatter: (value) => `${this.formatNumber(value)} L`
                             }
                         },
                         scales: {
                             y: {
+                                border: { display: false },
                                 grid: {
                                     display: false
                                 },
                                 ticks: {
-                                    font: { size: 11, weight: '600' }
+                                    color: '#0F172A',
+                                    font: { size: 11, weight: '500' }
                                 }
                             },
                             x: {
                                 beginAtZero: true,
+                                border: { display: false },
                                 grid: {
-                                    color: '#F3F4F6'
+                                    color: 'rgba(148, 163, 184, 0.16)'
                                 },
                                 ticks: {
+                                    maxTicksLimit: 5,
+                                    color: '#64748B',
                                     font: { size: 10 },
-                                    callback: (val) => {
-                                        if (val >= 1000000) return (val / 1000000).toFixed(1) + 'M L';
-                                        if (val >= 1000) return (val / 1000).toFixed(0) + 'k L';
-                                        return val + ' L';
-                                    }
+                                    callback: (val) => _formatCompactAxisId(val, this.getTopVesselMetricConfig(this.topVesselFuel).unit)
                                 }
                             }
                         }
                     }
                 });
+                _charts.allVessels._vesselItems = sorted;
             },
 
             // =========================================================================
@@ -1041,7 +1680,7 @@
                     ae_hsd: { label: 'AE HSD', color: '#10B981' },
                     genset_consum_hsd: { label: 'Genset HSD', color: '#7C3AED' },
                 };
-                return map[compKey] || { label: compKey || '', color: '#4F46E5' };
+                return map[compKey] || { label: compKey || '', color: '#0284C7' };
             },
 
             getSisterPropTotal(compKey) {
@@ -1065,7 +1704,7 @@
                 const isZero = total <= 0.00001;
                 const chartData = isZero ? [1] : data;
                 const chartLabels = isZero ? ['Tidak ada konsumsi'] : labels;
-                const chartColors = isZero ? ['#E5E7EB'] : colors;
+                const chartColors = isZero ? ['#E2E8F0'] : colors;
 
                 return new Chart(ctx, {
                     type: 'doughnut',
@@ -1095,6 +1734,7 @@
                         plugins: {
                             legend: { display: false },
                             tooltip: {
+                                ..._tooltipTheme,
                                 enabled: !isZero,
                                 callbacks: {
                                     label: (context) => {
@@ -1217,6 +1857,7 @@
                         plugins: {
                             legend: { display: false },
                             tooltip: {
+                                ..._tooltipTheme,
                                 callbacks: {
                                     label: (ctx) => ` ${ctx.dataset.label}: ${this.formatNumber(ctx.raw)} L`,
                                     footer: (tooltipItems) => {
@@ -1229,20 +1870,20 @@
                         scales: {
                             x: {
                                 stacked: false,
+                                border: { display: false },
                                 grid: { display: false },
-                                ticks: { font: { size: 11, weight: '600' } }
+                                ticks: { color: '#475569', font: { size: 11, weight: '600' } }
                             },
                             y: {
                                 stacked: false,
                                 beginAtZero: true,
-                                grid: { color: '#F3F4F6' },
+                                border: { display: false },
+                                grid: { color: 'rgba(148, 163, 184, 0.16)' },
                                 ticks: {
+                                    maxTicksLimit: 4,
+                                    color: '#64748B',
                                     font: { size: 10 },
-                                    callback: (val) => {
-                                        if (val >= 1000000) return (val / 1000000).toFixed(1) + 'M';
-                                        if (val >= 1000) return (val / 1000).toFixed(0) + 'k';
-                                        return val;
-                                    }
+                                    callback: (val) => _formatCompactAxisId(val, 'L')
                                 }
                             }
                         }
@@ -1315,6 +1956,7 @@
                         plugins: {
                             legend: { display: false },
                             tooltip: {
+                                ..._tooltipTheme,
                                 callbacks: {
                                     label: (ctx) => ` ${ctx.dataset.label}: ${this.formatNumber(ctx.raw)} L`,
                                     footer: (tooltipItems) => {
@@ -1327,20 +1969,20 @@
                         scales: {
                             x: {
                                 stacked: false,
+                                border: { display: false },
                                 grid: { display: false },
-                                ticks: { font: { size: 11, weight: '600' } }
+                                ticks: { color: '#475569', font: { size: 11, weight: '600' } }
                             },
                             y: {
                                 stacked: false,
                                 beginAtZero: true,
-                                grid: { color: '#F3F4F6' },
+                                border: { display: false },
+                                grid: { color: 'rgba(148, 163, 184, 0.16)' },
                                 ticks: {
+                                    maxTicksLimit: 4,
+                                    color: '#64748B',
                                     font: { size: 10 },
-                                    callback: (val) => {
-                                        if (val >= 1000000) return (val / 1000000).toFixed(1) + 'M';
-                                        if (val >= 1000) return (val / 1000).toFixed(0) + 'k';
-                                        return val;
-                                    }
+                                    callback: (val) => _formatCompactAxisId(val, 'L')
                                 }
                             }
                         }
@@ -1381,8 +2023,8 @@
                     datasets.push({
                         label: `Rata-rata ${sType.name}`,
                         data: groupAvgSeries,
-                        borderColor: '#111827',
-                        backgroundColor: '#111827',
+                        borderColor: '#334155',
+                        backgroundColor: '#334155',
                         borderDash: [6, 4],
                         fill: false,
                         tension: 0.25,
@@ -1404,6 +2046,7 @@
 
                 _charts.sisterTypeTrend = new Chart(ctx, {
                     type: 'line',
+                    plugins: [_crosshairPlugin],
                     data: {
                         labels: labels,
                         datasets: datasets
@@ -1421,10 +2064,12 @@
                                 position: 'bottom',
                                 labels: {
                                     boxWidth: 12,
+                                    color: '#475569',
                                     font: { size: 11 }
                                 }
                             },
                             tooltip: {
+                                ..._tooltipTheme,
                                 callbacks: {
                                     label: (ctx) => {
                                         const u = this.getMetricUnit(this.sisterDetailMetric);
@@ -1435,19 +2080,19 @@
                         },
                         scales: {
                             x: {
+                                border: { display: false },
                                 grid: { display: false },
-                                ticks: { font: { size: 10 } }
+                                ticks: { color: '#475569', font: { size: 10 } }
                             },
                             y: {
                                 beginAtZero: true,
-                                grid: { color: '#F3F4F6' },
+                                border: { display: false },
+                                grid: { color: 'rgba(148, 163, 184, 0.16)' },
                                 ticks: {
+                                    maxTicksLimit: 4,
+                                    color: '#64748B',
                                     font: { size: 10 },
-                                    callback: (val) => {
-                                        if (val >= 1000000) return (val / 1000000).toFixed(1) + 'M';
-                                        if (val >= 1000) return (val / 1000).toFixed(0) + 'k';
-                                        return val;
-                                    }
+                                    callback: (val) => _formatCompactAxisId(val, this.getMetricUnit(this.sisterDetailMetric))
                                 }
                             }
                         }
@@ -1470,11 +2115,11 @@
                 const benchmarkLine = vessels.map(() => groupAvg);
 
                 const barColors = barValues.map(val => {
-                    if (val <= 0) return '#E5E7EB';
+                    if (val <= 0) return '#E2E8F0';
                     if (groupAvg > 0 && val > groupAvg * 1.02) {
-                        return 'rgba(244, 63, 94, 0.82)'; // rose-500 (above sister average)
+                        return 'rgba(225, 29, 72, 0.85)'; // rose-600 (above sister average)
                     }
-                    return 'rgba(16, 185, 129, 0.82)'; // emerald-500 (at or below sister average)
+                    return 'rgba(16, 185, 129, 0.85)'; // emerald-500 (at or below sister average)
                 });
 
                 const datasets = [
@@ -1491,7 +2136,7 @@
                         type: 'line',
                         label: `Benchmark Rata-rata ${sType.name}`,
                         data: benchmarkLine,
-                        borderColor: '#1E293B',
+                        borderColor: '#334155',
                         borderDash: [5, 5],
                         borderWidth: 2,
                         pointRadius: 0,
@@ -1512,6 +2157,7 @@
 
                 _charts.sisterTypeVesselBar = new Chart(ctx, {
                     type: 'bar',
+                    plugins: [_crosshairPlugin],
                     data: {
                         labels: labels,
                         datasets: datasets
@@ -1519,9 +2165,14 @@
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
+                        interaction: {
+                            intersect: false,
+                            mode: 'index',
+                        },
                         plugins: {
                             legend: { display: false },
                             tooltip: {
+                                ..._tooltipTheme,
                                 callbacks: {
                                     label: (ctx) => {
                                         const u = this.getMetricUnit(this.sisterDetailMetric);
@@ -1532,19 +2183,19 @@
                         },
                         scales: {
                             x: {
+                                border: { display: false },
                                 grid: { display: false },
-                                ticks: { font: { size: 11, weight: '600' } }
+                                ticks: { color: '#475569', font: { size: 11, weight: '600' } }
                             },
                             y: {
                                 beginAtZero: true,
-                                grid: { color: '#F3F4F6' },
+                                border: { display: false },
+                                grid: { color: 'rgba(148, 163, 184, 0.16)' },
                                 ticks: {
+                                    maxTicksLimit: 4,
+                                    color: '#64748B',
                                     font: { size: 10 },
-                                    callback: (val) => {
-                                        if (val >= 1000000) return (val / 1000000).toFixed(1) + 'M';
-                                        if (val >= 1000) return (val / 1000).toFixed(0) + 'k';
-                                        return val;
-                                    }
+                                    callback: (val) => _formatCompactAxisId(val, this.getMetricUnit(this.sisterDetailMetric))
                                 }
                             }
                         }
