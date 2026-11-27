@@ -1435,6 +1435,102 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertDontSee('data-sync-warning', false);
     }
 
+    public function test_sync_warning_and_today_sync_wait_until_1300_wib_like_dashboard(): void
+    {
+        $this->twoFleets(); // Data tersedia 1–2 Jun 2026.
+        \Illuminate\Support\Facades\Queue::fake();
+
+        try {
+            // 3 Jun 2026 pukul 08:30 WIB (sebelum 13:00): data hari ini belum diharapkan ada di API.
+            Carbon::setTestNow(Carbon::create(2026, 6, 3, 8, 30, 0, 'Asia/Jakarta'));
+
+            $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-03')->assertOk()
+                ->assertDontSee('data-sync-warning', false);
+            $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-03&end_date=2026-06-03')->assertOk()
+                ->assertDontSee('data-sync-warning', false);
+            $this->actingAs($this->user())->get('/report-analysis/data?start_date=2026-06-01&end_date=2026-06-03')->assertOk()
+                ->assertDontSee('data-sync-warning', false);
+
+            $checksHtml = $this->actingAs($this->user())->get('/report-analysis/checks?start_date=2026-06-01&end_date=2026-06-03')->assertOk()->getContent();
+            preg_match('#<details[^>]*data-coverage.*?</details>#s', $checksHtml, $coverageSection);
+            $this->assertStringNotContainsString('Belum di-sync:', $coverageSection[0]);
+            $this->assertStringContainsString('id="sync-to" name="to" value="2026-06-02"', $checksHtml);
+
+            // Sync manual untuk hari ini sebelum 13:00 WIB ditolak.
+            $this->actingAs($this->user())->post(route('report.analysis.sync-all'), [
+                'from' => '2026-06-03', 'to' => '2026-06-03',
+            ])->assertSessionHasErrors('to');
+
+            // 3 Jun 2026 pukul 13:00 WIB: hari ini mulai dianggap belum ter-sync tanpa menunggu perubahan data DB (cache cutoff bergeser).
+            Carbon::setTestNow(Carbon::create(2026, 6, 3, 13, 0, 0, 'Asia/Jakarta'));
+
+            $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-03')->assertOk()
+                ->assertSee('data-sync-warning', false)
+                ->assertSee('Data laporan belum ter-sync sampai 3 Jun 2026 (data terakhir tercatat: 2 Jun 2026).')
+                ->assertSee('Sync Sekarang (3 Jun 2026)');
+            $this->actingAs($this->user())->get('/report-analysis/data?start_date=2026-06-01&end_date=2026-06-03')->assertOk()
+                ->assertSee('data-sync-warning', false)
+                ->assertSee('Sync Sekarang (3 Jun 2026)');
+
+            $checksAfterHtml = $this->actingAs($this->user())->get('/report-analysis/checks?start_date=2026-06-01&end_date=2026-06-03')->assertOk()->getContent();
+            preg_match('#<details[^>]*data-coverage.*?</details>#s', $checksAfterHtml, $coverageAfter);
+            $this->assertStringContainsString('Belum di-sync: 3 Jun 2026 (1 hari).', $coverageAfter[0]);
+            $this->assertStringContainsString('id="sync-to" name="to" value="2026-06-03"', $checksAfterHtml);
+
+            // Sync manual untuk hari ini mulai pukul 13:00 WIB diizinkan.
+            $this->actingAs($this->user())->post(route('report.analysis.sync-all'), [
+                'from' => '2026-06-03', 'to' => '2026-06-03',
+            ])->assertRedirect()->assertSessionHasNoErrors();
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_sync_warning_before_1300_wib_still_warns_for_earlier_unsynced_days_only(): void
+    {
+        $this->twoFleets(); // Data tersedia 1–2 Jun 2026; 3 Jun belum di-sync.
+
+        try {
+            // 4 Jun 2026 pukul 09:00 WIB: 3 Jun harus diperingatkan, tetapi 4 Jun (hari ini) belum.
+            Carbon::setTestNow(Carbon::create(2026, 6, 4, 9, 0, 0, 'Asia/Jakarta'));
+
+            $this->actingAs($this->user())->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-04')->assertOk()
+                ->assertSee('data-sync-warning', false)
+                ->assertSee('Data laporan belum ter-sync sampai 3 Jun 2026 (data terakhir tercatat: 2 Jun 2026).')
+                ->assertSee('Belum di-sync: 3 Jun 2026 (1 hari).')
+                ->assertSee('Sync Sekarang (3 Jun 2026)')
+                ->assertDontSee('4 Jun 2026 (');
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_remembered_today_period_rolls_forward_to_new_day_while_historical_period_stays_fixed(): void
+    {
+        $this->twoFleets();
+
+        try {
+            // Kemarin (25 Nov 2026): user memilih preset 6 bulan + Fleet G (end_date = hari itu).
+            Carbon::setTestNow(Carbon::create(2026, 11, 25, 14, 0, 0, 'Asia/Jakarta'));
+            $this->actingAs($this->user())
+                ->get('/report-analysis?start_date=2026-05-26&end_date=2026-11-25&fleet=G')
+                ->assertOk();
+
+            // Hari ini (26 Nov 2026 pukul 13:30 WIB): membuka tab Kapal tanpa parameter otomatis menggeser ke 27 Mei – 26 Nov 2026.
+            Carbon::setTestNow(Carbon::create(2026, 11, 26, 13, 30, 0, 'Asia/Jakarta'));
+            $this->get('/report-analysis')
+                ->assertRedirect('/report-analysis?start_date=2026-05-27&end_date=2026-11-26&fleet=G');
+
+            // Sebaliknya, jika user memilih rentang historis (end_date bukan hari itu), pergantian hari tidak mengubahnya.
+            $this->get('/report-analysis?start_date=2026-06-01&end_date=2026-06-30&fleet=G')->assertOk();
+            Carbon::setTestNow(Carbon::create(2026, 11, 27, 13, 30, 0, 'Asia/Jakarta'));
+            $this->get('/report-analysis')
+                ->assertRedirect('/report-analysis?start_date=2026-06-01&end_date=2026-06-30&fleet=G');
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     /** Maret–Juni 2026: tiap bulan 5 hari Jakarta → Surabaya (M/E MFO 500 L) dan 5 hari Surabaya → Makassar (600 L); Juli hanya 2 hari. */
     private function fourMonthsTwoRoutes(): void
     {

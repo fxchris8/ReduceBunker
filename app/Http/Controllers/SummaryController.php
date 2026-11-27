@@ -6,6 +6,7 @@ use App\Models\Vessel;
 use App\Models\VesselConsumptionDaily;
 use App\Models\VesselSisterType;
 use App\Services\BunkerAnalysisService;
+use App\Services\ReportCoverage;
 use App\Services\UnifiedReportSync;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -175,7 +176,7 @@ class SummaryController extends Controller
             for ($d = $monthStart->copy(); $d->lte($checkEnd); $d->addDay()) {
                 $dStr = $d->toDateString();
                 if ($d->isToday()) {
-                    if ($nowJakarta->hour >= 13 && !isset($existingDates[$dStr])) {
+                    if ($nowJakarta->hour >= ReportCoverage::DAILY_SYNC_READY_HOUR && !isset($existingDates[$dStr])) {
                         $missingDates[] = $dStr;
                     }
                 } else {
@@ -1507,8 +1508,8 @@ class SummaryController extends Controller
         $targetDate = Carbon::createFromFormat('Y-m-d', $request->input('date'), 'Asia/Jakarta')->startOfDay();
         $nowJakarta = Carbon::now('Asia/Jakarta');
 
-        if ($targetDate->isToday() && $nowJakarta->hour < 13) {
-            return redirect()->back()->with('error', 'Sinkronisasi manual untuk hari ini baru dapat dilakukan setelah pukul 13:00 WIB.');
+        if ($targetDate->isToday() && $nowJakarta->hour < ReportCoverage::DAILY_SYNC_READY_HOUR) {
+            return redirect()->back()->with('error', sprintf('Sinkronisasi manual untuk hari ini baru dapat dilakukan setelah pukul %02d:00 WIB.', ReportCoverage::DAILY_SYNC_READY_HOUR));
         }
 
         try {

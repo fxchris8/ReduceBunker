@@ -36,7 +36,7 @@ class ReportAnalysisController extends Controller
     {
         // Diambil sekali (pull): bila pilihan itu kini gagal divalidasi, kunjungan berikutnya membuka halaman awal, bukan galat berulang.
         if ($request->query() === [] && ($remembered = $request->session()->pull('maritime.analysis'))) {
-            return redirect()->route('report.analysis', $remembered);
+            return redirect()->route('report.analysis', $this->refreshRememberedPeriod($remembered, today('Asia/Jakarta')));
         }
         // Parameter lama (scope, route_key) sengaja diabaikan: tautan lama tetap terbuka.
         [$start, $end, $vesselId] = $this->period($request);
@@ -56,7 +56,11 @@ class ReportAnalysisController extends Controller
         $period = $start->toDateString().'|'.$end->toDateString().'|'.$passages->dataVersion();
         $fleet = $vesselId ? [] : MaritimeCache::remember('maritime.fleet:'.$period, fn () => $passages->fleet($start, $end));
         $vessel = $vesselId ? MaritimeCache::remember('maritime.vessel:'.$vesselId.'|'.$period, fn () => $passages->forVessel($vesselId, $start, $end)) : null;
-        $syncNotice = MaritimeCache::remember('maritime.sync-notice:'.$period, fn () => app(ReportCoverage::class)->unsyncedNotice($start, $end));
+        $syncCutoff = ReportCoverage::latestExpectedDate()->toDateString();
+        $syncNotice = MaritimeCache::remember(
+            'maritime.sync-notice:'.$period.'|'.$syncCutoff,
+            fn () => app(ReportCoverage::class)->unsyncedNotice($start, $end)
+        );
         $syncRun = DB::table('maritime_sync_runs')->orderByDesc('created_at')->first();
         $simNormal = $vessel === null ? null : app(SpeedFuelSimulation::class)->normal($vessel['sea_rows']);
         // Rute simulasi: punya jarak dan BBM dari pelayaran lengkap, urut seperti tabel rute (tersering dulu).
@@ -69,7 +73,16 @@ class ReportAnalysisController extends Controller
         $currentBaseline = $vesselId ? FuelBaseline::where('vessel_id', $vesselId)->first() : null;
         $recommendedBaseline = $vessel !== null ? app(BaselineFromMaritimeAnalysis::class)->extractMetrics($vessel['headline'], $vessel['sea_rows'] ?? []) : null;
         // Hanya pilihan yang lolos validasi yang diingat; angka tetap dihitung ulang dari data setiap kali dibuka.
-        $request->session()->put('maritime.analysis', array_filter($request->only(self::REMEMBERED), fn ($value) => $value !== null && $value !== ''));
+        $remember = array_filter($request->only(self::REMEMBERED), fn ($value) => $value !== null && $value !== '');
+        if ($remember !== []) {
+            $todayStr = today('Asia/Jakarta')->toDateString();
+            if (($remember['end_date'] ?? null) === $todayStr) {
+                $remember['_end_was_today'] = $todayStr;
+            }
+            $request->session()->put('maritime.analysis', $remember);
+        } else {
+            $request->session()->forget('maritime.analysis');
+        }
 
         return view('report_analysis.index', [
             'start' => $start->toDateString(), 'end' => $end->toDateString(),
@@ -344,6 +357,41 @@ class ReportAnalysisController extends Controller
         return [$start, $end, \App\Services\MaritimeNames::vessel($filters['vessel_id'] ?? '') ?: null];
     }
 
+    /**
+     * Bila filter terakhir yang disimpan memakai end_date = "hari ini" di hari sebelumnya,
+     * geser rentangnya ke hari ini agar status sync dan cache harian tetap selaras dengan tab lain.
+     *
+     * @param  array<string, mixed>  $remembered
+     * @return array<string, mixed>
+     */
+    private function refreshRememberedPeriod(array $remembered, Carbon $today): array
+    {
+        $savedToday = $remembered['_end_was_today'] ?? null;
+        unset($remembered['_end_was_today']);
+
+        $todayStr = $today->toDateString();
+        if (! is_string($savedToday) || $savedToday === $todayStr || ($remembered['end_date'] ?? null) !== $savedToday) {
+            return $remembered;
+        }
+
+        $savedDay = Carbon::createFromFormat('!Y-m-d', $savedToday, 'Asia/Jakarta');
+        if (isset($remembered['start_date']) && is_string($remembered['start_date'])) {
+            $presetStarts = [
+                $savedDay->copy()->subMonthsNoOverflow(3)->addDay()->toDateString() => $today->copy()->subMonthsNoOverflow(3)->addDay()->toDateString(),
+                $savedDay->copy()->subMonthsNoOverflow(6)->addDay()->toDateString() => $today->copy()->subMonthsNoOverflow(6)->addDay()->toDateString(),
+                $savedDay->copy()->startOfYear()->toDateString() => $today->copy()->startOfYear()->toDateString(),
+                $savedDay->copy()->subYear()->addDay()->toDateString() => $today->copy()->subYear()->addDay()->toDateString(),
+                $savedDay->copy()->subYears(2)->addDay()->toDateString() => $today->copy()->subYears(2)->addDay()->toDateString(),
+            ];
+            if (isset($presetStarts[$remembered['start_date']])) {
+                $remembered['start_date'] = $presetStarts[$remembered['start_date']];
+            }
+        }
+        $remembered['end_date'] = $todayStr;
+
+        return $remembered;
+    }
+
     public function show(int $id, MaritimeReportService $service)
     {
         $detail = $service->voyageDetail($id);
@@ -367,11 +415,18 @@ class ReportAnalysisController extends Controller
             'from' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'to' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
         ]);
-        $today = today('Asia/Jakarta')->toDateString();
-        $from = $data['from'] ?? $today;
+        $nowJakarta = Carbon::now('Asia/Jakarta');
+        $today = $nowJakarta->toDateString();
+        $latestExpected = ReportCoverage::latestExpectedDate($nowJakarta)->toDateString();
+        $from = $data['from'] ?? $latestExpected;
         $to = $data['to'] ?? $from;
         if ($from > $to) {
             throw ValidationException::withMessages(['from' => 'Tanggal mulai harus sebelum tanggal selesai.']);
+        }
+        if ($to === $today && $nowJakarta->hour < ReportCoverage::DAILY_SYNC_READY_HOUR) {
+            throw ValidationException::withMessages([
+                'to' => sprintf('Sinkronisasi data untuk hari ini baru dapat dilakukan setelah pukul %02d:00 WIB.', ReportCoverage::DAILY_SYNC_READY_HOUR),
+            ]);
         }
         if (Carbon::parse($from)->diffInDays(Carbon::parse($to)) >= 30) {
             throw ValidationException::withMessages(['to' => 'Paling banyak 30 hari sekali tekan. Untuk rentang lebih panjang, pakai perintah console.']);
@@ -584,9 +639,10 @@ class ReportAnalysisController extends Controller
         $noticeStart = ! empty($filters['start_date'])
             ? Carbon::parse($filters['start_date'], 'Asia/Jakarta')->startOfDay()
             : $noticeEnd->copy()->subDays(29)->startOfDay();
+        $syncCutoff = ReportCoverage::latestExpectedDate()->toDateString();
         $syncNotice = $noticeStart->lte($noticeEnd)
             ? MaritimeCache::remember(
-                'maritime.sync-notice:'.$noticeStart->toDateString().'|'.$noticeEnd->toDateString().'|'.$version,
+                'maritime.sync-notice:'.$noticeStart->toDateString().'|'.$noticeEnd->toDateString().'|'.$version.'|'.$syncCutoff,
                 fn () => app(ReportCoverage::class)->unsyncedNotice($noticeStart, $noticeEnd)
             )
             : ['start_date' => $noticeStart->toDateString(), 'end_date' => $noticeEnd->toDateString(), 'days' => 0, 'latest_date' => null, 'unsynced_days' => 0, 'unsynced' => [], 'quick_sync' => null];

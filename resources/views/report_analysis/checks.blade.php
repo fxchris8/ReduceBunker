@@ -381,10 +381,14 @@
             </details>
 
             @can('admin-access')
+                @php
+                    $syncLatestExpected = \App\Services\ReportCoverage::latestExpectedDate();
+                    $syncTodayReady = \Carbon\Carbon::now('Asia/Jakarta')->hour >= \App\Services\ReportCoverage::DAILY_SYNC_READY_HOUR;
+                @endphp
                 <details id="sync-tools" class="rounded-lg border border-gray-200 bg-white" @if($syncRun && $syncRun->active_key) open @endif>
                     <summary class="{{ $sectionSummary }}">{!! $chevron !!}<h2 class="text-sm font-semibold text-gray-900">Perbarui Data Laporan</h2><span class="text-xs text-gray-500">Menarik laporan tiba, berangkat, At Sea, dan In Port dari server SPIL</span></summary>
                     <div class="border-t border-gray-200 px-5 pb-5 pt-4">
-                    <p class="text-xs text-gray-600">Menarik empat jenis laporan sekaligus (Arrival, Departure, At Sea, dan In Port). Maksimal 30 hari per penarikan.</p>
+                    <p class="text-xs text-gray-600">Menarik empat jenis laporan sekaligus (Arrival, Departure, At Sea, dan In Port). Maksimal 30 hari per penarikan.@if(!$syncTodayReady) Data hari ini baru dapat di-sync setelah pukul {{ sprintf('%02d:00', \App\Services\ReportCoverage::DAILY_SYNC_READY_HOUR) }} WIB.@endif</p>
                     <form method="POST" action="{{ route('report.analysis.sync-all') }}" class="mt-3 flex flex-wrap items-end gap-2">
                         @csrf
                         <label class="flex flex-col gap-1 text-xs font-medium text-gray-700">Periode
@@ -396,10 +400,10 @@
                             </select>
                         </label>
                         <label class="flex flex-col gap-1 text-xs font-medium text-gray-700">Dari
-                            <input type="date" id="sync-from" name="from" value="{{ today('Asia/Jakarta')->subDays(6)->toDateString() }}" required class="h-9 rounded-md border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900 focus:border-sky-600 focus:outline-none">
+                            <input type="date" id="sync-from" name="from" value="{{ $syncLatestExpected->copy()->subDays(6)->toDateString() }}" required class="h-9 rounded-md border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900 focus:border-sky-600 focus:outline-none">
                         </label>
                         <label class="flex flex-col gap-1 text-xs font-medium text-gray-700">Sampai
-                            <input type="date" id="sync-to" name="to" value="{{ today('Asia/Jakarta')->toDateString() }}" required class="h-9 rounded-md border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900 focus:border-sky-600 focus:outline-none">
+                            <input type="date" id="sync-to" name="to" value="{{ $syncLatestExpected->toDateString() }}" required class="h-9 rounded-md border border-gray-300 bg-white px-2.5 text-sm font-normal text-gray-900 focus:border-sky-600 focus:outline-none">
                         </label>
                         <button id="sync-submit" @disabled($syncRun && $syncRun->active_key) class="h-9 rounded-md bg-amber-500 px-4 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-50 transition-colors">Perbarui Semua Data</button>
                     </form>
@@ -530,7 +534,7 @@
     if (period) {
         period.addEventListener('change', function () {
             if (period.value === 'custom') return;
-            var to = '{{ today('Asia/Jakarta')->toDateString() }}';
+            var to = '{{ \App\Services\ReportCoverage::latestExpectedDate()->toDateString() }}';
             var from = new Date(to + 'T12:00:00Z');
             from.setUTCDate(from.getUTCDate() - (Number(period.value) - 1));
             fromInput.value = from.toISOString().slice(0, 10);
