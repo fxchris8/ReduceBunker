@@ -1,3 +1,384 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  --brand-600: #ce0e2d;
+  --brand-700: #b00b26;
+  --sidebar-width: 16rem;
+}
+
+html.sidebar-collapsed {
+  --sidebar-width: 4.5rem;
+}
+
+body {
+  accent-color: var(--brand-600);
+}
+
+@media (min-width: 768px) {
+  #app-sidebar {
+    width: var(--sidebar-width);
+  }
+
+  #app-shell {
+    margin-left: var(--sidebar-width);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html.sidebar-animated #app-sidebar {
+      transition: width 200ms ease;
+    }
+
+    html.sidebar-animated #app-shell {
+      transition: margin-left 200ms ease;
+    }
+  }
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-label {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-header {
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding-inline: 0.75rem;
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-brand-link {
+  width: auto;
+  justify-content: center;
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-nav {
+  padding-inline: 0.75rem;
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-footer {
+  padding-inline: 0.75rem;
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-link,
+html.sidebar-collapsed #app-sidebar .sidebar-logout {
+  justify-content: center;
+  padding-inline: 0;
+  border-radius: 0.5rem;
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-link[aria-current="page"] {
+  background-color: rgb(209 213 219 / 0.8);
+  color: #111827;
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-toggle-icon {
+  transform: rotate(180deg);
+}
+
+/* 1. Native <dialog> Modals: scroll containment, backdrop, top-layer animation */
+dialog.modern-dialog {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: min(100vw - 2rem, var(--dialog-max-width, 36rem));
+  width: 100%;
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  overflow: visible;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.modern-dialog {
+    transform: scale(0.96);
+  }
+}
+
+dialog.modern-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.modern-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.modern-dialog[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.modern-dialog[open]:where(:not([data-closing])) {
+    transform: scale(1);
+  }
+
+  @starting-style {
+    dialog.modern-dialog[open]:where(:not([data-closing])) {
+      transform: scale(0.96);
+    }
+  }
+}
+
+dialog.modern-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgb(0 0 0 / 0);
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.modern-dialog[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgb(0 0 0 / 0.5);
+}
+
+@starting-style {
+  dialog.modern-dialog[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgb(0 0 0 / 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.modern-dialog,
+  dialog.modern-dialog::backdrop {
+    transition-duration: 0.1s;
+  }
+}
+
+/* 2. Native [popover] Tooltips & Month Picker + CSS Anchor Positioning */
+@supports not selector(:popover-open) {
+  [popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+[popover].maritime-info-popover,
+[popover].modern-month-picker {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.15s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [popover].maritime-info-popover,
+  [popover].modern-month-picker {
+    transform: translateY(-4px);
+  }
+}
+
+[popover].maritime-info-popover:is(:popover-open, .\:popover-open),
+[popover].modern-month-picker:is(:popover-open, .\:popover-open) {
+  opacity: 1;
+}
+
+@starting-style {
+  [popover].maritime-info-popover:popover-open,
+  [popover].modern-month-picker:popover-open {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [popover].maritime-info-popover:is(:popover-open, .\:popover-open),
+  [popover].modern-month-picker:is(:popover-open, .\:popover-open) {
+    transform: translateY(0);
+  }
+
+  @starting-style {
+    [popover].maritime-info-popover:popover-open,
+    [popover].modern-month-picker:popover-open {
+      transform: translateY(-4px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [popover].maritime-info-popover,
+  [popover].modern-month-picker {
+    transition-duration: 0.08s;
+  }
+}
+
+/* Progressive enhancement: only override user-agent popover centering when position-area is supported (Chrome) */
+@supports (position-area: block-end) {
+  [popover].maritime-info-popover {
+    inset: auto;
+    margin: 0.375rem 0 0;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+
+  [popover].modern-month-picker {
+    inset: auto;
+    margin: 0.375rem 0 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+/* 3. Native <details> Accordion Smooth Disclosure (progressive enhancement) */
+#maritime-analysis details.modern-accordion::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+#maritime-analysis details.modern-accordion:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #maritime-analysis details.modern-accordion::details-content {
+    transition-property: block-size, content-visibility, display;
+    transition-duration: 0.25s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+/* 4. Global Alpine.js cloak & Maritime Report Analysis consolidated styles */
+[x-cloak] {
+  display: none !important;
+}
+
+main[aria-busy="true"] {
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main[aria-busy="true"] {
+    transition: none;
+  }
+}
+
+#maritime-analysis [id] {
+  scroll-margin-top: 6rem;
+}
+
+#maritime-analysis[data-page="checks"] [id] {
+  scroll-margin-top: 4.5rem;
+}
+
+#analysis-navigation a {
+  white-space: nowrap;
+}
+
+#maritime-analysis [data-tile] {
+  background: #f8fafc;
+  transition: all 0.15s ease;
+}
+
+#maritime-analysis [data-tile]:hover {
+  border-color: #94a3b8;
+}
+
+#maritime-analysis [data-tile][aria-pressed="true"] {
+  background: #ffffff;
+  border-color: var(--brand-600);
+  box-shadow: 0 0 0 1px var(--brand-600);
+}
+
+#maritime-analysis [data-view-toggle][aria-pressed="true"],
+#maritime-analysis [data-slip-toggle][aria-pressed="true"] {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+#maritime-analysis [data-issue-filter][aria-pressed="true"] {
+  background: var(--brand-600);
+  border-color: var(--brand-600);
+  color: #ffffff;
+}
+
+#maritime-analysis details[open] > summary .route-chevron {
+  transform: rotate(90deg);
+}
+
+/* Maritime SVG/HTML chart plot dimensions */
+#maritime-analysis .maritime-chart-wrap { position: relative; height: 344px; width: 100%; overflow: hidden; }
+#maritime-analysis .maritime-chart-plot { position: absolute; top: 3.5rem; bottom: 5.25rem; left: 3.5rem; right: 7rem; }
+#maritime-analysis .maritime-reefer-wrap { position: relative; height: 300px; width: 100%; overflow: hidden; }
+#maritime-analysis .maritime-reefer-plot { position: absolute; top: 2rem; bottom: 3.5rem; left: 3.5rem; right: 1.5rem; }
+#maritime-analysis .maritime-speed-wrap { position: relative; height: 244px; width: 100%; overflow: hidden; }
+#maritime-analysis .maritime-speed-plot { position: absolute; top: 3rem; bottom: 3.5rem; left: 1rem; right: 1rem; display: flex; border-bottom: 1px solid #d1d5db; }
+#maritime-analysis .maritime-trip-wrap { position: relative; height: 304px; width: 100%; overflow: hidden; }
+#maritime-analysis .maritime-trip-plot { position: absolute; top: 2.5rem; bottom: 3rem; left: 3.5rem; right: 2.5rem; }
+
+@media (max-width: 639px) {
+  #maritime-analysis .maritime-chart-plot {
+    right: 1rem;
+  }
+}
+
+/* Coverage bar & expandable source tables (checks & data pages) */
+.coverage-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+  background: #dc2626;
+}
+
+.coverage-bar i.unsynced {
+  background: #fcd34d;
+}
+
+#maritime-analysis [data-source-table] [hidden] {
+  display: none !important;
+}
+
+#maritime-analysis [data-loading-note] {
+  display: none;
+}
+
+main[aria-busy="true"] #maritime-analysis [data-loading-note] {
+  display: inline-flex;
+}
+
+#maritime-analysis [data-source-toggle][aria-expanded="true"] {
+  color: var(--brand-700);
+}
+
+#maritime-analysis[data-page="checks"] [data-source-toggle][aria-expanded="true"] {
+  border-color: var(--brand-600);
+}
+
+#maritime-analysis [data-source-toggle][aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+#maritime-analysis[data-page="checks"] [data-source-toggle][aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+#maritime-analysis tr:has(> td > [data-source-toggle][aria-expanded="true"]) {
+  background: #f8fafc;
+}
+
+@media (forced-colors: active) {
+  #maritime-analysis [data-tile][aria-pressed="true"],
+  #maritime-analysis [data-issue-filter][aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

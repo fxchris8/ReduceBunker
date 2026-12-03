@@ -1,141 +1,60 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>Login SSO</title>
     <link rel="icon" href="{{ asset('images/logo.svg') }}">
-    <style>
-        :root {
-            color-scheme: light;
-            --bg: #f4efe6;
-            --panel: #fffaf2;
-            --accent: #0f4c5c;
-            --accent-strong: #07323d;
-            --text: #1b1b18;
-            --muted: #6a645b;
-            --danger-bg: #fde8e8;
-            --danger-text: #8a1c1c;
-        }
-
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            margin: 0;
-            min-height: 100vh;
-            display: grid;
-            place-items: center;
-            background:
-                radial-gradient(circle at top left, rgba(15, 76, 92, 0.14), transparent 35%),
-                linear-gradient(135deg, #f4efe6, #efe7d7);
-            color: var(--text);
-            font-family: Georgia, "Times New Roman", serif;
-            padding: 24px;
-        }
-
-        .card {
-            width: min(100%, 440px);
-            background: var(--panel);
-            border: 1px solid rgba(15, 76, 92, 0.12);
-            border-radius: 20px;
-            padding: 32px;
-            box-shadow: 0 20px 60px rgba(27, 27, 24, 0.12);
-        }
-
-        h1 {
-            margin: 0 0 12px;
-            font-size: 2rem;
-        }
-
-        p {
-            margin: 0;
-            color: var(--muted);
-            line-height: 1.6;
-        }
-
-        .error {
-            margin: 20px 0 0;
-            padding: 14px 16px;
-            border-radius: 12px;
-            background: var(--danger-bg);
-            color: var(--danger-text);
-            font-size: 0.95rem;
-        }
-
-        .actions {
-            margin-top: 28px;
-            display: flex;
-            gap: 12px;
-            flex-wrap: wrap;
-        }
-
-        .button {
-            appearance: none;
-            border: none;
-            border-radius: 999px;
-            padding: 14px 22px;
-            font-size: 1rem;
-            cursor: pointer;
-            text-decoration: none;
-            transition: transform 120ms ease, background 120ms ease;
-        }
-
-        .button-primary {
-            background: var(--accent);
-            color: #fff;
-        }
-
-        .button-secondary {
-            background: rgba(15, 76, 92, 0.08);
-            color: var(--accent-strong);
-        }
-
-        .button:hover {
-            transform: translateY(-1px);
-        }
-
-        .meta {
-            margin-top: 22px;
-            font-size: 0.9rem;
-            color: var(--muted);
-        }
-    </style>
+    <link rel="stylesheet" href="{{ asset('css/tailwind.css') }}?v={{ filemtime(public_path('css/tailwind.css')) }}">
 </head>
-<body>
-    <main class="card">
-        <h1>Masuk ke Bunker Dashboard</h1>
-        <p>
+<body class="grid min-h-screen place-items-center bg-gradient-to-br from-slate-50 via-brand-50/40 to-slate-100 p-6 text-slate-900">
+    <main class="w-full max-w-[440px] rounded-2xl border border-brand-200/70 border-t-4 border-t-brand-600 bg-white p-8 shadow-xl shadow-slate-900/5">
+        <div class="mb-5 flex items-center gap-3">
+            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-brand-100 bg-brand-50 p-1.5">
+                <img src="{{ asset('images/spil_logo.svg') }}" alt="Logo SPIL" width="30" height="30" class="h-7 w-7 object-contain">
+            </div>
+            <div class="min-w-0">
+                <span class="block truncate text-sm font-bold text-slate-900">SPIL Fleet Portal</span>
+                <span class="block truncate text-xs text-slate-500">Bunker &amp; Maritime</span>
+            </div>
+        </div>
+
+        <h1 class="mb-2.5 text-2xl font-bold text-slate-900">Masuk ke Bunker Dashboard</h1>
+        <p class="text-sm leading-relaxed text-slate-500">
             Aplikasi ini menggunakan Single Sign-On portal perusahaan. Gunakan akun SSO Anda untuk membuka dashboard.
         </p>
 
         @if ($ssoError)
-            <div class="error">{{ $ssoError }}</div>
+            <div role="alert" class="mt-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                {{ $ssoError }}
+            </div>
         @endif
 
-        <div class="actions">
-            <a class="button button-primary" href="{{ route('sso.redirect', ['client_id' => $clientId]) }}">
+        <div class="mt-6 flex flex-wrap gap-3">
+            <a href="{{ route('sso.redirect', ['client_id' => $clientId]) }}"
+               class="inline-flex items-center justify-center rounded-full bg-brand-600 px-5 py-3 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
                 Login dengan SSO
             </a>
 
             @if ($devBypassEnabled)
                 <form method="POST" action="{{ route('sso.dev-bypass') }}">
                     @csrf
-                    <button class="button button-secondary" type="submit">
+                    <button type="submit"
+                            class="inline-flex items-center justify-center rounded-full border border-brand-200 bg-brand-50 px-5 py-3 text-sm font-semibold text-brand-800 transition hover:-translate-y-0.5 hover:bg-brand-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
                         Masuk mode local dev
                     </button>
                 </form>
             @endif
         </div>
 
-        <p class="meta">
-            Client ID terdaftar: <strong>{{ $clientId ?: 'belum dikonfigurasi' }}</strong>
+        <p class="mt-5 text-xs text-slate-500">
+            Client ID terdaftar: <strong class="font-semibold text-slate-700">{{ $clientId ?: 'belum dikonfigurasi' }}</strong>
         </p>
 
         @if ($devBypassEnabled)
-            <p class="meta">
-                Bypass local aktif hanya untuk environment <strong>local</strong>.
+            <p class="mt-2 text-xs text-slate-500">
+                Bypass local aktif hanya untuk environment <strong class="font-semibold text-slate-700">local</strong>.
             </p>
         @endif
     </main>
