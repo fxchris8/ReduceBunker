@@ -989,7 +989,9 @@ class MaritimeAnalysisPageTest extends TestCase
         $url = '/report-analysis?vessel_id=FIX&'.self::HALF_YEAR;
         $queries = function (callable $request): int {
             $count = 0;
-            DB::listen(function () use (&$count) { $count++; });
+            DB::listen(function () use (&$count) {
+                $count++;
+            });
             $request();
             DB::flushQueryLog();
 
@@ -1376,7 +1378,7 @@ class MaritimeAnalysisPageTest extends TestCase
         preg_match_all('#data-speed-preset="([0-9.]+)"#', $html, $presets);
         $this->assertSame(['8.1', '9.1', '10.05', '11.1', '12.1'], $presets[1]);
         $this->assertMatchesRegularExpression('#data-speed-preset="9.1" aria-current="true"#', $html);
-        $this->assertMatchesRegularExpression('#<tr class="[^"]*bg-blue-50[^"]*">\s*<td[^>]*>9,1 knot</td>#', $html);
+        $this->assertMatchesRegularExpression('#<tr class="[^"]*bg-brand-50[^"]*">\s*<td[^>]*>9,1 knot</td>#', $html);
     }
 
     public function test_home_and_data_pages_warn_when_period_has_unsynced_dates_and_hide_when_complete(): void
@@ -1624,7 +1626,9 @@ class MaritimeAnalysisPageTest extends TestCase
             $this->fixtureVessel($id, $name);
         }
         foreach (range(1, 22) as $d) {
-            [$hours, $litres] = match (true) { $d <= 15 => [24, 8100], $d <= 18 => [23, 7762], $d <= 20 => [21, 7052], default => [6, 2000] };
+            [$hours, $litres] = match (true) {
+                $d <= 15 => [24, 8100], $d <= 18 => [23, 7762], $d <= 20 => [21, 7052], default => [6, 2000]
+            };
             // Kecepatan berganti 8 / 9,5 / 11 knot, jadi BBM per NM tidak tetap: polanya per jam, bukan per NM.
             $speed = [8, 9.5, 11][$d % 3];
             $this->day('FIX', sprintf('2026-06-%02d', $d), ['me_mfo' => $litres, 'steam_time' => $hours, 'ship_speed' => $speed, 'steam_dist' => $hours * $speed,

@@ -1,193 +1,132 @@
 @extends('layouts.app')
 
-@section('title', 'Baseline Analysis')
+@section('title', 'Baseline Analysis Detail')
 
 @section('loader')
-<div id="loader" class="fixed inset-0 bg-white bg-opacity-90 flex flex-col items-center justify-center z-50 hidden">
-    <div class="w-16 h-16 border-4 border-gray-300 border-t-red-300 rounded-full animate-spin"></div>
-    <p class="mt-4 text-red-600 font-semibold">Loading...</p>
-</div>
+    <div id="loader" class="fixed inset-0 z-50 flex hidden flex-col items-center justify-center bg-white/90">
+        <div class="h-16 w-16 animate-spin rounded-full border-4 border-gray-300 border-t-brand-600"></div>
+        <p class="mt-4 font-semibold text-brand-600">Loading...</p>
+    </div>
 @endsection
 
 @section('content')
+<x-page-card
+    id="baseline-analysis-detail-page"
+    :data-detail-url-template="route('baseline-analysis.detail', ['vessel' => '__VESSEL__'])"
+    :data-selected-vessel="$selectedVessel ?? ''"
+    title="Baseline Analysis Detail"
+    :subtitle="isset($selectedVessel) ? 'Kurva SFOC & estimasi konsumsi · Kapal ' . $selectedVessel : 'Kurva SFOC & estimasi konsumsi'">
+    <x-slot:actions>
+        <a href="{{ route('baseline-analysis.index') }}"
+           class="rounded-md bg-gray-200 px-3.5 py-2 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-300">
+            &larr; Back to List
+        </a>
+    </x-slot:actions>
 
-<div class="container mx-auto py-6 px-4">
-    <div class="bg-white rounded-lg shadow-md">
-        <div class="bg-gray-50 px-4 py-4 border-b">
-            <div class="flex justify-between items-center"><h1 class="text-xl font-bold">Baseline Analysis Detail</h1><a href="{{ route('baseline-analysis.index') }}" class="px-4 py-2 bg-gray-200 text-gray-700 rounded hover:bg-gray-300 transition duration-150 ease-in-out">Back to List</a></div>
-        </div>
+    <x-flash-alerts :error="$error ?? null" class="mb-4" />
 
-        <div class="border rounded-md p-6">
-            @if(isset($error))
-                <div class="bg-red-100 text-red-600 p-3 rounded mb-4">
-                    {{ $error }}
+    @isset($vessels)
+        <div class="space-y-6">
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                    <label for="vessel" class="mb-1.5 block text-xs font-medium text-gray-700">Pilih Vessel:</label>
+                    <select id="vessel" name="vessel"
+                            class="block w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-700 shadow-sm transition focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600">
+                        @foreach($vessels as $vessel)
+                            <option value="{{ $vessel }}" @selected($vessel === $selectedVessel)>
+                                {{ $vessel }}
+                            </option>
+                        @endforeach
+                    </select>
                 </div>
-            @endif
 
-            <div class="px-4 py-2 rounded-md text-lg">
-                @isset($vessels)
-                    <div>
-                        <label for="vessel" class="block text-sm font-medium text-gray-700 mb-2">Pilih Vessel:</label>
-                        <select id="vessel" name="vessel"
-                            class="block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-red-600 transition duration-150 ease-in-out"
-                            onchange="location.href='/baseline-analysis/' + this.value + '?density={{ $density }}'">
-                            @foreach($vessels as $vessel)
-                                <option value="{{ $vessel }}" {{ $vessel === $selectedVessel ? 'selected' : '' }}>
-                                    {{ $vessel }}
-                                </option>
-                            @endforeach
-                        </select>
+                <div>
+                    <label for="density" class="mb-1.5 block text-xs font-medium text-gray-700">Masukkan Density (g/L):</label>
+                    <input type="number" step="any" name="density" id="density"
+                           value="{{ $density }}"
+                           class="block w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-700 shadow-sm transition focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600">
+                </div>
+            </div>
 
-                        <div class="mt-6">
-                            <label for="density" class="block text-sm font-medium text-gray-700 mb-2">Masukkan Density (g/L):</label>
-                            <input type="number" step="any" name="density" id="density"
-                                value="{{ $density }}"
-                                class="block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-red-600 transition duration-150 ease-in-out"
-                                onchange="location.href='{{ route('baseline-analysis.detail', ['vessel' => $selectedVessel]) }}?density=' + this.value + '&power_kw={{ $power_kw }}&steam_time={{ $steam_time }}'">
-                        </div>
+            <div>
+                <h2 class="mb-4 text-base font-semibold text-gray-900">Grafik Kurva</h2>
+                <div class="flex flex-wrap gap-6">
+                    <div class="min-w-[300px] flex-1">
+                        <h3 class="mb-2 text-sm font-semibold text-gray-700">Grafik BHP</h3>
+                        <canvas id="grafikKurvaBHP" height="100"></canvas>
                     </div>
-
-                    <div class="mt-8">
-                        <h2 class="text-lg font-semibold mb-4">Grafik Kurva</h2>
-                        <div class="flex flex-wrap gap-6">
-                            <div class="flex-1 min-w-[300px]">
-                                <h3 class="text-md font-semibold mb-2">Grafik BHP</h3>
-                                <canvas id="grafikKurvaBHP" height="100"></canvas>
-                            </div>
-                            <div class="flex-1 min-w-[300px]">
-                                <h3 class="text-md font-semibold mb-2">Grafik kW</h3>
-                                <canvas id="grafikKurvaKW" height="100"></canvas>
-                            </div>
-                        </div>
+                    <div class="min-w-[300px] flex-1">
+                        <h3 class="mb-2 text-sm font-semibold text-gray-700">Grafik kW</h3>
+                        <canvas id="grafikKurvaKW" height="100"></canvas>
                     </div>
+                </div>
+            </div>
 
-                    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-                    <script>
-                        const ctx = document.getElementById('grafikKurvaBHP').getContext('2d');
-                        const dataPoints = @json($grafikData_bhp);
+            <div class="rounded-lg border border-gray-200 bg-gray-50 p-4">
+                <h3 class="text-sm font-bold text-gray-900">
+                    Persamaan Kurva kW: <span class="text-brand-700">{{ $labelKurva_kw }}</span>
+                </h3>
+            </div>
 
-                        const chart = new Chart(ctx, {
-                            type: 'line',
-                            data: {
-                                datasets: [{
-                                    label: @json($labelKurva_bhp),
-                                    data: dataPoints,
-                                    borderColor: 'rgba(255, 99, 132, 1)',
-                                    backgroundColor: 'rgba(255, 99, 132, 0.2)',
-                                    fill: false,
-                                    tension: 0.1,
-                                    pointRadius: 0
-                                }]
-                            },
-                            options: {
-                                scales: {
-                                    x: {
-                                        min: {{ $ori_x_min }}, 
-                                        max: {{ $ori_x_max }}, 
-                                        type: 'linear',
-                                        title: {
-                                            display: true,
-                                            text: 'BHP'
-                                        }
-                                    },
-                                    y: {
-                                        min: {{ $ori_y_min }}, 
-                                        max: {{ $ori_y_max }}, 
-                                        title: {
-                                            display: true,
-                                            text: 'g/BHP/hr'
-                                        }
-                                    }
-                                },
-                                plugins: {
-                                    legend: {
-                                        display: true
-                                    }
-                                }
-                            }
-                        });
-                    </script>
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                    <label for="power_kw" class="mb-1.5 block text-xs font-medium text-gray-700">Power (kW):</label>
+                    <input type="number" step="any" name="power_kw" id="power_kw"
+                           value="{{ $power_kw }}"
+                           class="block w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-700 shadow-sm transition focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600">
+                </div>
 
-                    <script>
-                        const ctxKW = document.getElementById('grafikKurvaKW').getContext('2d');
-                        const dataPointsKW = @json($grafikData_kw);
+                <div>
+                    <label for="steam_time" class="mb-1.5 block text-xs font-medium text-gray-700">Steam Time (hr):</label>
+                    <input type="number" step="any" name="steam_time" id="steam_time"
+                           value="{{ $steam_time }}"
+                           class="block w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-sm text-gray-700 shadow-sm transition focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600">
+                </div>
+            </div>
 
-                        const chartKW = new Chart(ctxKW, {
-                            type: 'line',
-                            data: {
-                                datasets: [{
-                                    label: @json($labelKurva_kw),
-                                    data: dataPointsKW,
-                                    borderColor: 'rgba(54, 162, 235, 1)',
-                                    backgroundColor: 'rgba(54, 162, 235, 0.2)',
-                                    fill: false,
-                                    tension: 0.1,
-                                    pointRadius: 0
-                                }]
-                            },
-                            options: {
-                                scales: {
-                                    x: {
-                                        min: {{ $convert_x_min }}, 
-                                        max: {{ $convert_x_max }}, 
-                                        type: 'linear',
-                                        title: {
-                                            display: true,
-                                            text: 'kW'
-                                        }
-                                    },
-                                    y: {
-                                        min: {{ $convert_y_min }}, 
-                                        max: {{ $convert_y_max }}, 
-                                        title: {
-                                            display: true,
-                                            text: 'L/kW/hr'
-                                        }
-                                    }
-                                },
-                                plugins: {
-                                    legend: {
-                                        display: true
-                                    }
-                                }
-                            }
-                        });
-                    </script>
-
-                    <div class="flex space-x-4 mt-6 mb-4 font-bold">
-                        <h3 class="text-lg">Persamaan Kurva kW: <span class="text-red-800">{{ $labelKurva_kw }}</span></h3>
-                    </div>
-
-                    <div>
-                        <div class="mt-6">
-                            <label for="power_kw" class="block text-sm font-medium text-gray-700 mb-2">Power (kW):</label>
-                            <input type="number" step="any" name="power_kw" id="power_kw"
-                                value="{{ $power_kw }}"
-                                class="block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-red-600 transition duration-150 ease-in-out"
-                                onchange="location.href='{{ route('baseline-analysis.detail', ['vessel' => $selectedVessel]) }}?density=' + document.getElementById('density').value + '&power_kw=' + this.value + '&steam_time=' + document.getElementById('steam_time').value">
-                        </div>
-
-                        <div class="mt-6">
-                            <label for="steam_time" class="block text-sm font-medium text-gray-700 mb-2">Steam Time (hr):</label>
-                            <input type="number" step="any" name="steam_time" id="steam_time"
-                                value="{{ $steam_time }}"
-                                class="block w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-red-600 transition duration-150 ease-in-out"
-                                onchange="location.href='{{ route('baseline-analysis.detail', ['vessel' => $selectedVessel]) }}?density=' + document.getElementById('density').value + '&power_kw=' + document.getElementById('power_kw').value + '&steam_time=' + this.value">
-                        </div>
-
-                        <div class="flex space-x-4 mt-6 mb-4 font-bold">
-                            <h3 class="text-lg">SFOC: <span class="text-red-800">{{ $sfoc_kw }}</span> L/kW/hr</h3>
-                        </div>
-
-                        <div class="flex space-x-4 mb-4 font-bold   ">
-                            <h3 class="text-lg">Baseline Konsumsi: <span class="text-red-800">{{ $konsumsi }}</span> L</h1>
-                        </div>
-                    </div>
-                @endisset
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div class="rounded-lg border border-gray-200 bg-gray-50 p-4">
+                    <span class="text-xs font-semibold uppercase tracking-wide text-gray-500">SFOC</span>
+                    <p class="mt-1 text-xl font-bold tabular-nums text-brand-700">{{ $sfoc_kw }} <span class="text-xs font-normal text-gray-500">L/kW/hr</span></p>
+                </div>
+                <div class="rounded-lg border border-gray-200 bg-gray-50 p-4">
+                    <span class="text-xs font-semibold uppercase tracking-wide text-gray-500">Baseline Konsumsi</span>
+                    <p class="mt-1 text-xl font-bold tabular-nums text-brand-700">{{ $konsumsi }} <span class="text-xs font-normal text-gray-500">L</span></p>
+                </div>
             </div>
         </div>
-    </div>
-</div>
 
-
+        @php
+            $toFloat = static fn (mixed $value): ?float => is_numeric($value) ? (float) $value : null;
+            $chartConfig = [
+                'bhp' => [
+                    'label' => $labelKurva_bhp,
+                    'data' => is_array($grafikData_bhp) ? $grafikData_bhp : [],
+                    'xMin' => $toFloat($ori_x_min),
+                    'xMax' => $toFloat($ori_x_max),
+                    'yMin' => $toFloat($ori_y_min),
+                    'yMax' => $toFloat($ori_y_max),
+                ],
+                'kw' => [
+                    'label' => $labelKurva_kw,
+                    'data' => is_array($grafikData_kw) ? $grafikData_kw : [],
+                    'xMin' => $toFloat($convert_x_min),
+                    'xMax' => $toFloat($convert_x_max),
+                    'yMin' => $toFloat($convert_y_min),
+                    'yMax' => $toFloat($convert_y_max),
+                ],
+            ];
+        @endphp
+        <script type="application/json" id="baseline-detail-config">@json($chartConfig)</script>
+    @endisset
+</x-page-card>
 @endsection
+
+@push('scripts')
+    <script defer
+            src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
+            integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC"
+            crossorigin="anonymous"
+            referrerpolicy="no-referrer"></script>
+    <script defer src="{{ asset('js/baseline-analysis.js') }}?v={{ @filemtime(public_path('js/baseline-analysis.js')) }}"></script>
+@endpush
