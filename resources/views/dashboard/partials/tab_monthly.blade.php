@@ -176,7 +176,7 @@
                                     Januari – {{ $reportMonthLabel }} ·
                                     <button type="button"
                                             @click="openYtdVesselModal()"
-                                            class="font-medium text-sky-600 hover:underline focus:outline-none">
+                                            class="font-medium text-brand-600 hover:underline focus:outline-none">
                                         <span x-text="getCurrentMonthVesselCount()"></span> kapal aktif
                                     </button><span x-show="getCurrentMonthCutoffLabel()" x-text="' (' + getCurrentMonthCutoffLabel() + ')'"></span>
                                 </p>
@@ -224,7 +224,7 @@
                                     <button type="button"
                                             @click="ytdOpenMenu = (ytdOpenMenu === 'detail' ? null : 'detail')"
                                             :class="isYtdDetailActive()
-                                                ? 'border-sky-600 bg-sky-600 text-white font-semibold'
+                                                ? 'border-brand-600 bg-brand-600 text-white font-semibold'
                                                 : 'border-gray-200 bg-white text-slate-700 hover:bg-gray-50 font-medium'"
                                             class="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors">
                                         <span x-text="isYtdDetailActive() ? 'Detail: ' + getYtdMetricConfig(ytdMetric).label : 'Detail Komponen'"></span>
@@ -238,7 +238,7 @@
                                             <template x-for="opt in ytdDetailMfoMetrics" :key="opt.key">
                                                 <button type="button"
                                                         @click="setYtdMetric(opt.key); ytdOpenMenu = null"
-                                                        :class="ytdMetric === opt.key ? 'bg-sky-50 text-sky-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
+                                                        :class="ytdMetric === opt.key ? 'bg-brand-50 text-brand-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
                                                         class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors">
                                                     <span x-text="opt.label"></span>
                                                     <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: opt.color }"></span>
@@ -251,7 +251,7 @@
                                             <template x-for="opt in ytdDetailHsdMetrics" :key="opt.key">
                                                 <button type="button"
                                                         @click="setYtdMetric(opt.key); ytdOpenMenu = null"
-                                                        :class="ytdMetric === opt.key ? 'bg-sky-50 text-sky-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
+                                                        :class="ytdMetric === opt.key ? 'bg-brand-50 text-brand-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
                                                         class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors">
                                                     <span x-text="opt.label"></span>
                                                     <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: opt.color }"></span>
@@ -266,7 +266,7 @@
                                     <button type="button"
                                             @click="ytdOpenMenu = (ytdOpenMenu === 'avg' ? null : 'avg')"
                                             :class="isYtdRateActive()
-                                                ? 'border-sky-600 bg-sky-600 text-white font-semibold'
+                                                ? 'border-brand-600 bg-brand-600 text-white font-semibold'
                                                 : 'border-gray-200 bg-white text-slate-700 hover:bg-gray-50 font-medium'"
                                             class="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors">
                                         <span x-text="isYtdRateActive() ? getYtdMetricConfig(ytdMetric).label : 'Rata-rata'"></span>
@@ -279,7 +279,7 @@
                                         <template x-for="opt in ytdRateMetrics" :key="opt.key">
                                             <button type="button"
                                                     @click="setYtdMetric(opt.key); ytdOpenMenu = null"
-                                                    :class="ytdMetric === opt.key ? 'bg-sky-50 text-sky-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
+                                                    :class="ytdMetric === opt.key ? 'bg-brand-50 text-brand-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
                                                     class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors">
                                                 <span x-text="opt.label"></span>
                                                 <span class="text-[10px] text-gray-400" x-text="opt.unit"></span>
@@ -334,7 +334,7 @@
                                     <button type="button"
                                             @click.stop="topVesselMenuOpen = !topVesselMenuOpen"
                                             :class="isTopVesselRateActive()
-                                                ? 'border-sky-600 bg-sky-600 text-white font-semibold'
+                                                ? 'border-brand-600 bg-brand-600 text-white font-semibold'
                                                 : 'border-gray-200 bg-white text-slate-700 hover:bg-gray-50 font-medium'"
                                             class="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors">
                                         <span x-text="isTopVesselRateActive() ? getTopVesselMetricConfig(topVesselFuel).label : 'Rata-rata'"></span>
@@ -347,7 +347,7 @@
                                         <template x-for="opt in topVesselRateMetrics" :key="opt.key">
                                             <button type="button"
                                                     @click.stop="setTopVesselFuel(opt.key)"
-                                                    :class="topVesselFuel === opt.key ? 'bg-sky-50 text-sky-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
+                                                    :class="topVesselFuel === opt.key ? 'bg-brand-50 text-brand-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
                                                     class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors">
                                                 <span x-text="opt.label"></span>
                                                 <span class="text-[10px] text-gray-400" x-text="opt.unit"></span>
@@ -383,7 +383,7 @@
                         </p>
                     </div>
                     <div class="flex items-center gap-2">
-                        <input type="text" x-model="search" placeholder="Cari Vessel ID atau nama..." class="w-60 border border-gray-300 rounded-md px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600">
+                        <input type="text" x-model="search" placeholder="Cari Vessel ID atau nama..." class="w-60 border border-gray-300 rounded-md px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-brand-600 focus:border-brand-600">
                     </div>
                 </div>
 
@@ -413,7 +413,7 @@
                                     <tr x-show="search === '' || '{{ addslashes($searchHaystack) }}'.includes(search.toLowerCase())" class="hover:bg-gray-50 transition-colors">
                                         <td class="whitespace-nowrap px-4 py-3 cursor-pointer group"
                                             @click="openDailyModal('{{ $consumption->vessel_id }}')">
-                                            <div class="font-semibold text-gray-900 group-hover:text-blue-600 group-hover:underline">{{ $consumption->vessel_id }}</div>
+                                            <div class="font-semibold text-gray-900 group-hover:text-brand-700 group-hover:underline">{{ $consumption->vessel_id }}</div>
                                             @if($vName && strtoupper($vName) !== $vKey)
                                                 <div class="text-xs text-gray-500">{{ $vName }}</div>
                                             @endif
@@ -421,14 +421,14 @@
                                         @foreach($columns as $column => $label)
                                             <td id="cell-{{ $consumption->vessel_id }}-{{ $column }}"
                                                 @click="openDailyModal('{{ $consumption->vessel_id }}')"
-                                                class="whitespace-nowrap px-4 py-3 text-right tabular-nums cursor-pointer hover:bg-blue-50 hover:text-blue-700 font-medium transition-colors">
+                                                class="whitespace-nowrap px-4 py-3 text-right tabular-nums cursor-pointer hover:bg-brand-50 hover:text-brand-700 font-medium transition-colors">
                                                 <span x-text="formatNumber(@js($consumption->{$column}))"></span>
                                             </td>
                                         @endforeach
                                     </tr>
                                 @endforeach
                             </tbody>
-                            <tfoot class="bg-blue-50 font-semibold text-gray-800 border-t border-gray-200">
+                            <tfoot class="bg-brand-50/70 font-semibold text-gray-800 border-t border-brand-200">
                                 <tr>
                                     <th scope="row" class="whitespace-nowrap px-4 py-3 text-left">Total</th>
                                     @foreach($columns as $column => $label)

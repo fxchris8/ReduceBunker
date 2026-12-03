@@ -26,7 +26,7 @@
             </div>
 
             <!-- Modal Body -->
-            <div class="p-6 overflow-y-auto overflow-x-hidden flex-1 relative bg-white" x-ref="modalBody" @scroll="handleModalScroll($event)">
+            <div class="p-6 overflow-y-auto overflow-x-hidden flex-1 relative bg-white" x-ref="modalBody">
                 <!-- Skeleton Loading State -->
                 <div x-show="loading" class="space-y-6 animate-pulse">
                     <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -323,11 +323,20 @@
                         </div>
                     </div>
 
+                    <!-- Inline Edit Error Message -->
+                    <div x-show="editError" x-cloak role="alert"
+                         class="mb-4 p-3 bg-red-50 border border-red-200 text-red-800 text-xs rounded-lg flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <i class="fas fa-exclamation-circle text-red-600 text-sm" aria-hidden="true"></i>
+                            <span x-text="editError" class="font-medium"></span>
+                        </div>
+                        <button type="button" @click="editError = ''" class="text-red-600 hover:text-red-800 font-bold px-1 text-base leading-none" aria-label="Tutup pesan error">&times;</button>
+                    </div>
+
                     <!-- Daily Breakdown Table (Unified All Fuels + Work Logs) -->
-                    <div x-show="dailyRows.length > 0" x-ref="tableWrapper" class="overflow-x-auto rounded-lg border border-gray-200 bg-white">
+                    <div x-show="dailyRows.length > 0" x-ref="tableWrapper" class="max-h-[58vh] overflow-auto rounded-lg border border-gray-200 bg-white">
                         <table class="min-w-full divide-y divide-gray-200 text-sm">
-                            <thead :style="tableHeaderTranslateY > 0 ? 'transform: translateY(' + tableHeaderTranslateY + 'px); z-index: 20; position: relative;' : ''"
-                                   class="bg-gray-100 font-semibold uppercase tracking-wider text-gray-700 text-xs">
+                            <thead class="sticky top-0 z-20 bg-gray-100 font-semibold uppercase tracking-wider text-gray-700 text-xs">
                                 <tr class="border-b border-gray-300">
                                     <th scope="col" class="bg-gray-100 px-3 py-3 text-center w-10 border-b border-gray-300">No</th>
                                     <th scope="col" class="bg-gray-100 px-3 py-3 text-left whitespace-nowrap border-b border-gray-300">Tanggal</th>
@@ -371,7 +380,7 @@
                                             </template>
                                             <template x-if="editingRowKey === getRowKey(row)">
                                                 <input type="number" step="any" min="0" x-model.number="editRowForm.me_mfo"
-                                                       class="w-20 text-right px-2 py-1 text-xs border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 bg-white">
+                                                       class="w-20 text-right px-2 py-1 text-xs border border-gray-300 rounded focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 bg-white">
                                             </template>
                                         </td>
 
@@ -382,7 +391,7 @@
                                             </template>
                                             <template x-if="editingRowKey === getRowKey(row)">
                                                 <input type="number" step="any" min="0" x-model.number="editRowForm.me_hsd"
-                                                       class="w-20 text-right px-2 py-1 text-xs border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 bg-white">
+                                                       class="w-20 text-right px-2 py-1 text-xs border border-gray-300 rounded focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 bg-white">
                                             </template>
                                         </td>
 
@@ -393,7 +402,7 @@
                                             </template>
                                             <template x-if="editingRowKey === getRowKey(row)">
                                                 <input type="number" step="any" min="0" x-model.number="editRowForm.ae_mfo"
-                                                       class="w-20 text-right px-2 py-1 text-xs border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 bg-white">
+                                                       class="w-20 text-right px-2 py-1 text-xs border border-gray-300 rounded focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 bg-white">
                                             </template>
                                         </td>
 
@@ -404,7 +413,7 @@
                                             </template>
                                             <template x-if="editingRowKey === getRowKey(row)">
                                                 <input type="number" step="any" min="0" x-model.number="editRowForm.ae_hsd"
-                                                       class="w-20 text-right px-2 py-1 text-xs border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 bg-white">
+                                                       class="w-20 text-right px-2 py-1 text-xs border border-gray-300 rounded focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 bg-white">
                                             </template>
                                         </td>
 
@@ -415,7 +424,7 @@
                                             </template>
                                             <template x-if="editingRowKey === getRowKey(row)">
                                                 <input type="number" step="any" min="0" x-model.number="editRowForm.boiler_hsd"
-                                                       class="w-20 text-right px-2 py-1 text-xs border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 bg-white">
+                                                       class="w-20 text-right px-2 py-1 text-xs border border-gray-300 rounded focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 bg-white">
                                             </template>
                                         </td>
 
@@ -426,7 +435,7 @@
                                             </template>
                                             <template x-if="editingRowKey === getRowKey(row)">
                                                 <input type="number" step="any" min="0" x-model.number="editRowForm.boiler_mfo"
-                                                       class="w-20 text-right px-2 py-1 text-xs border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 bg-white">
+                                                       class="w-20 text-right px-2 py-1 text-xs border border-gray-300 rounded focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 bg-white">
                                             </template>
                                         </td>
 
@@ -437,7 +446,7 @@
                                             </template>
                                             <template x-if="editingRowKey === getRowKey(row)">
                                                 <input type="number" step="any" min="0" x-model.number="editRowForm.genset_consum_hsd"
-                                                       class="w-20 text-right px-2 py-1 text-xs border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 bg-white">
+                                                       class="w-20 text-right px-2 py-1 text-xs border border-gray-300 rounded focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600 bg-white">
                                             </template>
                                         </td>
 
@@ -461,7 +470,7 @@
                                             <td class="px-3 py-2 text-center whitespace-nowrap">
                                                 <template x-if="editingRowKey !== getRowKey(row)">
                                                     <button type="button" @click="startEdit(row)"
-                                                            class="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-gray-600 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                                                            class="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-gray-600 hover:text-brand-700 hover:bg-brand-50 rounded transition-colors"
                                                             title="Edit baris">
                                                         <i class="fas fa-edit"></i>
                                                         <span>Edit</span>
@@ -491,17 +500,17 @@
                                     </tr>
                                 </template>
                             </tbody>
-                            <tfoot class="bg-blue-50 font-semibold text-gray-800 border-t-2 border-blue-200">
+                            <tfoot class="bg-brand-50/70 font-semibold text-gray-800 border-t-2 border-brand-200">
                                 <tr>
                                     <th scope="row" colspan="3" class="px-3 py-3 text-left">Total Akumulasi</th>
                                     <td class="px-3 py-3 text-right tabular-nums text-indigo-950 bg-indigo-50/40 font-bold" x-text="formatNumber(totals.steam_time ? totals.steam_time.total : 0)"></td>
-                                    <td class="px-3 py-3 text-right tabular-nums text-blue-950 font-bold" x-text="formatNumber(totals.me_mfo ? totals.me_mfo.total : 0)"></td>
-                                    <td class="px-3 py-3 text-right tabular-nums text-blue-950 font-bold" x-text="formatNumber(totals.me_hsd ? totals.me_hsd.total : 0)"></td>
-                                    <td class="px-3 py-3 text-right tabular-nums text-blue-950 font-bold" x-text="formatNumber(totals.ae_mfo ? totals.ae_mfo.total : 0)"></td>
-                                    <td class="px-3 py-3 text-right tabular-nums text-blue-950 font-bold" x-text="formatNumber(totals.ae_hsd ? totals.ae_hsd.total : 0)"></td>
-                                    <td class="px-3 py-3 text-right tabular-nums text-blue-950 font-bold" x-text="formatNumber(totals.boiler_hsd ? totals.boiler_hsd.total : 0)"></td>
-                                    <td class="px-3 py-3 text-right tabular-nums text-blue-950 font-bold" x-text="formatNumber(totals.boiler_mfo ? totals.boiler_mfo.total : 0)"></td>
-                                    <td class="px-3 py-3 text-right tabular-nums text-blue-950 font-bold" x-text="formatNumber(totals.genset_consum_hsd ? totals.genset_consum_hsd.total : 0)"></td>
+                                    <td class="px-3 py-3 text-right tabular-nums text-slate-900 font-bold" x-text="formatNumber(totals.me_mfo ? totals.me_mfo.total : 0)"></td>
+                                    <td class="px-3 py-3 text-right tabular-nums text-slate-900 font-bold" x-text="formatNumber(totals.me_hsd ? totals.me_hsd.total : 0)"></td>
+                                    <td class="px-3 py-3 text-right tabular-nums text-slate-900 font-bold" x-text="formatNumber(totals.ae_mfo ? totals.ae_mfo.total : 0)"></td>
+                                    <td class="px-3 py-3 text-right tabular-nums text-slate-900 font-bold" x-text="formatNumber(totals.ae_hsd ? totals.ae_hsd.total : 0)"></td>
+                                    <td class="px-3 py-3 text-right tabular-nums text-slate-900 font-bold" x-text="formatNumber(totals.boiler_hsd ? totals.boiler_hsd.total : 0)"></td>
+                                    <td class="px-3 py-3 text-right tabular-nums text-slate-900 font-bold" x-text="formatNumber(totals.boiler_mfo ? totals.boiler_mfo.total : 0)"></td>
+                                    <td class="px-3 py-3 text-right tabular-nums text-slate-900 font-bold" x-text="formatNumber(totals.genset_consum_hsd ? totals.genset_consum_hsd.total : 0)"></td>
                                     <td colspan="3" class="px-3 py-3"></td>
                                     <template x-if="canEdit">
                                         <td class="px-3 py-3"></td>

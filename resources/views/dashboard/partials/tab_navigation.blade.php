@@ -3,7 +3,7 @@
         <button type="button"
                 @click="switchMainTab('monthly')"
                 :class="activeTab === 'monthly'
-                    ? 'border-sky-600 text-sky-700'
+                    ? 'border-brand-600 text-brand-700'
                     : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-gray-300'"
                 class="inline-flex items-baseline gap-2 border-b-2 px-1 py-3 text-sm font-semibold transition-colors">
             <span>Ringkasan Bulanan</span>
@@ -15,7 +15,7 @@
         <button type="button"
                 @click="switchMainTab('sister')"
                 :class="activeTab === 'sister'
-                    ? 'border-sky-600 text-sky-700'
+                    ? 'border-brand-600 text-brand-700'
                     : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-gray-300'"
                 class="inline-flex items-baseline gap-2 border-b-2 px-1 py-3 text-sm font-semibold transition-colors">
             <span>Analisis Sister Ship</span>

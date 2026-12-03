@@ -37,11 +37,11 @@
                     <button type="button"
                             @click="selectYtdVesselMonth(mIdx)"
                             :class="ytdVesselMonthIdx === mIdx
-                                ? 'bg-sky-600 text-white border-sky-600 font-semibold'
+                                ? 'bg-brand-600 text-white border-brand-600 font-semibold'
                                 : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-100 font-medium'"
                             class="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs tabular-nums transition-colors">
                         <span x-text="mItem.month_short"></span>
-                        <span :class="ytdVesselMonthIdx === mIdx ? 'text-sky-100' : 'text-gray-400'"
+                        <span :class="ytdVesselMonthIdx === mIdx ? 'text-brand-100' : 'text-gray-400'"
                               x-text="'(' + mItem.count + ')'"></span>
                     </button>
                 </template>
@@ -86,7 +86,7 @@
                         <input type="text"
                                x-model="ytdVesselSearch"
                                placeholder="Cari kode / nama kapal..."
-                               class="w-48 rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-blue-600">
+                               class="w-48 rounded-md border border-gray-300 px-2.5 py-1 text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600">
                     </div>
                 </div>
 
