@@ -25,7 +25,20 @@ class VesselConsumptionDaily extends Model
         'steam_time',
         'steam_dist',
         'duration_manuev',
-        'ae_paralel_duration',        
+        'ae_paralel_duration',
+        'exh_me_temp_unit_min_max',
+        'load_me_ind',
+        'me_tc_rpm',
+        'me_tc_no1_temp_in',
+        'me_tc_no1_temp_out',
+        'me_tc_no2_rpm',
+        'me_tc_no2_temp_in',
+        'me_tc_no2_temp_out',
+        'scav_air_press',
+        'scav_air_temp',
+        'sea_state',
+        'wind_direction',
+        'force_wind_direction',
         'synced_at',
     ];
 
@@ -44,6 +57,16 @@ class VesselConsumptionDaily extends Model
             'ae_hsd' => 'decimal:2',
             'boiler_hsd' => 'decimal:2',
             'boiler_mfo' => 'decimal:2',
-            'genset_consum_hsd' => 'decimal:2',        ];
+            'genset_consum_hsd' => 'decimal:2',
+            'load_me_ind' => 'decimal:2',
+            'me_tc_rpm' => 'decimal:2',
+            'me_tc_no1_temp_in' => 'decimal:2',
+            'me_tc_no1_temp_out' => 'decimal:2',
+            'me_tc_no2_rpm' => 'decimal:2',
+            'me_tc_no2_temp_in' => 'decimal:2',
+            'me_tc_no2_temp_out' => 'decimal:2',
+            'scav_air_press' => 'decimal:3',
+            'scav_air_temp' => 'decimal:2',
+        ];
     }
 }

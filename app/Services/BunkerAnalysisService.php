@@ -53,6 +53,27 @@ class BunkerAnalysisService
         'destination',
     ];
 
+    /** @var array<int, string> Nullable engine/turbocharger numeric telemetry from report_id 16. */
+    private const TELEMETRY_NUMERIC_COLUMNS = [
+        'load_me_ind',
+        'me_tc_rpm',
+        'me_tc_no1_temp_in',
+        'me_tc_no1_temp_out',
+        'me_tc_no2_rpm',
+        'me_tc_no2_temp_in',
+        'me_tc_no2_temp_out',
+        'scav_air_press',
+        'scav_air_temp',
+    ];
+
+    /** @var array<int, string> Nullable engine/weather text telemetry from report_id 16. */
+    private const TELEMETRY_TEXT_COLUMNS = [
+        'exh_me_temp_unit_min_max',
+        'sea_state',
+        'wind_direction',
+        'force_wind_direction',
+    ];
+
     private const COLUMN_ALIASES = [
         'ae' => 'ae_count',
     ];
@@ -112,10 +133,12 @@ class BunkerAnalysisService
             $fingerprint = function (array $row): string {
                 $parts = [];
                 foreach (array_merge(self::CONSUMPTION_COLUMNS, self::ROB_COLUMNS, self::mappedReportColumns(),
-                    self::TEXT_COLUMNS, self::REPORT_TEXT_COLUMNS, ['ship_speed', 'position', 'fields_reported']) as $key) {
+                    self::TELEMETRY_NUMERIC_COLUMNS, self::TEXT_COLUMNS, self::REPORT_TEXT_COLUMNS,
+                    self::TELEMETRY_TEXT_COLUMNS, ['ship_speed', 'position', 'fields_reported']) as $key) {
                     $value = $row[$key] ?? null;
+                    $decimals = $key === 'scav_air_press' ? 3 : 2;
                     // DB mengembalikan decimal sebagai string, snapshot sebagai float → samakan.
-                    $parts[$key] = is_numeric($value) ? number_format((float) $value, 2, '.', '') : (string) $value;
+                    $parts[$key] = is_numeric($value) ? number_format((float) $value, $decimals, '.', '') : (string) $value;
                 }
                 ksort($parts);
 
@@ -139,8 +162,10 @@ class BunkerAnalysisService
                     self::CONSUMPTION_COLUMNS,
                     self::ROB_COLUMNS,
                     self::mappedReportColumns(),
+                    self::TELEMETRY_NUMERIC_COLUMNS,
                     self::TEXT_COLUMNS,
                     self::REPORT_TEXT_COLUMNS,
+                    self::TELEMETRY_TEXT_COLUMNS,
                     ['ship_speed', 'position', 'fields_reported', 'raw_payload', 'synced_at', 'updated_at']
                 )
             );
@@ -293,9 +318,23 @@ class BunkerAnalysisService
             foreach (self::ROB_COLUMNS as $column) {
                 $snapshot[$column] = $this->toFloatOrNull($report[$column] ?? null);
             }
+            foreach (self::TELEMETRY_NUMERIC_COLUMNS as $column) {
+                $value = $this->toFloatOrNull($report[$column] ?? null);
+                if ($value !== null) {
+                    $snapshot['fields_reported']++;
+                }
+                $snapshot[$column] = $value;
+            }
             foreach (array_merge(self::REPORT_TEXT_COLUMNS, self::TEXT_COLUMNS) as $column) {
                 $snapshot[$column] = (in_array($column, self::REPORT_TEXT_COLUMNS, true)
                     ? MaritimeNames::port($report[$column] ?? '') : trim((string) ($report[$column] ?? ''))) ?: null;
+            }
+            foreach (self::TELEMETRY_TEXT_COLUMNS as $column) {
+                $value = trim((string) ($report[$column] ?? '')) ?: null;
+                if ($value !== null) {
+                    $snapshot['fields_reported']++;
+                }
+                $snapshot[$column] = $value;
             }
             $snapshots[$vesselId] = $snapshot;
         }

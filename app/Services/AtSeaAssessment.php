@@ -117,7 +117,9 @@ class AtSeaAssessment
     private const HOURS_ROUNDING = 0.05;
 
     private const PAYLOAD_KEYS = ['id', 'steam_time', 'steam_dist', 'ship_speed', 'distance_to_go', 'departure', 'destination', 'me_mfo', 'me_hsd',
-        'ae', 'ae_pararel_duration', 'prop_slip', 'propeller_slip'];
+        'ae', 'ae_pararel_duration', 'prop_slip', 'propeller_slip',
+        'exh_me_temp_unit_min_max', 'load_me_ind', 'me_tc_rpm', 'me_tc_no2_rpm',
+        'scav_air_press', 'scav_air_temp', 'sea_state', 'wind_direction', 'force_wind_direction'];
 
     /** BBM M/E per jam dibandingkan hanya pada laporan sepanjang ini, dan hanya bila kapal punya cukup laporan. */
     private const FUEL_RATE_HOURS = [12, 25];
@@ -140,7 +142,9 @@ class AtSeaAssessment
             ->when($vesselId !== null, fn ($query) => $query->where('vessel_id', $vesselId))
             ->whereBetween('report_date', [$from, $to])->orderBy('vessel_id')->orderBy('report_date')
             ->select(['id', 'vessel_id', 'report_date', 'session_type', 'departure', 'destination', 'steam_time', 'steam_dist',
-                'ship_speed', 'distance_to_go', 'me_mfo', 'me_hsd', 'ae_mfo', 'ae_hsd', 'boiler_mfo', 'boiler_hsd', 'genset_consum_hsd', 'total_rf', 'prop_slip'])
+                'ship_speed', 'distance_to_go', 'me_mfo', 'me_hsd', 'ae_mfo', 'ae_hsd', 'boiler_mfo', 'boiler_hsd', 'genset_consum_hsd', 'total_rf', 'prop_slip',
+                'exh_me_temp_unit_min_max', 'load_me_ind', 'me_tc_rpm', 'me_tc_no2_rpm',
+                'scav_air_press', 'scav_air_temp', 'sea_state', 'wind_direction', 'force_wind_direction'])
             // Laporan mentah utuh setahun armada memakai ratusan MB; yang dibutuhkan hanya tujuh isian ini.
             // Payload kosong ('{}', data lama) tetap NULL supaya nilai kolom yang dipakai.
             ->selectRaw("CASE WHEN session_type = 'sea' AND JSON_LENGTH(raw_payload) > 0 THEN JSON_OBJECT("
@@ -252,7 +256,9 @@ class AtSeaAssessment
     private static function fromVersion(array $row, array $version, string $date, int $id): array
     {
         $fields = ['departure', 'destination', 'steam_time', 'steam_dist', 'ship_speed', 'distance_to_go', 'me_mfo', 'me_hsd',
-            'ae_mfo', 'ae_hsd', 'boiler_mfo', 'boiler_hsd', 'genset_consum_hsd', 'total_rf', 'prop_slip'];
+            'ae_mfo', 'ae_hsd', 'boiler_mfo', 'boiler_hsd', 'genset_consum_hsd', 'total_rf', 'prop_slip',
+            'exh_me_temp_unit_min_max', 'load_me_ind', 'me_tc_rpm', 'me_tc_no2_rpm',
+            'scav_air_press', 'scav_air_temp', 'sea_state', 'wind_direction', 'force_wind_direction'];
 
         return ['id' => $id, 'report_date' => $date, 'raw_payload' => json_encode(array_intersect_key($version, array_flip(self::PAYLOAD_KEYS)))]
             + array_intersect_key($version, array_flip($fields)) + $row;
@@ -950,6 +956,8 @@ class AtSeaAssessment
         $fuel = isset($source['fuel']) ? (float) $source['fuel'] : $this->fuel($source);
         $fuelParts = array_map(fn ($fields) => array_sum(array_map(fn ($field) => (float) ($source[$field] ?? 0), $fields)), self::FUEL_PARTS);
         $negativeFuel = array_filter(array_merge(...array_values(self::FUEL_PARTS)), fn ($field) => (float) ($source[$field] ?? 0) < 0) !== [];
+        $exhRaw = self::telemetryText($source, $payload, 'exh_me_temp_unit_min_max');
+        [$exhMin, $exhMax] = self::parseMinMax($exhRaw);
 
         return ['id' => $source['id'], 'vessel_id' => MaritimeNames::vessel($source['vessel_id']), 'date' => $date,
             'departure' => $departure, 'destination' => $destination,
@@ -970,6 +978,18 @@ class AtSeaAssessment
             'ae_parallel_hours' => is_numeric($payload['ae_pararel_duration'] ?? null) ? (float) $payload['ae_pararel_duration'] : null,
             // Propeller slip (%) laporan At Sea; isian non-angka seperti "NaN" atau "-¿" diabaikan (null).
             'prop_slip' => self::propSlip($source, $payload),
+            // Telemetri mesin utama & turbocharger (API Ramiris report_id 16).
+            'load_me_ind' => self::telemetryNumber($source, $payload, 'load_me_ind'),
+            'me_tc_rpm' => self::telemetryNumber($source, $payload, 'me_tc_rpm'),
+            'me_tc_no2_rpm' => self::telemetryNumber($source, $payload, 'me_tc_no2_rpm'),
+            'scav_air_press' => self::telemetryNumber($source, $payload, 'scav_air_press'),
+            'scav_air_temp' => self::telemetryNumber($source, $payload, 'scav_air_temp'),
+            'exh_me_temp_raw' => $exhRaw,
+            'exh_me_temp_min' => $exhMin,
+            'exh_me_temp_max' => $exhMax,
+            'sea_state' => self::telemetryText($source, $payload, 'sea_state'),
+            'wind_direction' => self::telemetryText($source, $payload, 'wind_direction'),
+            'force_wind_direction' => self::telemetryText($source, $payload, 'force_wind_direction'),
             'fuel_ok' => $fuel > 0 && ! $negativeFuel,
             'me_fuel' => $meMfo === null || $meHsd === null ? null : $meMfo + $meHsd,
             'distance_to_go' => $this->measurement($source, $payload, 'distance_to_go'),
@@ -1013,6 +1033,64 @@ class AtSeaAssessment
     {
         // A real source payload distinguishes an omitted field from DB defaults; legacy '{}' has no provenance.
         $value = $payload !== [] ? ($payload[$field] ?? null) : ($source[$field] ?? null);
+
+        return self::parseNumericValue($value);
+    }
+
+    private static function telemetryNumber(array $source, array $payload, string $field): ?float
+    {
+        $fromPayload = $payload[$field] ?? null;
+        if ($fromPayload !== null && trim((string) $fromPayload) !== '') {
+            return self::parseNumericValue($fromPayload);
+        }
+
+        return self::parseNumericValue($source[$field] ?? null);
+    }
+
+    private static function telemetryText(array $source, array $payload, string $field): ?string
+    {
+        foreach ([$payload[$field] ?? null, $source[$field] ?? null] as $candidate) {
+            if ($candidate !== null && trim((string) $candidate) !== '') {
+                return trim((string) $candidate);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Parse rentang suhu gas buang M/E (format Ramiris "390/420", mendukung pemisah "/" atau "-", atau angka tunggal).
+     *
+     * @return array{0: ?float, 1: ?float} [min, max] dalam °C, atau [null, null] bila tidak sah
+     */
+    public static function parseMinMax(mixed $raw): array
+    {
+        if ($raw === null) {
+            return [null, null];
+        }
+        $text = trim((string) $raw);
+        if ($text === '') {
+            return [null, null];
+        }
+        if (preg_match('/^\s*([+-]?\d+(?:[.,]\d+)?)\s*[\/\-]\s*([+-]?\d+(?:[.,]\d+)?)\s*$/', $text, $match)) {
+            $first = self::parseNumericValue($match[1]);
+            $second = self::parseNumericValue($match[2]);
+            if ($first !== null && $second !== null && $first > 0 && $second > 0 && $first <= 1000 && $second <= 1000) {
+                return [min($first, $second), max($first, $second)];
+            }
+
+            return [null, null];
+        }
+        $single = self::parseNumericValue($text);
+        if ($single !== null && $single > 0 && $single <= 1000) {
+            return [$single, $single];
+        }
+
+        return [null, null];
+    }
+
+    private static function parseNumericValue(mixed $value): ?float
+    {
         if ($value === null || trim((string) $value) === '') {
             return null;
         }

@@ -90,6 +90,11 @@
             :end="$end"
             :sim-normal="$simNormal" />
 
+        <x-report-analysis.vessel-engine-performance
+            :evidence="$evidence"
+            :start="$start"
+            :end="$end" />
+
         <x-report-analysis.vessel-speed-sim
             :vessel="$vessel"
             :vessel-id="$vesselId"

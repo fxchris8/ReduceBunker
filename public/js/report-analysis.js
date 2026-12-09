@@ -144,8 +144,9 @@
         const tiles = root.querySelectorAll('[data-tile]');
         const toggles = root.querySelectorAll('[data-view-toggle]');
         const slipToggles = root.querySelectorAll('[data-slip-toggle]');
+        const engineCharts = root.querySelectorAll('[data-engine-chart]');
         const more = root.querySelector('[data-more-routes]');
-        if (!tiles.length && !toggles.length && !slipToggles.length && !more) {
+        if (!tiles.length && !toggles.length && !slipToggles.length && !engineCharts.length && !more) {
             return;
         }
 
@@ -181,6 +182,21 @@
                 });
                 root.querySelectorAll('[data-slip-view]').forEach((part) => {
                     part.hidden = part.dataset.slipView !== view;
+                });
+            });
+        });
+
+        engineCharts.forEach((chart) => {
+            const buttons = chart.querySelectorAll('[data-engine-toggle]');
+            buttons.forEach((button) => {
+                button.addEventListener('click', () => {
+                    const view = button.dataset.engineToggle;
+                    buttons.forEach((other) => {
+                        other.setAttribute('aria-pressed', other.dataset.engineToggle === view ? 'true' : 'false');
+                    });
+                    chart.querySelectorAll('[data-engine-view]').forEach((part) => {
+                        part.hidden = part.dataset.engineView !== view;
+                    });
                 });
             });
         });
@@ -221,6 +237,14 @@
         if (savedSlipView) {
             savedSlipView.click();
         }
+        if (saved.engineViews && typeof saved.engineViews === 'object') {
+            Object.entries(saved.engineViews).forEach(([chartKey, view]) => {
+                const btn = root.querySelector(`[data-engine-chart="${chartKey}"] [data-engine-toggle="${view}"]`);
+                if (btn) {
+                    btn.click();
+                }
+            });
+        }
         if (more && saved.more) {
             more.click();
         }
@@ -235,12 +259,20 @@
             const tile = document.querySelector('[data-tile][aria-pressed="true"]');
             const view = document.querySelector('[data-view-toggle][aria-pressed="true"]');
             const slipView = document.querySelector('[data-slip-toggle][aria-pressed="true"]');
+            const engineViews = {};
+            document.querySelectorAll('[data-engine-chart]').forEach((chart) => {
+                const active = chart.querySelector('[data-engine-toggle][aria-pressed="true"]');
+                if (active) {
+                    engineViews[chart.dataset.engineChart] = active.dataset.engineToggle;
+                }
+            });
             const moreNow = document.querySelector('[data-more-routes]');
             try {
                 sessionStorage.setItem(`maritim:${now.toString()}`, JSON.stringify({
                     tile: tile?.dataset.tile,
                     view: view?.dataset.viewToggle,
                     slipView: slipView?.dataset.slipToggle,
+                    engineViews,
                     more: Boolean(moreNow) && moreNow.getAttribute('aria-expanded') === 'true',
                     y: window.scrollY,
                 }));

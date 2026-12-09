@@ -298,7 +298,8 @@ main[aria-busy="true"] {
 }
 
 #maritime-analysis [data-view-toggle][aria-pressed="true"],
-#maritime-analysis [data-slip-toggle][aria-pressed="true"] {
+#maritime-analysis [data-slip-toggle][aria-pressed="true"],
+#maritime-analysis [data-engine-toggle][aria-pressed="true"] {
   background: #ffffff;
   color: #0f172a;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
@@ -323,9 +324,14 @@ main[aria-busy="true"] {
 #maritime-analysis .maritime-speed-plot { position: absolute; top: 3rem; bottom: 3.5rem; left: 1rem; right: 1rem; display: flex; border-bottom: 1px solid #d1d5db; }
 #maritime-analysis .maritime-trip-wrap { position: relative; height: 304px; width: 100%; overflow: hidden; }
 #maritime-analysis .maritime-trip-plot { position: absolute; top: 2.5rem; bottom: 3rem; left: 3.5rem; right: 2.5rem; }
+#maritime-analysis .maritime-scatter-wrap { position: relative; height: 310px; width: 100%; overflow: hidden; }
+#maritime-analysis .maritime-scatter-plot { position: absolute; top: 1.5rem; bottom: 3.5rem; left: 4.25rem; right: 1.75rem; }
+#maritime-analysis .maritime-daily-wrap { position: relative; height: 290px; width: 100%; overflow: hidden; }
+#maritime-analysis .maritime-daily-plot { position: absolute; top: 2.75rem; bottom: 4rem; left: 5rem; right: 6.75rem; }
 
 @media (max-width: 639px) {
-  #maritime-analysis .maritime-chart-plot {
+  #maritime-analysis .maritime-chart-plot,
+  #maritime-analysis .maritime-daily-plot {
     right: 1rem;
   }
 }

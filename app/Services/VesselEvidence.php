@@ -34,7 +34,7 @@ final class VesselEvidence
     public const PERMUTATIONS = 999;
 
     /** Desimal tiap angka bulanan di halaman. Kisaran normal dibandingkan pada ketelitian ini, jadi angka yang tampil sama dengan batasnya tetap normal. */
-    public const DECIMALS = ["me_nm" => 1, "mfo_24h" => 0, "hsd_day" => 0];
+    public const DECIMALS = ['me_nm' => 1, 'mfo_24h' => 0, 'hsd_day' => 0];
 
     /** Pelayaran lebih pendek dari ini (jam layar sah) tidak ikut beda antar-rute: BBM-nya banyak manuver, jadi L/NM tidak mewakili. */
     public const MIN_PASSAGE_HOURS = 6;
@@ -63,27 +63,28 @@ final class VesselEvidence
      */
     public static function of(array $vessel, ?array $hsd = null): array
     {
-        $fuel = FuelRates::meFuel($vessel["headline"]["rates"]);
-        $rows = $vessel["sea_rows"];
-        $seed = crc32((string) ($rows[0]["vessel_id"] ?? ""));
+        $fuel = FuelRates::meFuel($vessel['headline']['rates']);
+        $rows = $vessel['sea_rows'];
+        $seed = crc32((string) ($rows[0]['vessel_id'] ?? ''));
 
         $patterns = self::patterns($rows, $fuel);
-        $months = self::months($vessel["months"], $vessel["headline"]["rates"], $hsd);
+        $months = self::months($vessel['months'], $vessel['headline']['rates'], $hsd);
 
         return [
-            "me_fuel" => $fuel,
-            "patterns" => $patterns,
+            'me_fuel' => $fuel,
+            'patterns' => $patterns,
             // Hari yang diperiksa pola angkanya; di bawah MIN_FULL_DAYS halaman menyebut "belum cukup", bukan "tidak ada pola".
-            "full_days" => count(self::checkedRows($rows, $fuel)),
-            "months" => $months,
-            "meanings" => self::meanings($rows, $months, $hsd),
-            "routes" => self::routes($vessel["routes"], $seed),
-            "reefer" => self::reefer($rows, $seed),
-            "ae_reefer" => self::aeByReefer($rows),
-            "ae_p95" => self::aeP95($rows),
-            "speed" => self::speed($rows),
-            "speed_share" => self::speedShare($rows),
-            "prop_slip" => self::propSlip($rows, $vessel["months"]),
+            'full_days' => count(self::checkedRows($rows, $fuel)),
+            'months' => $months,
+            'meanings' => self::meanings($rows, $months, $hsd),
+            'routes' => self::routes($vessel['routes'], $seed),
+            'reefer' => self::reefer($rows, $seed),
+            'ae_reefer' => self::aeByReefer($rows),
+            'ae_p95' => self::aeP95($rows),
+            'speed' => self::speed($rows),
+            'speed_share' => self::speedShare($rows),
+            'prop_slip' => self::propSlip($rows, $vessel['months']),
+            'engine_performance' => self::enginePerformance($rows),
         ];
     }
 
@@ -98,7 +99,7 @@ final class VesselEvidence
         return array_values(
             array_filter(
                 $rows,
-                fn($row) => self::fullDay($row) && FuelRates::mainly($row, $fuel),
+                fn ($row) => self::fullDay($row) && FuelRates::mainly($row, $fuel),
             ),
         );
     }
@@ -116,45 +117,45 @@ final class VesselEvidence
      */
     public static function patterns(array $rows, string $fuel): array
     {
-        $key = "fuel_me_" . $fuel;
+        $key = 'fuel_me_'.$fuel;
         $full = self::checkedRows($rows, $fuel);
         if (count($full) < self::MIN_FULL_DAYS) {
             return [];
         }
         $candidates = [
-            ["code" => "per_jam", "rows" => $full, "value" => self::mode(array_map(fn($row) => round($row[$key] / $row["hours"], 1), $full))[0]],
-            ["code" => "per_hari", "rows" => $full, "value" => self::mode(array_map(fn($row) => round($row[$key]), $full))[0]],
+            ['code' => 'per_jam', 'rows' => $full, 'value' => self::mode(array_map(fn ($row) => round($row[$key] / $row['hours'], 1), $full))[0]],
+            ['code' => 'per_hari', 'rows' => $full, 'value' => self::mode(array_map(fn ($row) => round($row[$key]), $full))[0]],
         ];
         $byNm = array_values(
-            array_filter($full, fn($row) => $row["distance_ok"] && $row["nm"] > 0),
+            array_filter($full, fn ($row) => $row['distance_ok'] && $row['nm'] > 0),
         );
         if (count($byNm) >= self::MIN_FULL_DAYS) {
-            $candidates[] = ["code" => "per_nm", "rows" => $byNm, "value" => self::median(array_map(fn($row) => $row[$key] / $row["nm"], $byNm))];
+            $candidates[] = ['code' => 'per_nm', 'rows' => $byNm, 'value' => self::median(array_map(fn ($row) => $row[$key] / $row['nm'], $byNm))];
         }
         $found = [];
         foreach ($candidates as $candidate) {
             $matchedRows = array_filter(
-                $candidate["rows"],
-                fn($row) => self::patternMatches($row, $candidate, $fuel),
+                $candidate['rows'],
+                fn ($row) => self::patternMatches($row, $candidate, $fuel),
             );
             $matched = count($matchedRows);
-            $share = $matched / count($candidate["rows"]);
+            $share = $matched / count($candidate['rows']);
             if ($share >= self::FIXED_SHARE) {
-                $per = array_map(fn($row) => self::perUnit($row, $candidate["code"], $fuel), $matchedRows);
-                $speeds = array_filter(array_map(fn($row) => $row["speed_used"] ?? null, $matchedRows), fn($speed) => $speed > 0);
+                $per = array_map(fn ($row) => self::perUnit($row, $candidate['code'], $fuel), $matchedRows);
+                $speeds = array_filter(array_map(fn ($row) => $row['speed_used'] ?? null, $matchedRows), fn ($speed) => $speed > 0);
                 $found[] = [
-                    "code" => $candidate["code"],
-                    "share" => $share,
-                    "value" => (float) $candidate["value"],
-                    "days" => count($candidate["rows"]),
-                    "matched" => $matched,
-                    "low" => min($per),
-                    "high" => max($per),
-                    "speed" => $speeds === [] ? null : ["low" => (float) min($speeds), "high" => (float) max($speeds), "reports" => count($speeds)],
+                    'code' => $candidate['code'],
+                    'share' => $share,
+                    'value' => (float) $candidate['value'],
+                    'days' => count($candidate['rows']),
+                    'matched' => $matched,
+                    'low' => min($per),
+                    'high' => max($per),
+                    'speed' => $speeds === [] ? null : ['low' => (float) min($speeds), 'high' => (float) max($speeds), 'reports' => count($speeds)],
                 ];
             }
         }
-        usort($found, fn($a, $b) => $b["share"] <=> $a["share"]);
+        usort($found, fn ($a, $b) => $b['share'] <=> $a['share']);
 
         return $found;
     }
@@ -162,23 +163,25 @@ final class VesselEvidence
     /** BBM M/E laporan ini dalam satuan pola: L per jam layar (per_jam), L per laporan (per_hari), atau L per NM (per_nm). */
     public static function perUnit(array $row, string $code, string $fuel): float
     {
-        $litres = $row["fuel_me_" . $fuel];
+        $litres = $row['fuel_me_'.$fuel];
 
-        return match ($code) { "per_jam" => $litres / $row["hours"], "per_hari" => (float) $litres, default => $litres / $row["nm"] };
+        return match ($code) {
+            'per_jam' => $litres / $row['hours'], 'per_hari' => (float) $litres, default => $litres / $row['nm']
+        };
     }
 
     /** Laporan ini mengikuti angka tetap kru ($pattern dari patterns()). */
     public static function patternMatches(array $row, array $pattern, string $fuel): bool
     {
-        $litres = $row["fuel_me_" . $fuel];
+        $litres = $row['fuel_me_'.$fuel];
 
-        return match ($pattern["code"]) {
-            "per_jam" => $row["hours"] > 0 &&
-                abs($litres / $row["hours"] - $pattern["value"]) <= self::PATTERN_HOUR_TOLERANCE,
-            "per_hari" => round($litres) == $pattern["value"],
-            default => $row["distance_ok"] &&
-                $row["nm"] > 0 &&
-                abs($litres / $row["nm"] / $pattern["value"] - 1) <= self::PATTERN_NM_TOLERANCE,
+        return match ($pattern['code']) {
+            'per_jam' => $row['hours'] > 0 &&
+                abs($litres / $row['hours'] - $pattern['value']) <= self::PATTERN_HOUR_TOLERANCE,
+            'per_hari' => round($litres) == $pattern['value'],
+            default => $row['distance_ok'] &&
+                $row['nm'] > 0 &&
+                abs($litres / $row['nm'] / $pattern['value'] - 1) <= self::PATTERN_NM_TOLERANCE,
         };
     }
 
@@ -200,7 +203,7 @@ final class VesselEvidence
         [$months, $list] = [array_keys($values), array_values($values)];
         $center ??= array_sum($list) / count($list);
         $ranges = array_map(
-            fn(int $i) => abs($list[$i] - $list[$i - 1]),
+            fn (int $i) => abs($list[$i] - $list[$i - 1]),
             range(1, count($list) - 1),
         );
         $width = (2.66 * array_sum($ranges)) / count($ranges);
@@ -214,7 +217,7 @@ final class VesselEvidence
                 $signals[$months[$i]] = $outside[$months[$i]] = $beyond;
             }
             $side =
-                $value > $center ? "atas" : ($value < $center ? "bawah" : null);
+                $value > $center ? 'atas' : ($value < $center ? 'bawah' : null);
             $run =
                 $side === null
                     ? []
@@ -229,7 +232,7 @@ final class VesselEvidence
         }
         ksort($signals);
 
-        return compact("center", "lower", "upper", "signals", "outside");
+        return compact('center', 'lower', 'upper', 'signals', 'outside');
     }
 
     /**
@@ -240,7 +243,7 @@ final class VesselEvidence
     {
         [$value, $lower, $upper] = $decimals === null ? [$value, $lower, $upper] : [round($value, $decimals), round($lower, $decimals), round($upper, $decimals)];
 
-        return $value > $upper ? "atas" : ($value < $lower ? "bawah" : null);
+        return $value > $upper ? 'atas' : ($value < $lower ? 'bawah' : null);
     }
 
     /**
@@ -255,30 +258,30 @@ final class VesselEvidence
     public static function months(array $months, array $rates, ?array $hsd = null): array
     {
         $center = [
-            "me_nm" => $rates["per_nm"]["me"],
-            "mfo_24h" => $rates["per_24h"]["mfo"],
-            "hsd_day" => FuelRates::hsdDay($rates["per_day"], $hsd),
+            'me_nm' => $rates['per_nm']['me'],
+            'mfo_24h' => $rates['per_24h']['mfo'],
+            'hsd_day' => FuelRates::hsdDay($rates['per_day'], $hsd),
         ];
-        $enough = fn(array $block) => $block["reports"] >=
+        $enough = fn (array $block) => $block['reports'] >=
             self::MIN_MONTH_REPORTS;
         $pick = [
-            "me_nm" => fn(array $rates) => $rates["per_nm"]["me_reports"] >=
+            'me_nm' => fn (array $rates) => $rates['per_nm']['me_reports'] >=
             self::MIN_MONTH_REPORTS
-                ? $rates["per_nm"]["me"]
+                ? $rates['per_nm']['me']
                 : null,
-            "mfo_24h" => fn(array $rates) => $enough($rates["per_24h"])
-                ? $rates["per_24h"]["mfo"]
+            'mfo_24h' => fn (array $rates) => $enough($rates['per_24h'])
+                ? $rates['per_24h']['mfo']
                 : null,
-            "hsd_day" => fn(array $rates) => $enough($rates["per_day"])
-                ? FuelRates::hsdDay($rates["per_day"], $hsd)
+            'hsd_day' => fn (array $rates) => $enough($rates['per_day'])
+                ? FuelRates::hsdDay($rates['per_day'], $hsd)
                 : null,
         ];
-        $result = $hsd === [] ? ["hsd_day" => null] : [];
+        $result = $hsd === [] ? ['hsd_day' => null] : [];
         foreach (array_diff_key($pick, $result) as $metric => $value) {
             $points = array_map(
-                fn(array $month) => [
-                    "month" => $month["month"],
-                    "value" => $value($month["rates"]),
+                fn (array $month) => [
+                    'month' => $month['month'],
+                    'value' => $value($month['rates']),
                 ],
                 $months,
             );
@@ -286,16 +289,16 @@ final class VesselEvidence
                 array_column(
                     array_filter(
                         $points,
-                        fn($point) => $point["value"] !== null,
+                        fn ($point) => $point['value'] !== null,
                     ),
-                    "value",
-                    "month",
+                    'value',
+                    'month',
                 ),
                 $center[$metric],
                 self::DECIMALS[$metric],
             );
             $result[$metric] =
-                $xmr === null ? null : ["points" => $points] + $xmr;
+                $xmr === null ? null : ['points' => $points] + $xmr;
         }
 
         return $result;
@@ -316,18 +319,18 @@ final class VesselEvidence
         foreach (array_filter($months) as $metric => $chart) {
             $counted = array_column(
                 array_filter(
-                    $chart["points"],
-                    fn($point) => $point["value"] !== null,
+                    $chart['points'],
+                    fn ($point) => $point['value'] !== null,
                 ),
-                "month",
+                'month',
             );
             foreach (array_slice($counted, -2) as $month) {
-                if (isset($chart["signals"][$month])) {
+                if (isset($chart['signals'][$month])) {
                     $recent[] = [
-                        "metric" => $metric,
-                        "month" => $month,
-                        "direction" => $chart["signals"][$month],
-                        "meaning" => $meanings[$metric][$month] ?? null,
+                        'metric' => $metric,
+                        'month' => $month,
+                        'direction' => $chart['signals'][$month],
+                        'meaning' => $meanings[$metric][$month] ?? null,
                     ];
                 }
             }
@@ -350,9 +353,9 @@ final class VesselEvidence
         $result = [];
         foreach (array_filter($charts) as $metric => $chart) {
             $result[$metric] = self::shifts($chart);
-            foreach ($chart["outside"] ?? [] as $month => $side) {
+            foreach ($chart['outside'] ?? [] as $month => $side) {
                 $result[$metric][$month] =
-                    $metric === "hsd_day"
+                    $metric === 'hsd_day'
                         ? self::hsdMeaning($rows, $month, $side, $hsd)
                         : self::rateMeaning($rows, $metric, $month, $side);
             }
@@ -366,32 +369,31 @@ final class VesselEvidence
     {
         $counted = array_column(
             array_filter(
-                $chart["points"],
-                fn($point) => $point["value"] !== null,
+                $chart['points'],
+                fn ($point) => $point['value'] !== null,
             ),
-            "month",
+            'month',
         );
-        $name = fn(string $month) => Carbon::parse($month . "-01")
-            ->locale("id")
-            ->translatedFormat("M Y");
+        $name = fn (string $month) => Carbon::parse($month.'-01')
+            ->locale('id')
+            ->translatedFormat('M Y');
         $result = [];
         $run = [];
         foreach ([...$counted, null] as $index => $month) {
-            $side = $month === null ? null : $chart["signals"][$month] ?? null;
+            $side = $month === null ? null : $chart['signals'][$month] ?? null;
             if ($run !== [] && $side !== $run[0][1]) {
                 if (count($run) >= 8) {
                     $toEnd = $month === null;
                     $since = $toEnd ? $run[0][0] : $month;
-                    $up = ($run[0][1] === "atas") === $toEnd;
+                    $up = ($run[0][1] === 'atas') === $toEnd;
                     foreach ($run as [$runMonth]) {
                         $result[$runMonth] = [
-                            "kind" => "geser",
-                            "pct" => null,
-                            "text" =>
-                                "Sejak " .
-                                $name($since) .
-                                ", angkanya " .
-                                ($up ? "naik" : "turun"),
+                            'kind' => 'geser',
+                            'pct' => null,
+                            'text' => 'Sejak '.
+                                $name($since).
+                                ', angkanya '.
+                                ($up ? 'naik' : 'turun'),
                         ];
                     }
                 }
@@ -414,29 +416,29 @@ final class VesselEvidence
         // BBM M/E per NM: MFO dan HSD mesin utama dijumlah, jadi hari ganti BBM ikut; MFO per 24 jam tanpa hari ganti BBM.
         $days = array_filter(
             $rows,
-            fn($row) => self::fullDay($row) &&
-                $row["distance_ok"] &&
-                $row["nm"] > 0 &&
-                ($metric === "me_nm"
+            fn ($row) => self::fullDay($row) &&
+                $row['distance_ok'] &&
+                $row['nm'] > 0 &&
+                ($metric === 'me_nm'
                     ? self::mainEngine($row) > 0
-                    : empty($row["me_switched"])),
+                    : empty($row['me_switched'])),
         );
         $inside = array_filter(
             $days,
-            fn($row) => str_starts_with($row["date"], $month),
+            fn ($row) => str_starts_with($row['date'], $month),
         );
         $others = array_diff_key($days, $inside);
-        $value = fn($row) => $metric === "me_nm"
-            ? self::mainEngine($row) / $row["nm"]
-            : ($row["fuel_mfo"] / $row["hours"]) * 24;
-        $speed = fn($row) => $row["nm"] / $row["hours"];
+        $value = fn ($row) => $metric === 'me_nm'
+            ? self::mainEngine($row) / $row['nm']
+            : ($row['fuel_mfo'] / $row['hours']) * 24;
+        $speed = fn ($row) => $row['nm'] / $row['hours'];
         $ratios = [];
         foreach ($inside as $day) {
             $near = array_map(
                 $value,
                 array_filter(
                     $others,
-                    fn($other) => abs($speed($other) - $speed($day)) <= 0.5,
+                    fn ($other) => abs($speed($other) - $speed($day)) <= 0.5,
                 ),
             );
             if (count($near) >= 3 && self::median($near) > 0) {
@@ -454,32 +456,30 @@ final class VesselEvidence
             ];
 
             return [
-                "kind" => "kecepatan",
-                "pct" => $pct,
-                "text" =>
-                    "di " .
-                    $side .
-                    " kisaran normal, " .
-                    (($side === "atas") === ($now < $usual) ? "padahal" : "karena") .
-                    " kapal berlayar lebih " .
-                    ($now < $usual ? "lambat" : "cepat") .
-                    " (rata-rata " .
-                    self::num($now, 1) .
-                    " knot, sedangkan bulan lain " .
-                    self::num($usual, 1) .
-                    " knot)",
+                'kind' => 'kecepatan',
+                'pct' => $pct,
+                'text' => 'di '.
+                    $side.
+                    ' kisaran normal, '.
+                    (($side === 'atas') === ($now < $usual) ? 'padahal' : 'karena').
+                    ' kapal berlayar lebih '.
+                    ($now < $usual ? 'lambat' : 'cepat').
+                    ' (rata-rata '.
+                    self::num($now, 1).
+                    ' knot, sedangkan bulan lain '.
+                    self::num($usual, 1).
+                    ' knot)',
             ];
         }
 
         return [
-            "kind" => $pct > 0 ? "boros" : "hemat",
-            "pct" => $pct,
-            "text" =>
-                "kapal " .
-                self::num(abs($pct), 0) .
-                "% lebih " .
-                ($pct > 0 ? "boros" : "hemat") .
-                " dari hari lain dengan kecepatan sama",
+            'kind' => $pct > 0 ? 'boros' : 'hemat',
+            'pct' => $pct,
+            'text' => 'kapal '.
+                self::num(abs($pct), 0).
+                '% lebih '.
+                ($pct > 0 ? 'boros' : 'hemat').
+                ' dari hari lain dengan kecepatan sama',
         ];
     }
 
@@ -492,34 +492,33 @@ final class VesselEvidence
         // HSD per hari = HSD mesin bantu, jadi semua hari ber-HSD sah ikut, termasuk hari mesin utama ganti BBM.
         $days = array_filter(
             $rows,
-            fn($row) => $row["in_period"] &&
-                $row["fuel_ok"] &&
-                ($row["hsd_ok"] ?? true) &&
-                ($row["reefer_ok"] ?? true),
+            fn ($row) => $row['in_period'] &&
+                $row['fuel_ok'] &&
+                ($row['hsd_ok'] ?? true) &&
+                ($row['reefer_ok'] ?? true),
         );
         $inside = array_filter(
             $days,
-            fn($row) => str_starts_with($row["date"], $month),
+            fn ($row) => str_starts_with($row['date'], $month),
         );
         $others = array_diff_key($days, $inside);
         if ($inside === [] || $others === []) {
             return self::sparse($side);
         }
-        $aux = fn($row) => FuelRates::auxHsd($row, $hsd);
+        $aux = fn ($row) => FuelRates::auxHsd($row, $hsd);
         [$most, $usualMost] = [
-            max(array_column($inside, "reefers")),
-            max(array_column($others, "reefers")),
+            max(array_column($inside, 'reefers')),
+            max(array_column($others, 'reefers')),
         ];
-        if ($side === "atas" && $most > $usualMost) {
+        if ($side === 'atas' && $most > $usualMost) {
             return [
-                "kind" => "reefer",
-                "pct" => null,
-                "text" =>
-                    "HSD naik karena reefer lebih banyak (sampai " .
-                    $most .
-                    ", sedangkan bulan lain paling banyak " .
-                    $usualMost .
-                    ")",
+                'kind' => 'reefer',
+                'pct' => null,
+                'text' => 'HSD naik karena reefer lebih banyak (sampai '.
+                    $most.
+                    ', sedangkan bulan lain paling banyak '.
+                    $usualMost.
+                    ')',
             ];
         }
         $ratios = [];
@@ -528,7 +527,7 @@ final class VesselEvidence
                 $aux,
                 array_filter(
                     $others,
-                    fn($other) => abs($other["reefers"] - $day["reefers"]) <= 1,
+                    fn ($other) => abs($other['reefers'] - $day['reefers']) <= 1,
                 ),
             );
             if (count($near) >= 3 && self::median($near) > 0) {
@@ -541,42 +540,39 @@ final class VesselEvidence
         $pct = 100 * self::median($ratios);
         if (abs($pct) < 10) {
             return [
-                "kind" => "reefer",
-                "pct" => $pct,
-                "text" =>
-                    "HSD " .
-                    ($side === "atas" ? "lebih tinggi" : "lebih rendah") .
-                    ", sesuai jumlah reefer yang dibawa",
+                'kind' => 'reefer',
+                'pct' => $pct,
+                'text' => 'HSD '.
+                    ($side === 'atas' ? 'lebih tinggi' : 'lebih rendah').
+                    ', sesuai jumlah reefer yang dibawa',
             ];
         }
 
         return [
-            "kind" => $pct > 0 ? "boros" : "hemat",
-            "pct" => $pct,
-            "text" =>
-                "HSD mesin bantu " .
-                self::num(abs($pct), 0) .
-                "% lebih " .
-                ($pct > 0 ? "boros" : "hemat") .
-                " dari hari lain dengan jumlah reefer sama",
+            'kind' => $pct > 0 ? 'boros' : 'hemat',
+            'pct' => $pct,
+            'text' => 'HSD mesin bantu '.
+                self::num(abs($pct), 0).
+                '% lebih '.
+                ($pct > 0 ? 'boros' : 'hemat').
+                ' dari hari lain dengan jumlah reefer sama',
         ];
     }
 
     private static function sparse(string $side): array
     {
         return [
-            "kind" => "sedikit",
-            "pct" => null,
-            "text" =>
-                "angkanya di " .
-                $side .
-                " kisaran normal, tetapi hari pembandingnya terlalu sedikit untuk mencari sebabnya",
+            'kind' => 'sedikit',
+            'pct' => null,
+            'text' => 'angkanya di '.
+                $side.
+                ' kisaran normal, tetapi hari pembandingnya terlalu sedikit untuk mencari sebabnya',
         ];
     }
 
     private static function num(float $value, int $decimals): string
     {
-        return number_format($value, $decimals, ",", ".");
+        return number_format($value, $decimals, ',', '.');
     }
 
     /**
@@ -591,23 +587,23 @@ final class VesselEvidence
         [$labels, $litres, $miles, $perPassage] = [[], [], [], []];
         foreach ($routes as $route) {
             $passages = [];
-            foreach ($route["items"] as $passage) {
+            foreach ($route['items'] as $passage) {
                 $valid = array_filter(
-                    $passage["rows"],
-                    fn($row) => $row["fuel_ok"] &&
-                        $row["distance_ok"] &&
-                        $row["nm"] > 0 &&
+                    $passage['rows'],
+                    fn ($row) => $row['fuel_ok'] &&
+                        $row['distance_ok'] &&
+                        $row['nm'] > 0 &&
                         self::mainEngine($row) > 0,
                 );
                 if (
-                    ($nm = array_sum(array_column($valid, "nm"))) > 0 &&
-                    array_sum(array_column($valid, "hours")) >=
+                    ($nm = array_sum(array_column($valid, 'nm'))) > 0 &&
+                    array_sum(array_column($valid, 'hours')) >=
                         self::MIN_PASSAGE_HOURS
                 ) {
                     $passages[] = [
                         array_sum(
                             array_map(
-                                fn($row) => self::mainEngine($row),
+                                fn ($row) => self::mainEngine($row),
                                 $valid,
                             ),
                         ),
@@ -620,9 +616,9 @@ final class VesselEvidence
                 array_sum(array_column($passages, 0)) > 0
             ) {
                 $name =
-                    ($route["origin"] ?: "asal tidak tertulis") .
-                    " → " .
-                    ($route["destination"] ?: "tujuan tidak tertulis");
+                    ($route['origin'] ?: 'asal tidak tertulis').
+                    ' → '.
+                    ($route['destination'] ?: 'tujuan tidak tertulis');
                 foreach ($passages as [$fuelLitres, $nm]) {
                     [$labels[], $litres[], $miles[], $perPassage[$name][]] = [
                         $name,
@@ -655,14 +651,14 @@ final class VesselEvidence
         $count = array_count_values($labels);
 
         return [
-            "p" => ($hits + 1) / (self::PERMUTATIONS + 1),
-            "spread_pct" => 100 * $actual,
-            "routes" => array_map(
-                fn(string $name) => [
-                    "route" => $name,
-                    "per_nm" => $rates[$name],
-                    "passages" => $count[$name],
-                    "rates" => $perPassage[$name],
+            'p' => ($hits + 1) / (self::PERMUTATIONS + 1),
+            'spread_pct' => 100 * $actual,
+            'routes' => array_map(
+                fn (string $name) => [
+                    'route' => $name,
+                    'per_nm' => $rates[$name],
+                    'passages' => $count[$name],
+                    'rates' => $perPassage[$name],
                 ],
                 array_keys($rates),
             ),
@@ -686,12 +682,12 @@ final class VesselEvidence
         $all = array_values(
             array_filter(
                 $rows,
-                fn($row) => self::fullDay($row) &&
-                    ($row["hsd_ok"] ?? true) &&
-                    ($row["reefer_ok"] ?? true),
+                fn ($row) => self::fullDay($row) &&
+                    ($row['hsd_ok'] ?? true) &&
+                    ($row['reefer_ok'] ?? true),
             ),
         );
-        $hsd = array_map(fn($row) => (float) ($row["fuel_ae_hsd"] ?? 0), $all);
+        $hsd = array_map(fn ($row) => (float) ($row['fuel_ae_hsd'] ?? 0), $all);
         if (array_sum($hsd) <= 0) {
             return null;
         }
@@ -699,12 +695,12 @@ final class VesselEvidence
         $days = array_values(
             array_filter(
                 $all,
-                fn($row) => $row["fuel_ae_hsd"] <= $q3 + 3 * ($q3 - $q1),
+                fn ($row) => $row['fuel_ae_hsd'] <= $q3 + 3 * ($q3 - $q1),
             ),
         );
-        $x = array_map(fn($row) => (int) $row["reefers"], $days);
-        $y = array_map(fn($row) => (float) $row["fuel_ae_hsd"], $days);
-        $reeferDays = count(array_filter($x, fn($value) => $value > 0));
+        $x = array_map(fn ($row) => (int) $row['reefers'], $days);
+        $y = array_map(fn ($row) => (float) $row['fuel_ae_hsd'], $days);
+        $reeferDays = count(array_filter($x, fn ($value) => $value > 0));
         [$slope, $p] = [null, null];
         if (
             $reeferDays >= self::MIN_REEFER_DAYS &&
@@ -724,63 +720,62 @@ final class VesselEvidence
         $bins = [];
         foreach ($all as $i => $row) {
             $bins[
-                $row["reefers"] === 0
+                $row['reefers'] === 0
                     ? 0
-                    : intdiv($row["reefers"] - 1, 5) * 5 + 1
+                    : intdiv($row['reefers'] - 1, 5) * 5 + 1
             ][] = $hsd[$i];
         }
         ksort($bins);
         // A/E yang jalan dari semua laporan dalam periode, sama dengan strip A/E per jumlah reefer.
         $running = [];
-        foreach (array_filter($rows, fn($row) => $row["in_period"]) as $row) {
-            $running[$row["ae_running"] ?? "none"][] =
-                $row["ae_parallel_hours"] ?? null;
+        foreach (array_filter($rows, fn ($row) => $row['in_period']) as $row) {
+            $running[$row['ae_running'] ?? 'none'][] =
+                $row['ae_parallel_hours'] ?? null;
         }
         uksort(
             $running,
-            fn($a, $b) => ($a === "none") <=> ($b === "none") ?: $b <=> $a,
+            fn ($a, $b) => ($a === 'none') <=> ($b === 'none') ?: $b <=> $a,
         );
 
         return [
-            "points" => array_map(
-                fn($row) => [
-                    "date" => $row["date"],
-                    "x" => (int) $row["reefers"],
-                    "y" => (float) $row["fuel_ae_hsd"],
-                    "ae" => $row["ae_running"] ?? null,
-                    "parallel" => $row["ae_parallel_hours"] ?? null,
+            'points' => array_map(
+                fn ($row) => [
+                    'date' => $row['date'],
+                    'x' => (int) $row['reefers'],
+                    'y' => (float) $row['fuel_ae_hsd'],
+                    'ae' => $row['ae_running'] ?? null,
+                    'parallel' => $row['ae_parallel_hours'] ?? null,
                 ],
                 $all,
             ),
-            "bins" => array_map(
-                fn(int $from, array $values) => [
-                    "label" => $from === 0 ? "0" : $from . "–" . ($from + 4),
-                    "from" => $from,
-                    "to" => $from === 0 ? 0 : $from + 4,
-                    "days" => count($values),
-                    "mean" => array_sum($values) / count($values),
+            'bins' => array_map(
+                fn (int $from, array $values) => [
+                    'label' => $from === 0 ? '0' : $from.'–'.($from + 4),
+                    'from' => $from,
+                    'to' => $from === 0 ? 0 : $from + 4,
+                    'days' => count($values),
+                    'mean' => array_sum($values) / count($values),
                 ],
                 array_keys($bins),
                 $bins,
             ),
-            "slope" => $slope,
-            "p" => $p,
-            "days" => count($all),
-            "line_days" => count($days),
-            "reefer_days" => $reeferDays,
-            "excluded" => count($all) - count($days),
-            "mean" => array_sum($hsd) / count($hsd),
-            "ae" => array_map(
+            'slope' => $slope,
+            'p' => $p,
+            'days' => count($all),
+            'line_days' => count($days),
+            'reefer_days' => $reeferDays,
+            'excluded' => count($all) - count($days),
+            'mean' => array_sum($hsd) / count($hsd),
+            'ae' => array_map(
                 function ($key, array $hours) {
                     $parallel = array_values(
-                        array_filter($hours, fn($value) => $value !== null),
+                        array_filter($hours, fn ($value) => $value !== null),
                     );
 
                     return [
-                        "running" => $key === "none" ? null : (int) $key,
-                        "reports" => count($hours),
-                        "parallel_hours" =>
-                            $key !== "none" && $key >= 2 && $parallel !== []
+                        'running' => $key === 'none' ? null : (int) $key,
+                        'reports' => count($hours),
+                        'parallel_hours' => $key !== 'none' && $key >= 2 && $parallel !== []
                                 ? array_sum($parallel) / count($parallel)
                                 : null,
                     ];
@@ -809,9 +804,9 @@ final class VesselEvidence
         $known = array_values(
             array_filter(
                 $rows,
-                fn($row) => $row["in_period"] &&
-                    ($row["ae_running"] ?? null) !== null &&
-                    ($row["reefer_ok"] ?? true),
+                fn ($row) => $row['in_period'] &&
+                    ($row['ae_running'] ?? null) !== null &&
+                    ($row['reefer_ok'] ?? true),
             ),
         );
         if ($known === []) {
@@ -819,71 +814,70 @@ final class VesselEvidence
         }
         $typos = array_values(
             array_map(
-                fn($row) => [
-                    "date" => $row["date"],
-                    "reefers" => (int) $row["reefers"],
+                fn ($row) => [
+                    'date' => $row['date'],
+                    'reefers' => (int) $row['reefers'],
                 ],
                 array_filter(
                     $rows,
-                    fn($row) => $row["in_period"] &&
-                        !($row["reefer_ok"] ?? true),
+                    fn ($row) => $row['in_period'] &&
+                        ! ($row['reefer_ok'] ?? true),
                 ),
             ),
         );
         $single = array_values(
-            array_filter($known, fn($row) => $row["ae_running"] === 1),
+            array_filter($known, fn ($row) => $row['ae_running'] === 1),
         );
         [$max, $maxDate] = self::mostReefers($single);
         $grouped = [];
         foreach ($known as $row) {
             $grouped[
-                $row["reefers"] === 0
+                $row['reefers'] === 0
                     ? 0
-                    : intdiv($row["reefers"] - 1, 5) * 5 + 1
+                    : intdiv($row['reefers'] - 1, 5) * 5 + 1
             ][] = $row;
         }
         ksort($grouped);
         $groups = [];
         foreach ($grouped as $from => $list) {
             $double = array_values(
-                array_filter($list, fn($row) => $row["ae_running"] >= 2),
+                array_filter($list, fn ($row) => $row['ae_running'] >= 2),
             );
             $hours = array_values(
                 array_filter(
-                    array_column($double, "ae_parallel_hours"),
-                    fn($value) => $value !== null,
+                    array_column($double, 'ae_parallel_hours'),
+                    fn ($value) => $value !== null,
                 ),
             );
             $groups[] = [
-                "label" => $from === 0 ? "0" : $from . "–" . ($from + 4),
-                "reports" => count($list),
-                "single" => count($list) - count($double),
-                "double" => count($double),
-                "parallel_hours" =>
-                    $hours === [] ? null : array_sum($hours) / count($hours),
+                'label' => $from === 0 ? '0' : $from.'–'.($from + 4),
+                'reports' => count($list),
+                'single' => count($list) - count($double),
+                'double' => count($double),
+                'parallel_hours' => $hours === [] ? null : array_sum($hours) / count($hours),
             ];
         }
         $double = array_values(
-            array_filter($known, fn($row) => $row["ae_running"] >= 2),
+            array_filter($known, fn ($row) => $row['ae_running'] >= 2),
         );
         [$doubleMax, $doubleDate] = self::mostReefers($double);
         // Bagian HSD dari BBM A/E: bila A/E juga memakai MFO (pola KLE, MYA, APE), HSD saja tidak mewakili A/E; halaman membandingkan bila HSD ≥ 90%.
         $sailing = array_filter(
             $known,
-            fn($row) => self::fullDay($row) && ($row["hsd_ok"] ?? true),
+            fn ($row) => self::fullDay($row) && ($row['hsd_ok'] ?? true),
         );
         $aeTotal =
-            array_sum(array_column($sailing, "fuel_ae_hsd")) +
-            array_sum(array_column($sailing, "fuel_ae_mfo"));
+            array_sum(array_column($sailing, 'fuel_ae_hsd')) +
+            array_sum(array_column($sailing, 'fuel_ae_mfo'));
         $days = array_values(
             array_filter(
                 $known,
-                fn($row) => self::fullDay($row) &&
-                    ($row["hsd_ok"] ?? true) &&
-                    ($row["fuel_ae_hsd"] ?? 0) > 0,
+                fn ($row) => self::fullDay($row) &&
+                    ($row['hsd_ok'] ?? true) &&
+                    ($row['fuel_ae_hsd'] ?? 0) > 0,
             ),
         );
-        $mean = fn(array $list, string $key) => $list === []
+        $mean = fn (array $list, string $key) => $list === []
             ? null
             : array_sum(array_column($list, $key)) / count($list);
         $fuel = [];
@@ -891,68 +885,66 @@ final class VesselEvidence
             $list = array_values(
                 array_filter(
                     $days,
-                    fn($row) => ($row["ae_running"] >= 2 ? 2 : 1) === $count,
+                    fn ($row) => ($row['ae_running'] >= 2 ? 2 : 1) === $count,
                 ),
             );
             $carrying = array_values(
-                array_filter($list, fn($row) => $row["reefers"] > 0),
+                array_filter($list, fn ($row) => $row['reefers'] > 0),
             );
             $fuel[$count] = [
-                "reports" => count($list),
-                "mean" => $mean($list, "fuel_ae_hsd"),
-                "parallel_hours" =>
-                    $count === 2
+                'reports' => count($list),
+                'mean' => $mean($list, 'fuel_ae_hsd'),
+                'parallel_hours' => $count === 2
                         ? $mean(
                             array_filter(
                                 $list,
-                                fn($row) => ($row["ae_parallel_hours"] ??
+                                fn ($row) => ($row['ae_parallel_hours'] ??
                                     null) !==
                                     null,
                             ),
-                            "ae_parallel_hours",
+                            'ae_parallel_hours',
                         )
                         : null,
-                "reefer_reports" => count($carrying),
-                "reefers" => $mean($carrying, "reefers"),
-                "per_reefer" =>
-                    $carrying === []
+                'reefer_reports' => count($carrying),
+                'reefers' => $mean($carrying, 'reefers'),
+                'per_reefer' => $carrying === []
                         ? null
-                        : array_sum(array_column($carrying, "fuel_ae_hsd")) /
-                            array_sum(array_column($carrying, "reefers")),
+                        : array_sum(array_column($carrying, 'fuel_ae_hsd')) /
+                            array_sum(array_column($carrying, 'reefers')),
             ];
         }
-        $fuel["hsd_share"] =
+        $fuel['hsd_share'] =
             $aeTotal > 0
-                ? array_sum(array_column($sailing, "fuel_ae_hsd")) / $aeTotal
+                ? array_sum(array_column($sailing, 'fuel_ae_hsd')) / $aeTotal
                 : null;
-        $fuel["extra"] = self::parallelExtra($days, $max);
+        $fuel['extra'] = self::parallelExtra($days, $max);
 
         return [
-            "single" => [
-                "max" => $max,
-                "max_date" => $maxDate,
+            'single' => [
+                'max' => $max,
+                'max_date' => $maxDate,
 
-                "reports" => count($single),
+                'reports' => count($single),
             ],
-            "double" => [
-                "max" => $doubleMax,
-                "max_date" => $doubleDate,
+            'double' => [
+                'max' => $doubleMax,
+                'max_date' => $doubleDate,
 
-                "reports" => count($double),
+                'reports' => count($double),
             ],
 
-            "groups" => $groups,
-            "points" => array_map(
-                fn($row) => [
-                    "date" => $row["date"],
-                    "x" => (int) $row["reefers"],
-                    "ae" => $row["ae_running"],
-                    "parallel" => $row["ae_parallel_hours"] ?? null,
+            'groups' => $groups,
+            'points' => array_map(
+                fn ($row) => [
+                    'date' => $row['date'],
+                    'x' => (int) $row['reefers'],
+                    'ae' => $row['ae_running'],
+                    'parallel' => $row['ae_parallel_hours'] ?? null,
                 ],
                 $known,
             ),
-            "typos" => $typos,
-            "fuel" => $fuel,
+            'typos' => $typos,
+            'fuel' => $fuel,
         ];
     }
 
@@ -972,65 +964,65 @@ final class VesselEvidence
             return null;
         }
         // Kunci kelompok = reefer terkecilnya, sama dengan kelompok grafik reefer: 0, 1 (1–5), 6 (6–10), …
-        $group = fn(array $row) => $row["reefers"] === 0
+        $group = fn (array $row) => $row['reefers'] === 0
             ? 0
-            : intdiv($row["reefers"] - 1, 5) * 5 + 1;
+            : intdiv($row['reefers'] - 1, 5) * 5 + 1;
         $handled = array_filter(
             $days,
-            fn($row) => $row["ae_running"] >= 2 && $row["reefers"] <= $limit,
+            fn ($row) => $row['ae_running'] >= 2 && $row['reefers'] <= $limit,
         );
         if ($handled === []) {
             return null;
         }
         $long = array_filter(
             $handled,
-            fn($row) => ($row["ae_parallel_hours"] ?? 0) >=
+            fn ($row) => ($row['ae_parallel_hours'] ?? 0) >=
                 self::FULL_PARALLEL_HOURS,
         );
         $base = [];
         foreach ($days as $row) {
-            if ($row["ae_running"] === 1) {
-                $base[$group($row)][] = $row["fuel_ae_hsd"];
+            if ($row['ae_running'] === 1) {
+                $base[$group($row)][] = $row['fuel_ae_hsd'];
             }
         }
         $compared = array_values(
             array_filter(
                 $long,
-                fn($row) => count($base[$group($row)] ?? []) >=
+                fn ($row) => count($base[$group($row)] ?? []) >=
                     self::MIN_SAME_LOAD_DAYS,
             ),
         );
-        $baseOf = fn(array $row) => array_sum($base[$group($row)]) /
+        $baseOf = fn (array $row) => array_sum($base[$group($row)]) /
             count($base[$group($row)]);
         $n = count($compared);
         $fuelMean = $n
-            ? array_sum(array_column($compared, "fuel_ae_hsd")) / $n
+            ? array_sum(array_column($compared, 'fuel_ae_hsd')) / $n
             : null;
         $baseMean = $n ? array_sum(array_map($baseOf, $compared)) / $n : null;
 
         return [
-            "limit" => $limit,
-            "long" => count($long),
-            "short" => count($handled) - count($long),
-            "reports" => $n,
-            "fuel" => $fuelMean,
-            "base" => $baseMean,
-            "per_day" => $n ? $fuelMean - $baseMean : null,
-            "total" => $n ? ($fuelMean - $baseMean) * $n : null,
-            "pct" => $n && $baseMean > 0
+            'limit' => $limit,
+            'long' => count($long),
+            'short' => count($handled) - count($long),
+            'reports' => $n,
+            'fuel' => $fuelMean,
+            'base' => $baseMean,
+            'per_day' => $n ? $fuelMean - $baseMean : null,
+            'total' => $n ? ($fuelMean - $baseMean) * $n : null,
+            'pct' => $n && $baseMean > 0
                 ? (100 * ($fuelMean - $baseMean)) / $baseMean
                 : null,
-            "parallel_hours" => $n
-                ? array_sum(array_column($compared, "ae_parallel_hours")) / $n
+            'parallel_hours' => $n
+                ? array_sum(array_column($compared, 'ae_parallel_hours')) / $n
                 : null,
-            "reefers_min" => $n
-                ? min(array_column($compared, "reefers"))
+            'reefers_min' => $n
+                ? min(array_column($compared, 'reefers'))
                 : null,
-            "reefers_max" => $n
-                ? max(array_column($compared, "reefers"))
+            'reefers_max' => $n
+                ? max(array_column($compared, 'reefers'))
                 : null,
             // Bila hanya satu hari, halaman menyebut tanggal dan jam paralelnya.
-            "date" => $n === 1 ? $compared[0]["date"] : null,
+            'date' => $n === 1 ? $compared[0]['date'] : null,
         ];
     }
 
@@ -1040,10 +1032,10 @@ final class VesselEvidence
         $max =
             $rows === []
                 ? null
-                : max(array_map(fn($row) => (int) $row["reefers"], $rows));
+                : max(array_map(fn ($row) => (int) $row['reefers'], $rows));
         $date = null;
         foreach ($rows as $row) {
-            $date = (int) $row["reefers"] === $max ? $row["date"] : $date;
+            $date = (int) $row['reefers'] === $max ? $row['date'] : $date;
         }
 
         return [$max, $date];
@@ -1058,9 +1050,9 @@ final class VesselEvidence
     {
         $known = array_filter(
             $rows,
-            fn($row) => $row["in_period"] &&
-                ($row["ae_running"] ?? null) !== null &&
-                ($row["reefer_ok"] ?? true),
+            fn ($row) => $row['in_period'] &&
+                ($row['ae_running'] ?? null) !== null &&
+                ($row['reefer_ok'] ?? true),
         );
         if ($known === []) {
             return null;
@@ -1068,21 +1060,21 @@ final class VesselEvidence
         $summary = function (callable $keep) use ($known) {
             $reefers = array_values(
                 array_map(
-                    fn($row) => (int) $row["reefers"],
+                    fn ($row) => (int) $row['reefers'],
                     array_filter($known, $keep),
                 ),
             );
 
             return [
-                "p95" => self::usualReefers($reefers),
-                "max" => $reefers === [] ? null : max($reefers),
-                "reports" => count($reefers),
+                'p95' => self::usualReefers($reefers),
+                'max' => $reefers === [] ? null : max($reefers),
+                'reports' => count($reefers),
             ];
         };
 
         return [
-            "single" => $summary(fn($row) => $row["ae_running"] === 1),
-            "double" => $summary(fn($row) => $row["ae_running"] >= 2),
+            'single' => $summary(fn ($row) => $row['ae_running'] === 1),
+            'double' => $summary(fn ($row) => $row['ae_running'] >= 2),
         ];
     }
 
@@ -1091,7 +1083,7 @@ final class VesselEvidence
     {
         return $reefers === []
             ? null
-            : (int) floor(self::quantile(array_map("intval", $reefers), 0.95));
+            : (int) floor(self::quantile(array_map('intval', $reefers), 0.95));
     }
 
     /**
@@ -1106,13 +1098,13 @@ final class VesselEvidence
         $hours = [];
         foreach ($rows as $row) {
             if (
-                $row["in_period"] &&
-                $row["speed_used"] !== null &&
-                $row["hours_ok"] &&
-                $row["hours"] > 0
+                $row['in_period'] &&
+                $row['speed_used'] !== null &&
+                $row['hours_ok'] &&
+                $row['hours'] > 0
             ) {
-                $knot = (int) round($row["speed_used"]);
-                $hours[$knot] = ($hours[$knot] ?? 0.0) + (float) $row["hours"];
+                $knot = (int) round($row['speed_used']);
+                $hours[$knot] = ($hours[$knot] ?? 0.0) + (float) $row['hours'];
             }
         }
         if ($hours === []) {
@@ -1120,25 +1112,25 @@ final class VesselEvidence
         }
         $total = array_sum($hours);
         $bins = array_map(
-            fn(int $from) => [
-                "label" => (string) $from,
-                "from" => $from,
-                "low" => $from - 0.5,
-                "high" => $from + 0.5,
-                "hours" => $hours[$from] ?? 0.0,
-                "share" => (100 * ($hours[$from] ?? 0.0)) / $total,
+            fn (int $from) => [
+                'label' => (string) $from,
+                'from' => $from,
+                'low' => $from - 0.5,
+                'high' => $from + 0.5,
+                'hours' => $hours[$from] ?? 0.0,
+                'share' => (100 * ($hours[$from] ?? 0.0)) / $total,
             ],
             range(min(array_keys($hours)), max(array_keys($hours))),
         );
-        $main = array_keys(array_filter($bins, fn($bin) => $bin["share"] >= 1));
+        $main = array_keys(array_filter($bins, fn ($bin) => $bin['share'] >= 1));
         if ($main === []) {
             return array_map(
-                fn($bin) => array_diff_key($bin, ["from" => 0]),
+                fn ($bin) => array_diff_key($bin, ['from' => 0]),
                 $bins,
             );
         }
         [$first, $last] = [min($main), max($main)];
-        $fold = fn(
+        $fold = fn (
             array $part,
             string $label,
             ?float $low,
@@ -1147,26 +1139,26 @@ final class VesselEvidence
             ? $part
             : [
                 [
-                    "label" => $label,
-                    "low" => $low,
-                    "high" => $high,
-                    "hours" => array_sum(array_column($part, "hours")),
-                    "share" => array_sum(array_column($part, "share")),
+                    'label' => $label,
+                    'low' => $low,
+                    'high' => $high,
+                    'hours' => array_sum(array_column($part, 'hours')),
+                    'share' => array_sum(array_column($part, 'share')),
                 ],
             ];
 
-        return array_map(fn($bin) => array_diff_key($bin, ["from" => 0]), [
+        return array_map(fn ($bin) => array_diff_key($bin, ['from' => 0]), [
             ...$fold(
                 array_slice($bins, 0, $first),
-                "≤ " . ($bins[$first]["from"] - 1),
+                '≤ '.($bins[$first]['from'] - 1),
                 null,
-                $bins[$first]["low"],
+                $bins[$first]['low'],
             ),
             ...array_slice($bins, $first, $last - $first + 1),
             ...$fold(
                 array_slice($bins, $last + 1),
-                "≥ " . ($bins[$last]["from"] + 1),
-                $bins[$last]["high"],
+                '≥ '.($bins[$last]['from'] + 1),
+                $bins[$last]['high'],
                 null,
             ),
         ]);
@@ -1188,17 +1180,17 @@ final class VesselEvidence
         $byMonth = [];
         foreach ($rows as $row) {
             if (
-                ! empty($row["in_period"]) &&
-                ($row["speed_used"] ?? null) !== null &&
-                ! empty($row["hours_ok"]) &&
-                ($row["hours"] ?? 0) > 0 &&
-                ($row["prop_slip"] ?? null) !== null &&
-                $row["prop_slip"] > -100.0 &&
-                $row["prop_slip"] < 100.0
+                ! empty($row['in_period']) &&
+                ($row['speed_used'] ?? null) !== null &&
+                ! empty($row['hours_ok']) &&
+                ($row['hours'] ?? 0) > 0 &&
+                ($row['prop_slip'] ?? null) !== null &&
+                $row['prop_slip'] > -100.0 &&
+                $row['prop_slip'] < 100.0
             ) {
-                $slip = (float) $row["prop_slip"];
+                $slip = (float) $row['prop_slip'];
                 $valid[] = $slip;
-                $byMonth[substr((string) $row["date"], 0, 7)][] = $slip;
+                $byMonth[substr((string) $row['date'], 0, 7)][] = $slip;
             }
         }
         if ($valid === []) {
@@ -1206,7 +1198,7 @@ final class VesselEvidence
         }
         $monthKeys = array_values(
             array_unique(
-                array_merge(array_column($months, "month"), array_keys($byMonth)),
+                array_merge(array_column($months, 'month'), array_keys($byMonth)),
             ),
         );
         sort($monthKeys);
@@ -1216,25 +1208,217 @@ final class VesselEvidence
             $values = $byMonth[$month] ?? [];
             $count = count($values);
             $points[] = [
-                "month" => $month,
-                "value" =>
-                    $count >= self::MIN_MONTH_REPORTS
+                'month' => $month,
+                'value' => $count >= self::MIN_MONTH_REPORTS
                         ? self::median($values)
                         : null,
-                "mean" => $count > 0 ? array_sum($values) / $count : null,
-                "min" => $count > 0 ? min($values) : null,
-                "max" => $count > 0 ? max($values) : null,
-                "reports" => $count,
+                'mean' => $count > 0 ? array_sum($values) / $count : null,
+                'min' => $count > 0 ? min($values) : null,
+                'max' => $count > 0 ? max($values) : null,
+                'reports' => $count,
             ];
         }
 
         return [
-            "median" => self::median($valid),
-            "mean" => array_sum($valid) / count($valid),
-            "min" => min($valid),
-            "max" => max($valid),
-            "reports" => count($valid),
-            "points" => $points,
+            'median' => self::median($valid),
+            'mean' => array_sum($valid) / count($valid),
+            'min' => min($valid),
+            'max' => max($valid),
+            'reports' => count($valid),
+            'points' => $points,
+        ];
+    }
+
+    /**
+     * Performa mesin utama & turbocharger dari laporan harian At Sea dalam periode:
+     * 1. T/C RPM vs M/E Load (%) terpisah untuk T/C No. 1 (me_tc_rpm) & T/C No. 2 (me_tc_no2_rpm) + rasio harian M/E Load ÷ T/C RPM.
+     * 2. T/C RPM vs Scavenge Air Pressure (bar) terpisah untuk T/C No. 1 & T/C No. 2 + rasio harian Scav Air Press ÷ T/C RPM.
+     * 3. Tren M/E Exhaust Temp (°C) harian Min & Max dari exh_me_temp_unit_min_max.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array{
+     *     tc_load: array{tc1: ?array<string, mixed>, tc2: ?array<string, mixed>},
+     *     tc_scav: array{tc1: ?array<string, mixed>, tc2: ?array<string, mixed>},
+     *     exhaust_temp: ?array<string, mixed>
+     * }
+     */
+    public static function enginePerformance(array $rows): array
+    {
+        $inPeriod = array_values(array_filter(
+            $rows,
+            fn (array $row): bool => ! empty($row['in_period']),
+        ));
+        usort($inPeriod, fn (array $a, array $b): int => [$a['date'], $a['id'] ?? 0] <=> [$b['date'], $b['id'] ?? 0]);
+
+        return [
+            'tc_load' => [
+                'tc1' => self::tcScatterSeries($inPeriod, 'me_tc_rpm', 'load_me_ind', 120.0, ['sea_state', 'wind_direction', 'force_wind_direction']),
+                'tc2' => self::tcScatterSeries($inPeriod, 'me_tc_no2_rpm', 'load_me_ind', 120.0, ['sea_state', 'wind_direction', 'force_wind_direction']),
+            ],
+            'tc_scav' => [
+                'tc1' => self::tcScatterSeries($inPeriod, 'me_tc_rpm', 'scav_air_press', 10.0, ['scav_air_temp', 'sea_state', 'wind_direction', 'force_wind_direction']),
+                'tc2' => self::tcScatterSeries($inPeriod, 'me_tc_no2_rpm', 'scav_air_press', 10.0, ['scav_air_temp', 'sea_state', 'wind_direction', 'force_wind_direction']),
+            ],
+            'exhaust_temp' => self::exhaustTempSeries($inPeriod),
+        ];
+    }
+
+    /**
+     * Seri scatter + rasio harian (Y ÷ X) untuk satu unit turbocharger terhadap metrik mesin (M/E Load atau Scavenge Air Pressure).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  list<string>  $extraKeys
+     * @return ?array{
+     *     points: list<array<string, mixed>>,
+     *     reports: int,
+     *     tc_rpm_median: float,
+     *     y_median: float,
+     *     ratio_median: float,
+     *     ratio_mean: float,
+     *     ratio_min: float,
+     *     ratio_max: float,
+     *     regression: ?array{slope: float, intercept: float, r: ?float}
+     * }
+     */
+    private static function tcScatterSeries(array $rows, string $rpmKey, string $yKey, float $yMax, array $extraKeys = []): ?array
+    {
+        $points = [];
+        $xs = [];
+        $ys = [];
+        $ratios = [];
+        foreach ($rows as $row) {
+            $rpm = $row[$rpmKey] ?? null;
+            $y = $row[$yKey] ?? null;
+            if (! is_numeric($rpm) || ! is_numeric($y)) {
+                continue;
+            }
+            $rpm = (float) $rpm;
+            $y = (float) $y;
+            if ($rpm <= 0.0 || $y <= 0.0 || $y > $yMax) {
+                continue;
+            }
+            $ratio = $y / $rpm;
+            $point = [
+                'date' => (string) $row['date'],
+                'x' => $rpm,
+                'y' => $y,
+                'ratio' => $ratio,
+            ];
+            foreach ($extraKeys as $extraKey) {
+                $point[$extraKey] = $row[$extraKey] ?? null;
+            }
+            $points[] = $point;
+            $xs[] = $rpm;
+            $ys[] = $y;
+            $ratios[] = $ratio;
+        }
+        if ($points === []) {
+            return null;
+        }
+
+        $regression = null;
+        if (count($points) >= 3 && max($xs) - min($xs) > 1e-9) {
+            [$slope, $intercept] = self::line($xs, $ys);
+            $meanX = array_sum($xs) / count($xs);
+            $meanY = array_sum($ys) / count($ys);
+            [$sxy, $sxx, $syy] = [0.0, 0.0, 0.0];
+            foreach ($xs as $i => $xVal) {
+                $dx = $xVal - $meanX;
+                $dy = $ys[$i] - $meanY;
+                $sxy += $dx * $dy;
+                $sxx += $dx * $dx;
+                $syy += $dy * $dy;
+            }
+            $r = $sxx > 0.0 && $syy > 1e-12 ? $sxy / sqrt($sxx * $syy) : null;
+            $regression = ['slope' => $slope, 'intercept' => $intercept, 'r' => $r];
+        }
+
+        return [
+            'points' => $points,
+            'reports' => count($points),
+            'tc_rpm_median' => self::median($xs),
+            'y_median' => self::median($ys),
+            'ratio_median' => self::median($ratios),
+            'ratio_mean' => array_sum($ratios) / count($ratios),
+            'ratio_min' => min($ratios),
+            'ratio_max' => max($ratios),
+            'regression' => $regression,
+        ];
+    }
+
+    /**
+     * Deret waktu harian suhu gas buang M/E (Min & Max per silinder dari exh_me_temp_unit_min_max).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return ?array{
+     *     points: list<array{date: string, min: float, max: float, avg: float, spread: float, raw: ?string, load: ?float, tc1_rpm: ?float, tc2_rpm: ?float}>,
+     *     reports: int,
+     *     min_median: float,
+     *     max_median: float,
+     *     spread_median: float,
+     *     spread_max: float,
+     *     overall_min: float,
+     *     overall_max: float,
+     *     has_tc2: bool
+     * }
+     */
+    private static function exhaustTempSeries(array $rows): ?array
+    {
+        $points = [];
+        $mins = [];
+        $maxs = [];
+        $spreads = [];
+        $hasTc2 = false;
+        foreach ($rows as $row) {
+            $min = $row['exh_me_temp_min'] ?? null;
+            $max = $row['exh_me_temp_max'] ?? null;
+            if (! is_numeric($min) || ! is_numeric($max)) {
+                continue;
+            }
+            $min = (float) $min;
+            $max = (float) $max;
+            if ($min <= 0.0 || $max > 1000.0 || $max < $min) {
+                continue;
+            }
+            $spread = $max - $min;
+            $load = isset($row['load_me_ind']) && is_numeric($row['load_me_ind']) && (float) $row['load_me_ind'] > 0 && (float) $row['load_me_ind'] <= 120
+                ? (float) $row['load_me_ind'] : null;
+            $tc1 = isset($row['me_tc_rpm']) && is_numeric($row['me_tc_rpm']) && (float) $row['me_tc_rpm'] > 0
+                ? (float) $row['me_tc_rpm'] : null;
+            $tc2 = isset($row['me_tc_no2_rpm']) && is_numeric($row['me_tc_no2_rpm']) && (float) $row['me_tc_no2_rpm'] > 0
+                ? (float) $row['me_tc_no2_rpm'] : null;
+            if ($tc2 !== null) {
+                $hasTc2 = true;
+            }
+            $points[] = [
+                'date' => (string) $row['date'],
+                'min' => $min,
+                'max' => $max,
+                'avg' => ($min + $max) / 2.0,
+                'spread' => $spread,
+                'raw' => isset($row['exh_me_temp_raw']) ? (string) $row['exh_me_temp_raw'] : null,
+                'load' => $load,
+                'tc1_rpm' => $tc1,
+                'tc2_rpm' => $tc2,
+            ];
+            $mins[] = $min;
+            $maxs[] = $max;
+            $spreads[] = $spread;
+        }
+        if ($points === []) {
+            return null;
+        }
+
+        return [
+            'points' => $points,
+            'reports' => count($points),
+            'min_median' => self::median($mins),
+            'max_median' => self::median($maxs),
+            'spread_median' => self::median($spreads),
+            'spread_max' => max($spreads),
+            'overall_min' => min($mins),
+            'overall_max' => max($maxs),
+            'has_tc2' => $hasTc2,
         ];
     }
 
@@ -1254,48 +1438,48 @@ final class VesselEvidence
     {
         $byFleet = [];
         foreach ($fleet as $row) {
-            $fleetCode = $row["fleet"] ?? null;
-            if ($fleetCode === null || $fleetCode === "") {
+            $fleetCode = $row['fleet'] ?? null;
+            if ($fleetCode === null || $fleetCode === '') {
                 continue;
             }
-            $id = (string) $row["id"];
+            $id = (string) $row['id'];
             $spec = $specs[$id] ?? [];
-            $rates = $row["rates"] ?? [];
-            $meNm = $rates["per_nm"]["me"] ?? null;
-            $meReports = (int) ($rates["per_nm"]["me_reports"] ?? 0);
-            $powerKw = isset($spec["power_kw"]) && (float) $spec["power_kw"] > 0
-                ? (float) $spec["power_kw"]
+            $rates = $row['rates'] ?? [];
+            $meNm = $rates['per_nm']['me'] ?? null;
+            $meReports = (int) ($rates['per_nm']['me_reports'] ?? 0);
+            $powerKw = isset($spec['power_kw']) && (float) $spec['power_kw'] > 0
+                ? (float) $spec['power_kw']
                 : null;
-            $gt = isset($spec["gt"]) && (float) $spec["gt"] > 0
-                ? (float) $spec["gt"]
+            $gt = isset($spec['gt']) && (float) $spec['gt'] > 0
+                ? (float) $spec['gt']
                 : null;
-            $propSlip = $row["prop_slip"] ?? null;
-            $slipMedian = is_array($propSlip) && isset($propSlip["median"]) && ($propSlip["reports"] ?? 0) >= self::MIN_FLEET_BENCHMARK_REPORTS
-                ? (float) $propSlip["median"]
+            $propSlip = $row['prop_slip'] ?? null;
+            $slipMedian = is_array($propSlip) && isset($propSlip['median']) && ($propSlip['reports'] ?? 0) >= self::MIN_FLEET_BENCHMARK_REPORTS
+                ? (float) $propSlip['median']
                 : null;
 
             $byFleet[$fleetCode][] = [
-                "id" => $id,
-                "fleet" => $fleetCode,
-                "me_fuel" => FuelRates::meFuel($rates),
-                "me_nm" => $meNm !== null ? (float) $meNm : null,
-                "me_reports" => $meReports,
-                "power_kw" => $powerKw,
-                "gt" => $gt,
-                "sister_type_id" => $spec["sister_type_id"] ?? null,
-                "slip_median" => $slipMedian,
+                'id' => $id,
+                'fleet' => $fleetCode,
+                'me_fuel' => FuelRates::meFuel($rates),
+                'me_nm' => $meNm !== null ? (float) $meNm : null,
+                'me_reports' => $meReports,
+                'power_kw' => $powerKw,
+                'gt' => $gt,
+                'sister_type_id' => $spec['sister_type_id'] ?? null,
+                'slip_median' => $slipMedian,
             ];
         }
 
         $results = [];
         foreach ($byFleet as $members) {
-            $slips = array_values(array_filter(array_column($members, "slip_median"), fn($v) => $v !== null));
+            $slips = array_values(array_filter(array_column($members, 'slip_median'), fn ($v) => $v !== null));
             $fleetSlipMedian = count($slips) >= 2 ? self::median($slips) : null;
 
             foreach ($members as $v) {
                 $sameFuel = array_values(array_filter(
                     $members,
-                    fn($p) => $p["me_fuel"] === $v["me_fuel"] && $p["me_nm"] !== null && $p["me_nm"] > 0 && $p["me_reports"] >= self::MIN_FLEET_BENCHMARK_REPORTS,
+                    fn ($p) => $p['me_fuel'] === $v['me_fuel'] && $p['me_nm'] !== null && $p['me_nm'] > 0 && $p['me_reports'] >= self::MIN_FLEET_BENCHMARK_REPORTS,
                 ));
 
                 $basis = null;
@@ -1304,29 +1488,29 @@ final class VesselEvidence
                 $fuelFleetMedian = null;
                 $fuelPeerCount = 0;
 
-                if ($v["me_nm"] !== null && $v["me_nm"] > 0 && $v["me_reports"] >= self::MIN_FLEET_BENCHMARK_REPORTS) {
+                if ($v['me_nm'] !== null && $v['me_nm'] > 0 && $v['me_reports'] >= self::MIN_FLEET_BENCHMARK_REPORTS) {
                     $classPeers = array_values(array_filter($sameFuel, function ($p) use ($v) {
-                        if ($p["id"] === $v["id"]) {
+                        if ($p['id'] === $v['id']) {
                             return true;
                         }
-                        if ($v["sister_type_id"] !== null && $p["sister_type_id"] === $v["sister_type_id"]) {
+                        if ($v['sister_type_id'] !== null && $p['sister_type_id'] === $v['sister_type_id']) {
                             return true;
                         }
-                        if ($v["power_kw"] !== null && $p["power_kw"] !== null) {
-                            return abs($p["power_kw"] / $v["power_kw"] - 1.0) <= self::FLEET_POWER_CLASS_TOLERANCE;
+                        if ($v['power_kw'] !== null && $p['power_kw'] !== null) {
+                            return abs($p['power_kw'] / $v['power_kw'] - 1.0) <= self::FLEET_POWER_CLASS_TOLERANCE;
                         }
-                        if ($v["power_kw"] === null && $p["power_kw"] === null && $v["gt"] !== null && $p["gt"] !== null) {
-                            return abs($p["gt"] / $v["gt"] - 1.0) <= self::FLEET_POWER_CLASS_TOLERANCE;
+                        if ($v['power_kw'] === null && $p['power_kw'] === null && $v['gt'] !== null && $p['gt'] !== null) {
+                            return abs($p['gt'] / $v['gt'] - 1.0) <= self::FLEET_POWER_CLASS_TOLERANCE;
                         }
 
-                        return $v["power_kw"] === null && $p["power_kw"] === null && $v["gt"] === null && $p["gt"] === null;
+                        return $v['power_kw'] === null && $p['power_kw'] === null && $v['gt'] === null && $p['gt'] === null;
                     }));
 
                     if (count($classPeers) >= 2) {
-                        $basis = "l_nm";
-                        $basisLabel = "BBM M/E per NM";
-                        $fuelValue = $v["me_nm"];
-                        $fuelFleetMedian = self::median(array_column($classPeers, "me_nm"));
+                        $basis = 'l_nm';
+                        $basisLabel = 'BBM M/E per NM';
+                        $fuelValue = $v['me_nm'];
+                        $fuelFleetMedian = self::median(array_column($classPeers, 'me_nm'));
                         $fuelPeerCount = count($classPeers);
                     }
                 }
@@ -1336,70 +1520,70 @@ final class VesselEvidence
                     : null;
                 $fuelHigh = $fuelPct !== null && $fuelPct >= self::FLEET_SEA_MARGIN_PCT;
 
-                $slipDiffPt = $v["slip_median"] !== null && $fleetSlipMedian !== null
-                    ? $v["slip_median"] - $fleetSlipMedian
+                $slipDiffPt = $v['slip_median'] !== null && $fleetSlipMedian !== null
+                    ? $v['slip_median'] - $fleetSlipMedian
                     : null;
-                $slipHigh = $v["slip_median"] !== null
+                $slipHigh = $v['slip_median'] !== null
                     && $slipDiffPt !== null
-                    && $v["slip_median"] > self::FLEET_DESIGN_SLIP_MAX_PCT
+                    && $v['slip_median'] > self::FLEET_DESIGN_SLIP_MAX_PCT
                     && $slipDiffPt >= self::FLEET_LRM_SLIP_PT;
-                $slipWithFuel = $slipHigh || ($v["slip_median"] !== null && $v["slip_median"] >= self::FLEET_SLIP_FOULING_ABS_PCT);
+                $slipWithFuel = $slipHigh || ($v['slip_median'] !== null && $v['slip_median'] >= self::FLEET_SLIP_FOULING_ABS_PCT);
 
                 $diagnosis = null;
                 if ($fuelHigh || $slipHigh) {
-                    $pctStr = $fuelPct !== null ? self::num(abs($fuelPct), 0) : "";
-                    $valStr = $fuelValue !== null ? self::num($fuelValue, 1) . " L/NM" : "";
-                    $medStr = $fuelFleetMedian !== null ? self::num($fuelFleetMedian, 1) . " L/NM" : "";
-                    $slipStr = $v["slip_median"] !== null ? self::num($v["slip_median"], 1) : "";
-                    $fleetSlipStr = $fleetSlipMedian !== null ? self::num($fleetSlipMedian, 1) : "";
-                    $slipDiffAbsStr = $slipDiffPt !== null ? self::num(abs($slipDiffPt), 1) : "";
-                    $slipDiffSign = $slipDiffPt !== null ? ($slipDiffPt >= 0 ? "+" : "−") . $slipDiffAbsStr : "";
+                    $pctStr = $fuelPct !== null ? self::num(abs($fuelPct), 0) : '';
+                    $valStr = $fuelValue !== null ? self::num($fuelValue, 1).' L/NM' : '';
+                    $medStr = $fuelFleetMedian !== null ? self::num($fuelFleetMedian, 1).' L/NM' : '';
+                    $slipStr = $v['slip_median'] !== null ? self::num($v['slip_median'], 1) : '';
+                    $fleetSlipStr = $fleetSlipMedian !== null ? self::num($fleetSlipMedian, 1) : '';
+                    $slipDiffAbsStr = $slipDiffPt !== null ? self::num(abs($slipDiffPt), 1) : '';
+                    $slipDiffSign = $slipDiffPt !== null ? ($slipDiffPt >= 0 ? '+' : '−').$slipDiffAbsStr : '';
 
                     if ($fuelHigh && $slipWithFuel) {
                         $diagnosis = [
-                            "kind" => "fuel_slip",
-                            "short" => "L/NM & Slip tinggi",
-                            "chip_detail" => "L/NM +" . $pctStr . "% · Slip " . $slipStr . "%" . ($slipDiffPt !== null ? " (" . $slipDiffSign . " pt)" : ""),
-                            "badge" => "L/NM +" . $pctStr . "% & Slip " . $slipStr . "% di atas Fleet",
-                            "text" => $basisLabel . " " . $valStr . " (+" . $pctStr . "% dari median rekan sekelas di fleet " . $medStr . ", " . $fuelPeerCount . " kapal) dan propeller slip "
-                                . $slipStr . "%" . ($slipDiffPt !== null ? " (" . $slipDiffSign . " pt vs median fleet " . $fleetSlipStr . "%)" : "")
-                                . ". Dapat dipengaruhi rute/arus, beban, atau kondisi lambung & baling-baling.",
+                            'kind' => 'fuel_slip',
+                            'short' => 'L/NM & Slip tinggi',
+                            'chip_detail' => 'L/NM +'.$pctStr.'% · Slip '.$slipStr.'%'.($slipDiffPt !== null ? ' ('.$slipDiffSign.' pt)' : ''),
+                            'badge' => 'L/NM +'.$pctStr.'% & Slip '.$slipStr.'% di atas Fleet',
+                            'text' => $basisLabel.' '.$valStr.' (+'.$pctStr.'% dari median rekan sekelas di fleet '.$medStr.', '.$fuelPeerCount.' kapal) dan propeller slip '
+                                .$slipStr.'%'.($slipDiffPt !== null ? ' ('.$slipDiffSign.' pt vs median fleet '.$fleetSlipStr.'%)' : '')
+                                .'. Dapat dipengaruhi rute/arus, beban, atau kondisi lambung & baling-baling.',
                         ];
                     } elseif ($fuelHigh) {
                         $diagnosis = [
-                            "kind" => "fuel",
-                            "short" => "L/NM tinggi di Fleet",
-                            "chip_detail" => "L/NM +" . $pctStr . "% vs Fleet",
-                            "badge" => "L/NM +" . $pctStr . "% di atas rekan sekelas Fleet",
-                            "text" => $basisLabel . " " . $valStr . " (+" . $pctStr . "% dari median rekan sekelas di fleet " . $medStr . ", " . $fuelPeerCount . " kapal)"
-                                . ($v["slip_median"] !== null ? ", dengan propeller slip " . $slipStr . "%." : ".")
-                                . " Perlu ditinjau profil kecepatan, rute, atau performa mesin.",
+                            'kind' => 'fuel',
+                            'short' => 'L/NM tinggi di Fleet',
+                            'chip_detail' => 'L/NM +'.$pctStr.'% vs Fleet',
+                            'badge' => 'L/NM +'.$pctStr.'% di atas rekan sekelas Fleet',
+                            'text' => $basisLabel.' '.$valStr.' (+'.$pctStr.'% dari median rekan sekelas di fleet '.$medStr.', '.$fuelPeerCount.' kapal)'
+                                .($v['slip_median'] !== null ? ', dengan propeller slip '.$slipStr.'%.' : '.')
+                                .' Perlu ditinjau profil kecepatan, rute, atau performa mesin.',
                         ];
                     } else {
                         $diagnosis = [
-                            "kind" => "slip",
-                            "short" => "Slip tinggi di Fleet",
-                            "chip_detail" => "Slip " . $slipStr . "% (+" . $slipDiffAbsStr . " pt vs Fleet)",
-                            "badge" => "Propeller slip " . $slipStr . "% (+" . $slipDiffAbsStr . " pt vs Fleet)",
-                            "text" => "Propeller slip " . $slipStr . "% (+" . $slipDiffAbsStr . " pt di atas median fleet " . $fleetSlipStr
-                                . "%), melewati batas normal 15% & margin 5 pt (MAN ES / Carlton). Dapat dipengaruhi cuaca/arus, muatan, kondisi lambung/baling-baling, atau kalibrasi pitch/RPM.",
+                            'kind' => 'slip',
+                            'short' => 'Slip tinggi di Fleet',
+                            'chip_detail' => 'Slip '.$slipStr.'% (+'.$slipDiffAbsStr.' pt vs Fleet)',
+                            'badge' => 'Propeller slip '.$slipStr.'% (+'.$slipDiffAbsStr.' pt vs Fleet)',
+                            'text' => 'Propeller slip '.$slipStr.'% (+'.$slipDiffAbsStr.' pt di atas median fleet '.$fleetSlipStr
+                                .'%), melewati batas normal 15% & margin 5 pt (MAN ES / Carlton). Dapat dipengaruhi cuaca/arus, muatan, kondisi lambung/baling-baling, atau kalibrasi pitch/RPM.',
                         ];
                     }
                 }
 
-                $results[$v["id"]] = [
-                    "basis" => $basis,
-                    "basis_label" => $basisLabel,
-                    "fuel_value" => $fuelValue,
-                    "fuel_fleet_median" => $fuelFleetMedian,
-                    "fuel_pct" => $fuelPct,
-                    "fuel_high" => $fuelHigh,
-                    "fuel_peer_count" => $fuelPeerCount,
-                    "slip_median" => $v["slip_median"],
-                    "fleet_slip_median" => $fleetSlipMedian,
-                    "slip_diff_pt" => $slipDiffPt,
-                    "slip_high" => $slipHigh,
-                    "diagnosis" => $diagnosis,
+                $results[$v['id']] = [
+                    'basis' => $basis,
+                    'basis_label' => $basisLabel,
+                    'fuel_value' => $fuelValue,
+                    'fuel_fleet_median' => $fuelFleetMedian,
+                    'fuel_pct' => $fuelPct,
+                    'fuel_high' => $fuelHigh,
+                    'fuel_peer_count' => $fuelPeerCount,
+                    'slip_median' => $v['slip_median'],
+                    'fleet_slip_median' => $fleetSlipMedian,
+                    'slip_diff_pt' => $slipDiffPt,
+                    'slip_high' => $slipHigh,
+                    'diagnosis' => $diagnosis,
                 ];
             }
         }
@@ -1430,49 +1614,49 @@ final class VesselEvidence
         $days = array_values(
             array_filter(
                 $rows,
-                fn($row) => self::fullDay($row) &&
+                fn ($row) => self::fullDay($row) &&
                     self::mainEngine($row) > 0 &&
-                    ($row["speed_used"] ?? 0) > 0,
+                    ($row['speed_used'] ?? 0) > 0,
             ),
         );
-        $x = array_map(fn($row) => log($row["speed_used"]), $days);
+        $x = array_map(fn ($row) => log($row['speed_used']), $days);
         if (count($days) < self::MIN_FULL_DAYS || max($x) - min($x) < 1e-9) {
             return null;
         }
 
         return [
-            "exponent" => self::line(
+            'exponent' => self::line(
                 $x,
                 array_map(
-                    fn($row) => log(self::mainEngine($row) / $row["hours"]),
+                    fn ($row) => log(self::mainEngine($row) / $row['hours']),
                     $days,
                 ),
             )[0],
-            "days" => count($days),
+            'days' => count($days),
         ];
     }
 
     /** BBM mesin utama satu laporan: MFO dan HSD dijumlah. */
     private static function mainEngine(array $row): float
     {
-        return $row["fuel_me_mfo"] + $row["fuel_me_hsd"];
+        return $row['fuel_me_mfo'] + $row['fuel_me_hsd'];
     }
 
     /** Laporan berlayar 20–25 jam dalam periode, dengan BBM dan jam yang sah. */
     public static function fullDay(array $row): bool
     {
-        return $row["in_period"] &&
-            $row["fuel_ok"] &&
-            $row["hours_ok"] &&
-            $row["hours"] >= 20 &&
-            $row["hours"] <= 25;
+        return $row['in_period'] &&
+            $row['fuel_ok'] &&
+            $row['hours_ok'] &&
+            $row['hours'] >= 20 &&
+            $row['hours'] <= 25;
     }
 
     /** @return array{0: float, 1: float} nilai yang paling sering dan porsinya */
     private static function mode(array $values): array
     {
         $counts = array_count_values(
-            array_map(fn($value) => (string) $value, $values),
+            array_map(fn ($value) => (string) $value, $values),
         );
         arsort($counts);
 
@@ -1523,6 +1707,6 @@ final class VesselEvidence
             ];
         }
 
-        return array_map(fn(array $sum) => $sum[0] / $sum[1], $sums);
+        return array_map(fn (array $sum) => $sum[0] / $sum[1], $sums);
     }
 }
