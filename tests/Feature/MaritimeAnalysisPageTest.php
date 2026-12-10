@@ -1724,6 +1724,74 @@ class MaritimeAnalysisPageTest extends TestCase
         }
     }
 
+    public function test_vessel_page_renders_engine_performance_charts_with_separate_tc1_and_tc2(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        foreach ([
+            ['2026-06-01', 70, 10000, 10400, 0.40, 38, '380/405'],
+            ['2026-06-02', 77, 11600, 11800, 0.50, 40, '390/420'],
+            ['2026-06-03', 82, 12200, 12500, 0.60, 42, '400/435'],
+        ] as [$date, $load, $tc1, $tc2, $scav, $scavTemp, $exh]) {
+            $this->day('FIX', $date, [
+                'load_me_ind' => $load,
+                'me_tc_rpm' => $tc1,
+                'me_tc_no2_rpm' => $tc2,
+                'scav_air_press' => $scav,
+                'scav_air_temp' => $scavTemp,
+                'exh_me_temp_unit_min_max' => $exh,
+                'sea_state' => 'Slight',
+                'wind_direction' => 'NW',
+                'force_wind_direction' => '17',
+            ]);
+        }
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('data-engine-chart="tc-load"', false)
+            ->assertSee('data-engine-chart="tc-scav"', false)
+            ->assertSee('data-engine-chart="exhaust-temp"', false)
+            ->assertSee('data-scatter-plot="tc-load-tc1"', false)
+            ->assertSee('data-scatter-plot="tc-load-tc2"', false)
+            ->assertSee('data-ratio-chart="tc-load-tc1"', false)
+            ->assertSee('data-ratio-chart="tc-load-tc2"', false)
+            ->assertSee('data-scatter-plot="tc-scav-tc1"', false)
+            ->assertSee('data-scatter-plot="tc-scav-tc2"', false)
+            ->assertSee('data-ratio-chart="tc-scav-tc1"', false)
+            ->assertSee('data-ratio-chart="tc-scav-tc2"', false)
+            ->assertSee('T/C No. 1')
+            ->assertSee('T/C No. 2')
+            ->assertSee('0,0066')
+            ->assertSee('0,000043')
+            ->assertSee('data-exhaust-max-point="2026-06-02"', false)
+            ->assertSee('data-exhaust-min-point="2026-06-02"', false)
+            ->assertSee('390/420')
+            ->assertDontSee('me_tc_rpm')
+            ->assertDontSee('me_tc_no2_rpm')
+            ->assertDontSee('exh_me_temp_unit_min_max');
+    }
+
+    public function test_vessel_page_hides_tc2_when_absent_and_hides_engine_charts_without_telemetry(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert([['vessel_id' => 'FIX', 'fleet' => 'G'], ['vessel_id' => 'FIA', 'fleet' => 'A']]);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        $this->fixtureVessel('FIA', 'KM FIXTURE A');
+        // FIX hanya punya T/C No. 1; FIA tanpa data telemetri mesin sama sekali.
+        $this->day('FIX', '2026-06-01', ['load_me_ind' => 75, 'me_tc_rpm' => 11500, 'scav_air_press' => 1.1]);
+        $this->day('FIA', '2026-06-01');
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('data-scatter-plot="tc-load-tc1"', false)
+            ->assertDontSee('data-scatter-plot="tc-load-tc2"', false)
+            ->assertSee('data-scatter-plot="tc-scav-tc1"', false)
+            ->assertDontSee('data-scatter-plot="tc-scav-tc2"', false)
+            ->assertDontSee('data-engine-chart="exhaust-temp"', false);
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIA&'.self::PERIOD)->assertOk()
+            ->assertDontSee('data-engine-chart="tc-load"', false)
+            ->assertDontSee('data-engine-chart="tc-scav"', false)
+            ->assertDontSee('data-engine-chart="exhaust-temp"', false);
+    }
+
     private function day(string $vessel, string $date, array $extra = []): void
     {
         $this->fixtureDaily(array_merge(['vessel_id' => $vessel, 'report_date' => $date,

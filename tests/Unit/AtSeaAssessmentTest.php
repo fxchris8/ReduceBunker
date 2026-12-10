@@ -736,6 +736,61 @@ class AtSeaAssessmentTest extends TestCase
         ]);
     }
 
+    public function test_engine_telemetry_and_exhaust_min_max_are_extracted_from_payload_and_columns(): void
+    {
+        $basePayload = ['steam_time' => '24', 'steam_dist' => '240', 'ship_speed' => '10', 'me_mfo' => '500', 'me_hsd' => '0'];
+        $result = $this->assess([
+            // Dari payload Ramiris lengkap (format real ASN).
+            $this->row(1, '2026-06-01', ['raw_payload' => $basePayload + [
+                'exh_me_temp_unit_min_max' => '390/420',
+                'load_me_ind' => '77',
+                'me_tc_rpm' => '11600',
+                'me_tc_no2_rpm' => '11800',
+                'scav_air_press' => '0.5',
+                'scav_air_temp' => '40',
+                'sea_state' => 'Slight',
+                'wind_direction' => 'NW',
+                'force_wind_direction' => '17',
+            ]]),
+            // Urutan terbalik & pemisah tanda hubung dari kolom DB (payload tidak memuat key telemetri).
+            $this->row(2, '2026-06-02', [
+                'exh_me_temp_unit_min_max' => '415 - 385',
+                'load_me_ind' => 72.5,
+                'me_tc_rpm' => 11200,
+                'me_tc_no2_rpm' => null,
+                'scav_air_press' => 0.48,
+                'raw_payload' => $basePayload,
+            ]),
+            // Nilai tunggal & tidak valid.
+            $this->row(3, '2026-06-03', ['exh_me_temp_unit_min_max' => '400', 'raw_payload' => '{}']),
+            $this->row(4, '2026-06-04', ['exh_me_temp_unit_min_max' => '0/0', 'raw_payload' => '{}']),
+            $this->row(5, '2026-06-05', ['exh_me_temp_unit_min_max' => 'NaN', 'raw_payload' => '{}']),
+        ]);
+
+        $rows = $result['rows_by_id'];
+        $this->assertSame(77.0, $rows[1]['load_me_ind']);
+        $this->assertSame(11600.0, $rows[1]['me_tc_rpm']);
+        $this->assertSame(11800.0, $rows[1]['me_tc_no2_rpm']);
+        $this->assertSame(0.5, $rows[1]['scav_air_press']);
+        $this->assertSame(40.0, $rows[1]['scav_air_temp']);
+        $this->assertSame('390/420', $rows[1]['exh_me_temp_raw']);
+        $this->assertSame(390.0, $rows[1]['exh_me_temp_min']);
+        $this->assertSame(420.0, $rows[1]['exh_me_temp_max']);
+        $this->assertSame('Slight', $rows[1]['sea_state']);
+        $this->assertSame('NW', $rows[1]['wind_direction']);
+        $this->assertSame('17', $rows[1]['force_wind_direction']);
+
+        $this->assertSame(385.0, $rows[2]['exh_me_temp_min']);
+        $this->assertSame(415.0, $rows[2]['exh_me_temp_max']);
+        $this->assertSame(72.5, $rows[2]['load_me_ind']);
+        $this->assertSame(11200.0, $rows[2]['me_tc_rpm']);
+        $this->assertNull($rows[2]['me_tc_no2_rpm']);
+
+        $this->assertSame([400.0, 400.0], [$rows[3]['exh_me_temp_min'], $rows[3]['exh_me_temp_max']]);
+        $this->assertSame([null, null], [$rows[4]['exh_me_temp_min'], $rows[4]['exh_me_temp_max']]);
+        $this->assertSame([null, null], [$rows[5]['exh_me_temp_min'], $rows[5]['exh_me_temp_max']]);
+    }
+
     private function row(int $id, string $date, array $changes = []): array
     {
         return array_replace(['id' => $id, 'vessel_id' => 'FIX', 'report_date' => $date,

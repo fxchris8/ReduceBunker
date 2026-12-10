@@ -733,6 +733,123 @@ class VesselEvidenceTest extends TestCase
         $this->assertEqualsWithDelta(9.0, $benchmarks['OSA']['slip_diff_pt'], 1e-9);
     }
 
+    public function test_engine_performance_separates_tc1_and_tc2_and_computes_daily_ratios_and_exhaust_temp(): void
+    {
+        $rows = [
+            $this->row([
+                'date' => '2026-06-03',
+                'load_me_ind' => 80.0,
+                'me_tc_rpm' => 12000.0,
+                'me_tc_no2_rpm' => 12400.0,
+                'scav_air_press' => 0.6,
+                'scav_air_temp' => 42.0,
+                'exh_me_temp_raw' => '400/430',
+                'exh_me_temp_min' => 400.0,
+                'exh_me_temp_max' => 430.0,
+                'sea_state' => 'Moderate',
+            ]),
+            $this->row([
+                'date' => '2026-06-01',
+                'load_me_ind' => 70.0,
+                'me_tc_rpm' => 10000.0,
+                'me_tc_no2_rpm' => 10500.0,
+                'scav_air_press' => 0.4,
+                'scav_air_temp' => 38.0,
+                'exh_me_temp_raw' => '380/405',
+                'exh_me_temp_min' => 380.0,
+                'exh_me_temp_max' => 405.0,
+                'sea_state' => 'Smooth',
+            ]),
+            $this->row([
+                'date' => '2026-06-02',
+                'load_me_ind' => 77.0,
+                'me_tc_rpm' => 11600.0,
+                'me_tc_no2_rpm' => 11800.0,
+                'scav_air_press' => 0.5,
+                'scav_air_temp' => 40.0,
+                'exh_me_temp_raw' => '390/420',
+                'exh_me_temp_min' => 390.0,
+                'exh_me_temp_max' => 420.0,
+                'sea_state' => 'Slight',
+            ]),
+            // Di luar periode & nilai tidak valid harus dikecualikan.
+            $this->row([
+                'date' => '2026-05-31',
+                'in_period' => false,
+                'load_me_ind' => 90.0,
+                'me_tc_rpm' => 13000.0,
+                'me_tc_no2_rpm' => 13000.0,
+                'scav_air_press' => 0.9,
+                'exh_me_temp_min' => 410.0,
+                'exh_me_temp_max' => 450.0,
+            ]),
+            $this->row([
+                'date' => '2026-06-04',
+                'load_me_ind' => 150.0, // > 120% tidak valid
+                'me_tc_rpm' => 0.0,     // 0 tidak valid
+                'me_tc_no2_rpm' => null,
+                'scav_air_press' => 15.0, // > 10 bar tidak valid
+                'exh_me_temp_min' => 0.0,
+                'exh_me_temp_max' => 1200.0,
+            ]),
+        ];
+
+        $perf = VesselEvidence::enginePerformance($rows);
+
+        // T/C No. 1 dan T/C No. 2 terpisah (tidak dirata-ratakan) dan terurut kronologis.
+        $tc1Load = $perf['tc_load']['tc1'];
+        $tc2Load = $perf['tc_load']['tc2'];
+        $this->assertNotNull($tc1Load);
+        $this->assertNotNull($tc2Load);
+        $this->assertSame(['2026-06-01', '2026-06-02', '2026-06-03'], array_column($tc1Load['points'], 'date'));
+        $this->assertSame([10000.0, 11600.0, 12000.0], array_column($tc1Load['points'], 'x'));
+        $this->assertSame([10500.0, 11800.0, 12400.0], array_column($tc2Load['points'], 'x'));
+        $this->assertEqualsWithDelta(77.0 / 11600.0, $tc1Load['points'][1]['ratio'], 1e-9);
+        $this->assertEqualsWithDelta(77.0 / 11800.0, $tc2Load['points'][1]['ratio'], 1e-9);
+        $this->assertNotNull($tc1Load['regression']);
+        $this->assertGreaterThan(0.95, $tc1Load['regression']['r']);
+
+        // Scavenge air pressure juga terpisah untuk T/C No. 1 & T/C No. 2.
+        $tc1Scav = $perf['tc_scav']['tc1'];
+        $tc2Scav = $perf['tc_scav']['tc2'];
+        $this->assertNotNull($tc1Scav);
+        $this->assertNotNull($tc2Scav);
+        $this->assertEqualsWithDelta(0.5 / 11600.0, $tc1Scav['points'][1]['ratio'], 1e-10);
+        $this->assertEqualsWithDelta(0.5 / 11800.0, $tc2Scav['points'][1]['ratio'], 1e-10);
+        $this->assertSame(40.0, $tc1Scav['points'][1]['scav_air_temp']);
+
+        // Exhaust temp harian Min, Max, dan Spread.
+        $exhaust = $perf['exhaust_temp'];
+        $this->assertNotNull($exhaust);
+        $this->assertSame(3, $exhaust['reports']);
+        $this->assertSame(390.0, $exhaust['min_median']);
+        $this->assertSame(420.0, $exhaust['max_median']);
+        $this->assertSame(30.0, $exhaust['spread_median']);
+        $this->assertSame(30.0, $exhaust['spread_max']);
+        $this->assertTrue($exhaust['has_tc2']);
+    }
+
+    public function test_engine_performance_returns_null_for_tc2_when_vessel_has_single_turbocharger(): void
+    {
+        $perf = VesselEvidence::enginePerformance([
+            $this->row([
+                'date' => '2026-06-01',
+                'load_me_ind' => 75.0,
+                'me_tc_rpm' => 11500.0,
+                'me_tc_no2_rpm' => null,
+                'scav_air_press' => 1.2,
+                'exh_me_temp_min' => 380.0,
+                'exh_me_temp_max' => 405.0,
+            ]),
+        ]);
+
+        $this->assertNotNull($perf['tc_load']['tc1']);
+        $this->assertNull($perf['tc_load']['tc2']);
+        $this->assertNotNull($perf['tc_scav']['tc1']);
+        $this->assertNull($perf['tc_scav']['tc2']);
+        $this->assertFalse($perf['exhaust_temp']['has_tc2']);
+    }
+
     /** Tujuh bulan (Jan–Jul 2026), lima hari penuh per bulan pada 9–11 knot, BBM M/E = L/NM × jarak. */
     private function months(float $perNm, array $changes = []): array
     {
