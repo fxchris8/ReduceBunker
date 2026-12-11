@@ -1869,6 +1869,102 @@ class MaritimeAnalysisPageTest extends TestCase
         $this->assertSame(10, preg_match_all('#<tr\b#', $tableMatch[1]));
     }
 
+    public function test_vessel_page_renders_subtabs_and_opens_period_comparison_on_komparasi_tab(): void
+    {
+        $this->twoFleets();
+        $this->day('FIX', '2025-06-10', ['me_mfo' => 480, 'steam_dist' => 240, 'prop_slip' => 7.0, 'exh_me_temp_unit_min_max' => '370/400']);
+        $this->day('FIX', '2026-06-10', ['me_mfo' => 528, 'steam_dist' => 240, 'prop_slip' => 10.0, 'exh_me_temp_unit_min_max' => '390/425']);
+
+        $this->actingAs($this->user())->get('/report-analysis?'.self::PERIOD)->assertOk()
+            ->assertDontSee('data-vessel-subtabs', false)
+            ->assertDontSee('data-period-comparison', false);
+
+        // Tab default (Analisis Performa): tampilkan sub-tab di atas, belum merender card Komparasi Periode (0 ms overhead).
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('data-vessel-subtabs', false)
+            ->assertSee('data-vessel-tab="analisis"', false)
+            ->assertSee('data-vessel-tab="komparasi"', false)
+            ->assertSee('data-vessel-header', false)
+            ->assertDontSee('data-period-comparison', false)
+            ->assertDontSee('data-cmp-print-section=', false);
+
+        // Tab Komparasi Periode (default YoY): layar tampilkan YoY, dan cetak PDF menyertakan ketiganya (YoY, MoM, DoD) berurutan.
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&tab=komparasi&'.self::PERIOD)->assertOk()
+            ->assertSee('data-vessel-subtabs', false)
+            ->assertSee('data-vessel-compact-header', false)
+            ->assertDontSee('data-vessel-header', false)
+            ->assertSee('data-period-comparison', false)
+            ->assertSee('data-cmp-mode="yoy"', false)
+            ->assertSee('data-cmp-print-summary', false)
+            ->assertSee('Komparasi Periode Lengkap (YoY · MoM · DoD)')
+            ->assertSee('2026 vs 2025')
+            ->assertSee('Komparasi Periode')
+            ->assertSee('data-cmp-metric="me_nm"', false)
+            ->assertSee('data-cmp-metric="prop_slip"', false)
+            ->assertSee('data-cmp-metric="exh_max"', false)
+            ->assertSee('data-cmp-period-context', false)
+            ->assertSee('data-cmp-summary-bars', false)
+            ->assertSee('data-cmp-show-all', false)
+            ->assertSee('Semua grafik')
+            ->assertSee('data-cmp-chart="me_nm"', false)
+            ->assertSee('data-cmp-chart="prop_slip"', false)
+            ->assertSee('data-cmp-chart="exh_max"', false)
+            ->assertSeeInOrder([
+                'data-cmp-print-section="yoy"',
+                'data-cmp-print-only="mom"',
+                'data-cmp-print-section="mom"',
+                'data-cmp-print-only="dod"',
+                'data-cmp-print-section="dod"',
+            ], false)
+            ->assertSee('data-cmp-print-chart="me_nm"', false)
+            ->assertSee('data-cmp-dod-bars', false);
+    }
+
+    public function test_vessel_page_switches_period_comparison_to_mom_and_dod_and_validates_params(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        $this->day('FIX', '2026-05-10', ['me_mfo' => 480, 'steam_dist' => 240]);
+        $this->day('FIX', '2026-06-10', ['me_mfo' => 528, 'steam_dist' => 240]);
+        $this->day('FIX', '2026-06-12', ['me_mfo' => 540, 'steam_dist' => 240, 'departure' => 'MAKASSAR', 'destination' => 'BITUNG']);
+
+        $momHtml = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&cmp_mode=mom&cmp_month=2026-06&'.self::PERIOD)->assertOk()
+            ->assertSee('data-cmp-mode="mom"', false)
+            ->assertSee('Jun 2026 vs Mei 2026')
+            ->assertSee('data-cmp-period-context', false)
+            ->assertSee('data-cmp-summary-bars', false)
+            ->assertSee('data-cmp-show-all', false)
+            ->assertSee('Per Tanggal (1–31)')
+            ->assertSee('garis menyambung otomatis melewati hari di pelabuhan (In Port)')
+            ->assertSeeInOrder([
+                'data-cmp-print-only="yoy"',
+                'data-cmp-mode="mom"',
+                'data-cmp-print-only="dod"',
+            ], false)
+            ->getContent();
+
+        // Hari At Sea tgl 10 dan tgl 12 (tgl 11 kosong/In Port) pada MoM tetap tersambung dalam satu path SVG M ... L ...
+        $this->assertSame(1, preg_match('#<section[^>]*data-cmp-mode="mom"[^>]*>.*?</section>#s', $momHtml, $momSection));
+        $this->assertMatchesRegularExpression('#data-cmp-line="current"\s+d="M[^"]+L[^"]+"#', $momSection[0]);
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&cmp_mode=dod&cmp_date=2026-06-12&cmp_prev_date=2026-06-10&'.self::PERIOD)->assertOk()
+            ->assertSee('data-cmp-mode="dod"', false)
+            ->assertSee('data-cmp-dod-bars', false)
+            ->assertSee('MAKASSAR → BITUNG')
+            ->assertSee('data-cmp-bar="me_nm"', false)
+            ->assertSeeInOrder([
+                'data-cmp-print-only="yoy"',
+                'data-cmp-print-only="mom"',
+                'data-cmp-mode="dod"',
+            ], false);
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&cmp_mode=invalid&'.self::PERIOD)
+            ->assertSessionHasErrors('cmp_mode');
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&tab=invalid&'.self::PERIOD)
+            ->assertSessionHasErrors('tab');
+    }
+
     private function day(string $vessel, string $date, array $extra = []): void
     {
         $this->fixtureDaily(array_merge(['vessel_id' => $vessel, 'report_date' => $date,

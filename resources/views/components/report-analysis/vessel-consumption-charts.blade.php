@@ -256,11 +256,14 @@
                     @elseif($chart === null)
                         <span data-tile-status="few" class="text-xs leading-5 text-gray-500" title="Kisaran normal membutuhkan minimal {{ VesselEvidence::MIN_MONTHS }} bulan laporan sah.">Belum cukup bulan untuk dibandingkan</span>
                     @elseif($parts !== [])
-                        <span data-tile-status="signal" data-meaning="{{ $parts[0]['kind'] }}" class="inline-flex items-center gap-1.5 rounded {{ $tone }} px-2 py-0.5 text-xs font-semibold">
+                        <span data-tile-status="signal" data-meaning="{{ $parts[0]['kind'] }}" class="inline-flex items-center gap-1.5 rounded {{ $tone }} px-2 py-0.5 text-xs font-semibold print:hidden">
                             @if(in_array($parts[0]['kind'], ['boros', 'hemat', 'sedikit', 'geser'], true))
                                 <svg aria-hidden="true" viewBox="0 0 24 24" class="h-2.5 w-2.5 shrink-0" fill="currentColor"><path d="{{ $arrow[$parts[0]['side']] }}"/></svg>
                             @endif
                             <span>{{ implode('. ', array_column($parts, 'text')) }}</span>
+                        </span>
+                        <span class="hidden print:inline-flex items-center gap-1 rounded {{ $tone }} px-1.5 py-0.5 text-[10px] font-semibold">
+                            <span>Di luar kisaran normal (lihat grafik)</span>
                         </span>
                     @else
                         <span data-tile-status="calm" class="text-xs leading-5 text-emerald-700">Semua bulan dalam kisaran normal</span>

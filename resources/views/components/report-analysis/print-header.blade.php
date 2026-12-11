@@ -5,6 +5,8 @@
     'start',
     'end',
     'hsdSources' => null,
+    'comparison' => null,
+    'comparisonBundle' => null,
 ])
 
 @php
@@ -46,7 +48,16 @@
             </div>
         </div>
         <div class="shrink-0 text-right text-xs text-gray-600">
-            <p class="font-semibold text-gray-900">Periode: {{ MVH::day($start) }} – {{ MVH::day($vesselEndDate) }}</p>
+            @if($comparisonBundle !== null)
+                <p class="font-semibold text-gray-900">Komparasi Periode Lengkap (YoY · MoM · DoD)</p>
+                <p class="mt-0.5 text-[11px] text-gray-600">
+                    {{ $comparisonBundle['yoy']['title'] }} · {{ $comparisonBundle['mom']['title'] }} · {{ $comparisonBundle['dod']['title'] }}
+                </p>
+            @elseif($comparison !== null)
+                <p class="font-semibold text-gray-900">Komparasi: {{ $comparison['title'] }}</p>
+            @else
+                <p class="font-semibold text-gray-900">Periode: {{ MVH::day($start) }} – {{ MVH::day($vesselEndDate) }}</p>
+            @endif
             @if($hsdFilterText !== null)
                 <p data-print-hsd-filter class="mt-0.5 text-[11px] text-gray-600">Filter HSD harian: {{ $hsdFilterText }}</p>
             @endif

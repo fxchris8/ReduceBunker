@@ -145,8 +145,11 @@
         const toggles = root.querySelectorAll('[data-view-toggle]');
         const slipToggles = root.querySelectorAll('[data-slip-toggle]');
         const engineCharts = root.querySelectorAll('[data-engine-chart]');
+        const cmpMetrics = root.querySelectorAll('[data-cmp-metric]');
+        const cmpToggles = root.querySelectorAll('[data-cmp-view-toggle]');
+        const cmpShowAll = root.querySelector('[data-cmp-show-all]');
         const more = root.querySelector('[data-more-routes]');
-        if (!tiles.length && !toggles.length && !slipToggles.length && !engineCharts.length && !more) {
+        if (!tiles.length && !toggles.length && !slipToggles.length && !engineCharts.length && !cmpMetrics.length && !cmpToggles.length && !cmpShowAll && !more) {
             return;
         }
 
@@ -201,6 +204,57 @@
             });
         });
 
+        const setCmpShowAll = (showAll) => {
+            if (!cmpShowAll) {
+                return;
+            }
+            cmpShowAll.setAttribute('aria-pressed', showAll ? 'true' : 'false');
+            if (showAll) {
+                root.querySelectorAll('[data-cmp-chart]').forEach((panel) => {
+                    panel.hidden = false;
+                });
+            } else {
+                const active = root.querySelector('[data-cmp-metric][aria-pressed="true"]') || cmpMetrics[0];
+                const activeKey = active?.dataset.cmpMetric;
+                root.querySelectorAll('[data-cmp-chart]').forEach((panel) => {
+                    panel.hidden = panel.dataset.cmpChart !== activeKey;
+                });
+            }
+        };
+
+        cmpMetrics.forEach((button) => {
+            button.addEventListener('click', () => {
+                const metric = button.dataset.cmpMetric;
+                cmpMetrics.forEach((other) => {
+                    other.setAttribute('aria-pressed', other === button ? 'true' : 'false');
+                });
+                if (cmpShowAll) {
+                    cmpShowAll.setAttribute('aria-pressed', 'false');
+                }
+                root.querySelectorAll('[data-cmp-chart]').forEach((panel) => {
+                    panel.hidden = panel.dataset.cmpChart !== metric;
+                });
+            });
+        });
+
+        if (cmpShowAll) {
+            cmpShowAll.addEventListener('click', () => {
+                setCmpShowAll(cmpShowAll.getAttribute('aria-pressed') !== 'true');
+            });
+        }
+
+        cmpToggles.forEach((button) => {
+            button.addEventListener('click', () => {
+                const view = button.dataset.cmpViewToggle;
+                cmpToggles.forEach((other) => {
+                    other.setAttribute('aria-pressed', other.dataset.cmpViewToggle === view ? 'true' : 'false');
+                });
+                root.querySelectorAll('[data-cmp-view]').forEach((part) => {
+                    part.hidden = part.dataset.cmpView !== view;
+                });
+            });
+        });
+
         if (more) {
             const extra = root.querySelectorAll('[data-extra-route]');
             const show = (open) => {
@@ -245,6 +299,17 @@
                 }
             });
         }
+        const savedCmpMetric = saved.cmpMetric && root.querySelector(`[data-cmp-metric="${saved.cmpMetric}"]`);
+        if (savedCmpMetric) {
+            savedCmpMetric.click();
+        }
+        if (cmpShowAll && saved.cmpShowAll) {
+            setCmpShowAll(true);
+        }
+        const savedCmpView = saved.cmpView && root.querySelector(`[data-cmp-view-toggle="${saved.cmpView}"]`);
+        if (savedCmpView) {
+            savedCmpView.click();
+        }
         if (more && saved.more) {
             more.click();
         }
@@ -266,6 +331,9 @@
                     engineViews[chart.dataset.engineChart] = active.dataset.engineToggle;
                 }
             });
+            const cmpMetric = document.querySelector('[data-cmp-metric][aria-pressed="true"]');
+            const cmpShowAllNow = document.querySelector('[data-cmp-show-all]');
+            const cmpView = document.querySelector('[data-cmp-view-toggle][aria-pressed="true"]');
             const moreNow = document.querySelector('[data-more-routes]');
             try {
                 sessionStorage.setItem(`maritim:${now.toString()}`, JSON.stringify({
@@ -273,6 +341,9 @@
                     view: view?.dataset.viewToggle,
                     slipView: slipView?.dataset.slipToggle,
                     engineViews,
+                    cmpMetric: cmpMetric?.dataset.cmpMetric,
+                    cmpShowAll: Boolean(cmpShowAllNow) && cmpShowAllNow.getAttribute('aria-pressed') === 'true',
+                    cmpView: cmpView?.dataset.cmpViewToggle,
                     more: Boolean(moreNow) && moreNow.getAttribute('aria-expanded') === 'true',
                     y: window.scrollY,
                 }));
@@ -491,9 +562,11 @@
                 location.href = target.href;
                 return;
             }
+            const currentParams = new URLSearchParams(location.search);
             const sameVessel =
                 target.pathname === location.pathname &&
-                target.searchParams.get('vessel_id') === new URLSearchParams(location.search).get('vessel_id');
+                target.searchParams.get('vessel_id') === currentParams.get('vessel_id') &&
+                (target.searchParams.get('tab') || 'analisis') === (currentParams.get('tab') || 'analisis');
             const state = viewState();
             const y = window.scrollY;
             if (window.maritimeSaveView) {
