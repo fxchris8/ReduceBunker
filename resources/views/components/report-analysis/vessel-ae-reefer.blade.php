@@ -27,7 +27,7 @@
     <section aria-labelledby="reefer-title" class="rounded-lg border border-gray-200 bg-white" data-reefer>
         <div class="flex items-center justify-between gap-3 rounded-t-lg border-b border-gray-200 bg-gray-50/70 px-5 py-3.5">
             <h2 id="reefer-title" class="text-sm font-semibold text-gray-900">A/E dan Reefer</h2>
-            <details class="relative" data-calc="reefer">
+            <details class="relative print:hidden" data-calc="reefer">
                 <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Info perhitungan A/E & Reefer">
                     {{ MVH::infoIcon() }}<span class="sr-only">Info perhitungan A/E &amp; Reefer</span>
                 </summary>
@@ -39,7 +39,7 @@
         </div>
 
         <div class="p-5">
-            <div class="grid gap-8 lg:grid-cols-[19rem_minmax(0,1fr)]">
+            <div data-reefer-grid class="grid gap-8 lg:grid-cols-[19rem_minmax(0,1fr)]">
                 <div class="space-y-3">
                     @if($reeferProven)
                         <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-3.5">

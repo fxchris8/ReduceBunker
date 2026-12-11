@@ -36,7 +36,7 @@
                 $current = $simService->at($normal, $simOn ? $typed : $normal['speed']);
                 $ratio = $simOn ? '(' . MVH::fmt($typed) . ' ÷ ' . MVH::fmt($normal['speed']) . ')³' : '(kecepatan ÷ ' . MVH::fmt($normal['speed']) . ')³';
             @endphp
-            <details class="relative" data-calc="simulation">
+            <details class="relative print:hidden" data-calc="simulation">
                 <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Info rumus simulasi kecepatan">{{ MVH::infoIcon() }}<span class="sr-only">Info rumus simulasi kecepatan</span></summary>
                 <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-1.5 pl-6">
                     <li><strong>Titik normal:</strong> {{ MVH::fmt($normal['speed']) }} knot dari {{ $normal['reports'] }} laporan berlayar 20–25 jam yang sah.</li>
@@ -96,7 +96,7 @@
                 $yScale = ChartScale::ticks(min($chartValues), max($chartValues), 4);
                 $sy = static fn (float $value): float => round(100 - ChartScale::share($value, $yScale['lo'], $yScale['hi']), 2);
             @endphp
-            <div class="space-y-3 rounded-lg border border-gray-200 bg-gray-50/70 p-4">
+            <div class="space-y-3 rounded-lg border border-gray-200 bg-gray-50/70 p-4 print:hidden">
                 <div class="flex flex-col gap-2 sm:flex-row sm:items-start" role="group" aria-label="Pilih rute">
                     <span class="w-28 shrink-0 text-xs font-semibold leading-8 text-gray-600">Rute</span>
                     <div class="flex flex-wrap items-center gap-1.5">
@@ -149,9 +149,17 @@
                 @if($simOn && $simulation['far'])<p class="text-xs font-semibold text-amber-800 sm:pl-[7.5rem]" data-sim-far>Perkiraan ini kurang akurat karena kecepatannya jauh dari kecepatan normal kapal ({{ MVH::fmt($normal['speed']) }} knot).</p>@endif
             </div>
 
-            <div class="mt-5 grid grid-cols-1 gap-6 xl:grid-cols-2">
+            <div data-sim-print-summary class="hidden print:flex flex-wrap items-center justify-between gap-2 rounded-md border border-gray-200 bg-gray-50 px-3.5 py-2 text-xs text-gray-700">
+                <span>
+                    Rute: <strong class="font-semibold text-gray-900">{{ MVH::routeName($simRoute) }}</strong>
+                    ({{ MVH::fmt($distance, 0) }} NM) ·
+                    Kecepatan normal: <strong class="font-semibold text-gray-900">{{ MVH::fmt($normal['speed']) }} knot</strong>
+                </span>
+            </div>
+
+            <div data-sim-body-grid class="mt-5 grid grid-cols-1 gap-6 xl:grid-cols-2">
                 <div class="min-w-0 space-y-4">
-                    <dl class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    <dl class="grid grid-cols-1 gap-2.5 sm:grid-cols-3 {{ $atNormal ? '' : 'print:hidden' }}">
                         @foreach($tiles as $key => $tile)
                             @php $change = $now[$key] - $base[$key]; @endphp
                             <div class="flex flex-col gap-0.5 rounded-lg border border-gray-200 bg-gray-50/50 px-3.5 py-3">
@@ -163,6 +171,17 @@
                             </div>
                         @endforeach
                     </dl>
+                    @unless($atNormal)
+                        <dl data-sim-normal-tiles class="hidden print:grid grid-cols-3 gap-2.5">
+                            @foreach($tiles as $key => $tile)
+                                <div class="flex flex-col gap-0.5 rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-3">
+                                    <dt class="text-xs text-gray-500">{{ $tile['label'] }}</dt>
+                                    <dd class="flex items-baseline gap-1"><span class="text-xl font-bold leading-7 text-gray-900">{{ MVH::fmt($base[$key], $tile['decimals']) }}</span><span class="text-xs text-gray-500">{{ $tile['unit'] }}</span></dd>
+                                    <dd class="text-xs font-semibold text-gray-500">kecepatan normal</dd>
+                                </div>
+                            @endforeach
+                        </dl>
+                    @endunless
                     @if(count($fuels) < 2)
                         <p class="text-xs text-gray-500">{{ implode(' dan ', array_diff(['MFO', 'HSD'], $fuels)) }} tidak ditampilkan, karena pemakaiannya di rute ini kurang dari 1 L per pelayaran.</p>
                     @endif
@@ -173,7 +192,7 @@
                             <tbody class="divide-y divide-gray-100">
                                 @foreach($presets as $speed)
                                     @php $point = $trip($speed); @endphp
-                                    <tr class="{{ $isCurrent($speed) ? 'bg-brand-50 font-semibold' : 'hover:bg-gray-50/80' }}">
+                                    <tr class="{{ $isCurrent($speed) ? 'bg-brand-50 font-semibold' : 'hover:bg-gray-50/80' }} {{ $isNormal($speed) ? 'print:bg-brand-50 print:font-semibold' : 'print:bg-white print:font-normal' }}">
                                         <td class="px-3 py-2">{{ MVH::fmt($speed) }} knot{{ $isNormal($speed) ? ' · normal' : '' }}</td>
                                         <td class="px-3 py-2 text-right">{{ MVH::fmt($point['hours']) }}@unless($isNormal($speed)) <span class="text-xs font-normal text-gray-500">{{ $signed($point['hours'] - $base['hours'], 1) }}</span>@endunless</td>
                                         @foreach($fuels as $fuel => $fuelName)
@@ -218,7 +237,7 @@
                                 @endphp
                                 @continue($point['hours'] < $xLo || $point['hours'] > $xHi)
                                 <span data-trip-speed="{{ MVH::speedValue($speed) }}" title="{{ MVH::fmt($speed) }} knot: {{ MVH::fmt($point['hours']) }} jam, {{ MVH::fmt($point[$chartFuel], 0) }} L {{ $fuels[$chartFuel] }}"
-                                      class="absolute h-[11px] w-[11px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 {{ $isCurrent($speed) ? 'ring-gray-900 z-10' : 'ring-white' }}" style="left: {{ $sxVal }}%; top: {{ $syVal }}%; background: {{ $colors[$chartFuel] }}"></span>
+                                      class="absolute h-[11px] w-[11px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 {{ $isCurrent($speed) ? 'ring-gray-900 z-10' : 'ring-white' }} {{ $isNormal($speed) ? 'print:ring-gray-900 print:z-10' : 'print:ring-white print:z-0' }}" style="left: {{ $sxVal }}%; top: {{ $syVal }}%; background: {{ $colors[$chartFuel] }}"></span>
                                 <span aria-hidden="true" class="absolute {{ $labelAlignX }} {{ $labelAlignY }} whitespace-nowrap rounded bg-white/90 px-1 text-[11px] font-semibold tabular-nums text-gray-900" style="left: {{ $sxVal }}%; top: {{ $syVal }}%">{{ MVH::fmt($speed) }}{{ $isNormal($speed) ? ' normal' : '' }}</span>
                             @endforeach
                             @foreach($xScale['ticks'] as $tick)

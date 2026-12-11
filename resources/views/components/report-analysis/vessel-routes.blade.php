@@ -25,9 +25,9 @@
     <div class="flex flex-wrap items-center justify-between gap-3 rounded-t-lg border-b border-gray-200 bg-gray-50/70 px-5 py-3.5">
         <div class="flex flex-wrap items-baseline gap-2">
             <h2 id="routes-title" class="text-sm font-semibold text-gray-900">Rute yang dilayari</h2>
-            <span class="text-xs text-gray-500">{{ MVH::fmt($h['routes'], 0) }} rute · {{ MVH::fmt($h['passages'], 0) }} pelayaran · klik rute untuk melihat rincian</span>
+            <span class="text-xs text-gray-500">{{ MVH::fmt($h['routes'], 0) }} rute · {{ MVH::fmt($h['passages'], 0) }} pelayaran<span class="print:hidden"> · klik rute untuk melihat rincian</span>@if(count($vessel['routes']) > 10)<span class="hidden print:inline" data-routes-print-note> · menampilkan 10 rute teratas</span>@endif</span>
         </div>
-        <details class="relative" data-calc="routes">
+        <details class="relative print:hidden" data-calc="routes">
             <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Info perhitungan per rute">{{ MVH::infoIcon() }}<span class="sr-only">Info perhitungan per rute</span></summary>
             <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-1.5 pl-6">
                 <li><strong>Nilai tengah per pelayaran:</strong> diambil dari pelayaran lengkap (tidak terpotong batas tanggal atau jeda laporan).</li>
@@ -123,7 +123,7 @@
             $dot = static fn (string $fuel): string => '<span aria-hidden="true" class="mr-1 inline-block h-2 w-2 rounded-full align-middle" style="background: ' . $colors[$fuel] . '"></span>';
             $shownRoutes = 10;
         @endphp
-        <div class="mt-4 overflow-x-auto px-5 pb-4"><div class="min-w-[840px] overflow-hidden rounded-lg border border-gray-200">
+        <div class="mt-4 overflow-x-auto px-5 pb-4 print:hidden"><div class="min-w-[840px] overflow-hidden rounded-lg border border-gray-200">
             <div class="{{ $columns }} bg-gray-50 pt-2 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
                 <span></span>
                 <span class="col-span-3 border-b border-gray-200 pb-1 text-center">Laju BBM (L)</span>
@@ -144,7 +144,7 @@
                 <details class="border-b border-gray-100 last:border-b-0" data-route="{{ $route['origin'] }}|{{ $route['destination'] }}" @if($routeIndex >= $shownRoutes) data-extra-route @endif>
                     <summary class="{{ $columns }} cursor-pointer list-none px-3 py-2.5 text-sm tabular-nums transition-colors hover:bg-gray-50/80 [&::-webkit-details-marker]:hidden">
                         <span class="flex min-w-0 items-start gap-1.5">
-                            <svg aria-hidden="true" viewBox="0 0 24 24" class="route-chevron mt-0.5 h-4 w-4 shrink-0 text-gray-400 transition-transform" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+                            <svg aria-hidden="true" viewBox="0 0 24 24" class="route-chevron mt-0.5 h-4 w-4 shrink-0 text-gray-400 transition-transform print:hidden" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
                             <span class="min-w-0"><span class="block font-semibold text-gray-900">{{ MVH::routeName($route) }}</span>
                                 <span class="block text-xs text-gray-500">{{ MVH::fmt($route['passages'], 0) }} pelayaran{{ $route['complete_passages'] < $route['passages'] ? ' · ' . $route['complete_passages'] . ' lengkap' : '' }} · {{ MVH::fmt($route['sea_days'], 0) }} hari di laut</span></span>
                         </span>
@@ -224,11 +224,76 @@
             @endforeach
         </div></div>
         @if(count($vessel['routes']) > $shownRoutes)
-            <div class="flex justify-center px-5 pb-4 pt-1">
+            <div class="flex justify-center px-5 pb-4 pt-1 print:hidden">
                 <button type="button" data-more-routes aria-expanded="true" data-closed-label="Tampilkan {{ count($vessel['routes']) - $shownRoutes }} rute lainnya" data-open-label="Tampilkan {{ $shownRoutes }} rute teratas saja"
                         class="min-h-[36px] rounded-md border border-gray-300 bg-white px-4 text-xs font-semibold text-gray-700 hover:bg-gray-50">Tampilkan {{ $shownRoutes }} rute teratas saja</button>
             </div>
         @endif
+
+        <div class="hidden print:block px-4 pb-3 pt-2">
+            <table data-routes-print-table class="w-full border-collapse rounded-lg border border-gray-200 text-left text-[10.5px] leading-snug text-gray-900">
+                <thead class="bg-gray-50 text-gray-600">
+                    <tr class="border-b border-gray-200 text-[9px] font-semibold uppercase tracking-normal text-gray-500">
+                        <th class="px-2 py-1"></th>
+                        <th colspan="3" class="border-l border-gray-200 px-2 py-1 text-center">Laju BBM (L)</th>
+                        <th colspan="5" class="border-l border-gray-200 px-2 py-1 text-center">Satu pelayaran · nilai tengah</th>
+                    </tr>
+                    <tr class="border-b border-gray-200 text-[9.5px] font-semibold text-gray-700">
+                        <th class="w-[24%] px-2 py-1.5 text-left">Rute</th>
+                        <th class="w-[13%] border-l border-gray-200 px-1.5 py-1.5 text-right">{!! $dot($meType) !!}M/E / NM</th>
+                        <th class="w-[13%] px-1.5 py-1.5 text-right">{!! $dot('mfo') !!}MFO / 24j</th>
+                        <th class="w-[12%] px-1.5 py-1.5 text-right">{!! $dot('hsd') !!}HSD / hari</th>
+                        <th class="w-[5.5%] border-l border-gray-200 px-1.5 py-1.5 text-right">Hari</th>
+                        <th class="w-[8%] px-1.5 py-1.5 text-right">Jarak</th>
+                        <th class="w-[8.5%] px-1.5 py-1.5 text-right">Speed</th>
+                        <th class="w-[8.5%] px-1.5 py-1.5 text-right">{!! $dot('mfo') !!}MFO (L)</th>
+                        <th class="w-[7.5%] px-1.5 py-1.5 text-right">{!! $dot('hsd') !!}HSD (L)</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200">
+                    @foreach(array_slice($vessel['routes'], 0, $shownRoutes) as $route)
+                        @php
+                            $meVal = $route['rates']['per_nm']['me'] ?? null;
+                            $mfoVal = $route['rates']['per_24h']['mfo'] ?? null;
+                            $hsdVal = $route['rates']['per_day']['hsd'] ?? null;
+                            $meSplitText = MVH::meSplit($route['rates']['per_nm'], $hsdVessel);
+                            $mfoSplitText = MVH::engineParts($route['rates']['per_24h']['parts']);
+                            $hsdSplitText = MVH::engineParts($route['rates']['per_day']['parts']);
+                        @endphp
+                        <tr class="align-top">
+                            <td class="px-2 py-1.5">
+                                <div class="font-semibold text-gray-900">{{ MVH::routeName($route) }}</div>
+                                <div class="text-[9px] text-gray-500">{{ MVH::fmt($route['passages'], 0) }} pelayaran{{ $route['complete_passages'] < $route['passages'] ? ' · ' . $route['complete_passages'] . ' lengkap' : '' }} · {{ MVH::fmt($route['sea_days'], 0) }} hari di laut</div>
+                            </td>
+                            <td class="border-l border-gray-100 px-1.5 py-1.5 text-right">
+                                <div class="font-semibold">{{ $meVal === null ? '—' : MVH::fmt($meVal, 1) }}</div>
+                                @if($meSplitText !== '')<div class="text-[8.5px] leading-tight text-gray-500">{{ $meSplitText }}</div>@endif
+                            </td>
+                            <td class="px-1.5 py-1.5 text-right">
+                                @if($hsdVessel)
+                                    <span class="text-gray-400">—</span>
+                                @else
+                                    <div class="font-semibold">{{ $mfoVal === null ? '—' : MVH::fmt($mfoVal, 0) }}</div>
+                                    @if($mfoSplitText !== '')<div class="text-[8.5px] leading-tight text-gray-500">{{ $mfoSplitText }}</div>@endif
+                                @endif
+                            </td>
+                            <td class="px-1.5 py-1.5 text-right">
+                                <div class="font-semibold">{{ $hsdVal === null ? '—' : MVH::fmt($hsdVal, 0) }}</div>
+                                @if($hsdSplitText !== '')<div class="text-[8.5px] leading-tight text-gray-500">{{ $hsdSplitText }}</div>@endif
+                            </td>
+                            <td class="border-l border-gray-100 px-1.5 py-1.5 text-right">{{ MVH::whole($route['days_median']) }}</td>
+                            <td class="px-1.5 py-1.5 text-right">{{ MVH::fmt($route['distance_median'], 0) }}</td>
+                            <td class="px-1.5 py-1.5 text-right">
+                                <div>{{ $route['speed_median'] === null ? '—' : MVH::fmt($route['speed_median']) }}</div>
+                                @if($route['speed_min'] !== null && $route['speed_min'] !== $route['speed_max'])<div class="text-[8.5px] leading-tight text-gray-500">{{ MVH::fmt($route['speed_min']) }}–{{ MVH::fmt($route['speed_max']) }}</div>@endif
+                            </td>
+                            <td class="px-1.5 py-1.5 text-right">@if($hsdVessel)<span class="text-gray-400">—</span>@else{{ MVH::fmt($route['fuel_mfo_median'], 0) }}@endif</td>
+                            <td class="px-1.5 py-1.5 text-right">{{ MVH::fmt($route['fuel_hsd_median'], 0) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
     @endif
 </section>
 

@@ -37,8 +37,8 @@
 @endphp
 
 <section aria-labelledby="vessel-title" class="rounded-lg border border-gray-200 bg-white" data-vessel-header>
-    <div class="space-y-2.5 border-b border-gray-200 bg-gray-50/70 px-5 py-4 rounded-t-lg">
-        <div class="flex items-center justify-between gap-3">
+    <div class="space-y-2.5 border-b border-gray-200 bg-gray-50/70 px-5 py-4 rounded-t-lg print:space-y-0 print:py-2.5">
+        <div class="flex items-center justify-between gap-3 print:hidden">
             <nav aria-label="Jejak halaman" class="flex items-center gap-1.5 text-xs text-gray-500">
                 <a class="font-semibold text-brand-700 hover:underline" href="{{ route('report.analysis', $period + array_filter(['fleet' => $fleetFilter])) }}">Semua kapal</a>
                 <span aria-hidden="true">/</span>
@@ -67,7 +67,7 @@
             </details>
         </div>
 
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 print:hidden">
             <h2 id="vessel-title" class="text-xl font-bold tracking-tight text-gray-900">{{ $vessels[$vesselId] ?? $vesselId }}</h2>
             <span class="rounded-md border border-gray-300 bg-white px-2 py-0.5 font-mono text-xs font-semibold text-gray-700">{{ $vesselId }}</span>
             @if($hsdVessel)
@@ -89,7 +89,7 @@
                 </li>
             @endif
             @if($h['noted_rows'] > 0)
-                <li>
+                <li class="print:hidden">
                     <a data-quality="notes" href="{{ route('report.analysis.checks', ['vessel_id' => $vesselId] + $period) }}"
                        class="inline-flex h-6 items-center gap-1.5 rounded-md border border-brand-200 bg-brand-50 px-2.5 font-medium text-brand-700 hover:bg-brand-100 transition-colors"
                        title="Lihat rincian laporan bercatatan di Pemeriksaan data">
@@ -100,7 +100,7 @@
         </ul>
     </div>
 
-    <dl class="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.4fr)]">
+    <dl data-vessel-kpi-grid class="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.4fr)]">
         <div class="rounded-lg border border-gray-200 border-l-4 border-l-slate-700 bg-slate-50/60 p-3.5">
             <dt class="text-xs font-medium text-slate-600">Pelayaran</dt>
             <dd class="mt-1 text-2xl font-bold tabular-nums text-slate-900">{{ MVH::fmt($h['passages'], 0) }}</dd>

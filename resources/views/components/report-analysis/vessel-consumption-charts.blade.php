@@ -185,7 +185,7 @@
                 </span>
             @endif
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 print:hidden">
             @can('admin-access')
                 <button type="button" command="show-modal" commandfor="applyBaselineModal"
                         class="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-brand-700 transition-colors"
@@ -287,14 +287,14 @@
                             </p>
                         @endif
                     </div>
-                    <div role="group" aria-label="Tampilan angka per bulan" class="inline-flex gap-0.5 rounded-md border border-gray-200 bg-gray-100 p-0.5">
+                    <div role="group" aria-label="Tampilan angka per bulan" class="inline-flex gap-0.5 rounded-md border border-gray-200 bg-gray-100 p-0.5 print:hidden">
                         <button type="button" data-view-toggle="grafik" aria-pressed="true" class="min-h-[32px] rounded px-3 text-xs font-semibold text-gray-700 transition-colors">Grafik</button>
                         <button type="button" data-view-toggle="tabel" aria-pressed="false" class="min-h-[32px] rounded px-3 text-xs font-semibold text-gray-700 transition-colors">Tabel</button>
                     </div>
                 </div>
 
                 @if($key === 'hsd_day')
-                    <form method="GET" action="{{ route('report.analysis') }}" class="mt-3 flex flex-wrap items-center gap-1.5" aria-label="Sumber HSD per hari" data-hsd-filter>
+                    <form method="GET" action="{{ route('report.analysis') }}" class="mt-3 flex flex-wrap items-center gap-1.5 print:hidden" aria-label="Sumber HSD per hari" data-hsd-filter>
                         @foreach(array_filter(['vessel_id' => $vesselId, 'start_date' => $start, 'end_date' => $end, 'fleet' => $fleetFilter, 'sim_speed' => $sim['sim_speed'] ?? null, 'sim_route' => $sim['sim_route'] ?? null]) as $name => $value)
                             <input type="hidden" name="{{ $name }}" value="{{ $value }}">
                         @endforeach
@@ -320,6 +320,12 @@
                             <button type="submit" name="hsd" value="none" class="ml-1 text-xs font-semibold text-gray-500 hover:text-red-700 hover:underline">Kosongkan</button>
                         @endif
                     </form>
+                    @if($hsdSources !== null)
+                        <p class="hidden print:block mt-2 text-xs text-gray-600">
+                            Sumber HSD dihitung:
+                            <strong>{{ $hsdChosen === [] ? 'Tidak ada sumber dipilih' : implode(', ', array_map(static fn (string $source): string => ucfirst(FuelRates::HSD_SOURCES[$source]), $hsdChosen)) }}</strong>
+                        </p>
+                    @endif
                 @endif
 
                 <div data-view="grafik">

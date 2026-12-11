@@ -880,10 +880,152 @@
         }
     }
 
+    function initPrintReport() {
+        if (window.maritimePrintBound) {
+            return;
+        }
+        window.maritimePrintBound = true;
+
+        let savedTitle = null;
+
+        const formatPrintTimestamp = () => {
+            try {
+                return new Intl.DateTimeFormat('id-ID', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    timeZone: 'Asia/Jakarta',
+                }).format(new Date()) + ' WIB';
+            } catch {
+                return '';
+            }
+        };
+
+        const syncPrintAiState = () => {
+            const aiSection = document.querySelector('#maritime-analysis [data-ai-summary]');
+            if (!aiSection) {
+                return;
+            }
+            const content = aiSection.querySelector('[data-ai-content]');
+            const empty = !content || content.hidden || content.classList.contains('hidden');
+            aiSection.classList.toggle('print-ai-empty', empty);
+        };
+
+        const escapeCssString = (value) => String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, ' ');
+
+        const setPrintPageFooter = (text) => {
+            let styleEl = document.getElementById('maritime-print-page-footer');
+            if (!text) {
+                styleEl?.remove();
+                return;
+            }
+            if (!styleEl) {
+                styleEl = document.createElement('style');
+                styleEl.id = 'maritime-print-page-footer';
+                document.head.appendChild(styleEl);
+            }
+            styleEl.textContent = `@page { @bottom-left { content: "${escapeCssString(text)}"; } }`;
+        };
+
+        const prepareForPrint = () => {
+            const container = document.getElementById('maritime-analysis');
+            if (!container || container.dataset.printVessel !== '1') {
+                return;
+            }
+            if (savedTitle === null) {
+                savedTitle = document.title;
+            }
+            if (container.dataset.printFilename) {
+                document.title = container.dataset.printFilename;
+            }
+            const stampEl = container.querySelector('[data-print-timestamp]');
+            const stamp = formatPrintTimestamp();
+            if (stampEl && stamp) {
+                stampEl.textContent = stamp;
+            }
+            const footerLabel = container.dataset.printFooterLabel || '';
+            const footerText = [footerLabel, stamp ? `Dicetak ${stamp}` : ''].filter(Boolean).join(' · ');
+            setPrintPageFooter(footerText);
+            syncPrintAiState();
+        };
+
+        const cleanupAfterPrint = () => {
+            document.getElementById('maritime-print-page-footer')?.remove();
+            if (savedTitle !== null) {
+                document.title = savedTitle;
+                savedTitle = null;
+            }
+            document.querySelectorAll('[data-print-report]').forEach((btn) => {
+                btn.disabled = false;
+                const label = btn.querySelector('[data-print-report-label]');
+                if (label) {
+                    label.textContent = 'Generate PDF';
+                }
+            });
+        };
+
+        const waitForAiSummary = (timeoutMs) => {
+            const aiSection = document.querySelector('#maritime-analysis [data-ai-summary]');
+            if (!aiSection || aiSection.getAttribute('aria-busy') !== 'true') {
+                return Promise.resolve();
+            }
+            return new Promise((resolve) => {
+                let done = false;
+                const finish = () => {
+                    if (done) {
+                        return;
+                    }
+                    done = true;
+                    clearTimeout(timer);
+                    observer.disconnect();
+                    resolve();
+                };
+                const observer = new MutationObserver(() => {
+                    if (!document.body.contains(aiSection) || aiSection.getAttribute('aria-busy') !== 'true') {
+                        finish();
+                    }
+                });
+                observer.observe(aiSection, { attributes: true, attributeFilter: ['aria-busy'] });
+                const timer = setTimeout(finish, timeoutMs);
+            });
+        };
+
+        window.addEventListener('beforeprint', prepareForPrint);
+        window.addEventListener('afterprint', cleanupAfterPrint);
+
+        document.addEventListener('click', async (event) => {
+            const btn = event.target.closest?.('[data-print-report]');
+            if (!btn || btn.disabled) {
+                return;
+            }
+            const label = btn.querySelector('[data-print-report-label]');
+            const aiSection = document.querySelector('#maritime-analysis [data-ai-summary]');
+            if (aiSection && aiSection.getAttribute('aria-busy') === 'true') {
+                btn.disabled = true;
+                if (label) {
+                    label.textContent = 'Menyiapkan PDF…';
+                }
+                await waitForAiSummary(8000);
+                if (!document.body.contains(btn)) {
+                    return;
+                }
+                btn.disabled = false;
+                if (label) {
+                    label.textContent = 'Generate PDF';
+                }
+            }
+            prepareForPrint();
+            window.print();
+        });
+    }
+
     window.MaritimeAnalysis = {
         init(root = document) {
             initDocumentDelegation();
             initSoftNav();
+            initPrintReport();
             initFleetFilter(root);
             initVesselControls(root);
             initAiSummary(root);

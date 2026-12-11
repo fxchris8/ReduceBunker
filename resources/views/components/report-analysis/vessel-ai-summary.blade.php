@@ -75,7 +75,7 @@
                 <span
                     data-ai-stale-badge
                     @class([
-                        'inline-flex h-6 items-center rounded-md border border-amber-200 bg-amber-50 px-2.5 text-xs font-medium text-amber-800',
+                        'inline-flex h-6 items-center rounded-md border border-amber-200 bg-amber-50 px-2.5 text-xs font-medium text-amber-800 print:hidden',
                         'hidden' => $state !== 'stale',
                     ])
                     @if($state !== 'stale') hidden @endif>
@@ -86,7 +86,7 @@
                     type="button"
                     data-ai-refresh
                     @class([
-                        'inline-flex min-h-[28px] items-center gap-1.5 rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-brand-700',
+                        'inline-flex min-h-[28px] items-center gap-1.5 rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-brand-700 print:hidden',
                         'hidden' => $state !== 'stale',
                     ])
                     @if($state !== 'stale') hidden @endif>
@@ -97,7 +97,7 @@
         </div>
 
         <div class="p-5 space-y-4" aria-live="polite">
-            <div data-ai-loading @class(['space-y-3', 'hidden' => $state !== 'missing']) @if($state !== 'missing') hidden @endif>
+            <div data-ai-loading @class(['space-y-3 print:hidden', 'hidden' => $state !== 'missing']) @if($state !== 'missing') hidden @endif>
                 <div class="flex items-center gap-2.5 text-xs font-medium text-gray-600">
                     <span class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-gray-300 border-t-brand-600" aria-hidden="true"></span>
                     <span>Menyusun diagnosis performa mesin, propeller, dan efisiensi BBM…</span>
@@ -153,7 +153,7 @@
                 </div>
             </div>
 
-            <div data-ai-error role="alert" class="hidden flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900" hidden>
+            <div data-ai-error role="alert" class="hidden flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 print:hidden" hidden>
                 <div class="flex items-start gap-2">
                     <i class="fas fa-circle-exclamation mt-0.5 text-amber-700" aria-hidden="true"></i>
                     <p data-ai-error-message class="leading-relaxed"></p>

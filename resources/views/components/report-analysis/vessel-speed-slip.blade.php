@@ -37,7 +37,7 @@
                 <h2 id="speed-share-title" class="text-sm font-semibold text-gray-900">Kecepatan berlayar</h2>
                 <span class="text-xs text-gray-500">persen jam layar di tiap rentang kecepatan</span>
             </div>
-            <details class="relative" data-calc="speed-share">
+            <details class="relative print:hidden" data-calc="speed-share">
                 <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Info kecepatan berlayar">
                     {{ MVH::infoIcon() }}<span class="sr-only">Info kecepatan berlayar</span>
                 </summary>
@@ -110,7 +110,7 @@
                 <h2 id="prop-slip-title" class="text-sm font-semibold text-gray-900">Tren Propeller Slip</h2>
                 <span class="text-xs text-gray-500">nilai tengah propeller slip (%) tiap bulan dari laporan At Sea</span>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 print:hidden">
                 <div role="group" aria-label="Tampilan propeller slip per bulan" class="inline-flex gap-0.5 rounded-md border border-gray-200 bg-gray-100 p-0.5">
                     <button type="button" data-slip-toggle="grafik" aria-pressed="true" class="min-h-[30px] rounded px-3 text-xs font-semibold text-gray-700 transition-colors">Grafik</button>
                     <button type="button" data-slip-toggle="tabel" aria-pressed="false" class="min-h-[30px] rounded px-3 text-xs font-semibold text-gray-700 transition-colors">Tabel</button>

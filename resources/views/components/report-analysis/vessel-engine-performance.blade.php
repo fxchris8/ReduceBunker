@@ -95,7 +95,7 @@
                 <h2 id="{{ $card['id'] }}-title" class="text-sm font-semibold text-gray-900">{{ $card['title'] }}</h2>
                 <span class="text-xs text-gray-500">{{ $card['subtitle'] }}</span>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 print:hidden">
                 <div role="group" aria-label="Tampilan {{ $card['title'] }}" class="inline-flex gap-0.5 rounded-md border border-gray-200 bg-gray-100 p-0.5">
                     <button type="button" data-engine-toggle="grafik" aria-pressed="true" class="min-h-[30px] rounded px-3 text-xs font-semibold text-gray-700 transition-colors">Grafik</button>
                     <button type="button" data-engine-toggle="tabel" aria-pressed="false" class="min-h-[30px] rounded px-3 text-xs font-semibold text-gray-700 transition-colors">Tabel</button>
@@ -350,7 +350,7 @@
                 <h2 id="me-exhaust-temp-title" class="text-sm font-semibold text-gray-900">Tren M/E Exhaust Temp</h2>
                 <span class="text-xs text-gray-500">suhu gas buang unit M/E terendah &amp; tertinggi (°C) per hari dari laporan At Sea</span>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 print:hidden">
                 <div role="group" aria-label="Tampilan tren M/E Exhaust Temp" class="inline-flex gap-0.5 rounded-md border border-gray-200 bg-gray-100 p-0.5">
                     <button type="button" data-engine-toggle="grafik" aria-pressed="true" class="min-h-[30px] rounded px-3 text-xs font-semibold text-gray-700 transition-colors">Grafik</button>
                     <button type="button" data-engine-toggle="tabel" aria-pressed="false" class="min-h-[30px] rounded px-3 text-xs font-semibold text-gray-700 transition-colors">Tabel</button>

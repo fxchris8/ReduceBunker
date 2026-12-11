@@ -1792,6 +1792,83 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertDontSee('data-engine-chart="exhaust-temp"', false);
     }
 
+    public function test_fleet_overview_does_not_render_generate_pdf_button(): void
+    {
+        $this->twoFleets();
+
+        $this->actingAs($this->user())->get('/report-analysis?'.self::PERIOD)->assertOk()
+            ->assertDontSee('data-print-report', false)
+            ->assertDontSee('data-print-vessel=', false)
+            ->assertDontSee('data-print-header', false);
+    }
+
+    public function test_vessel_detail_renders_generate_pdf_button_and_print_metadata(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        foreach (['2026-06-01' => 1500, '2026-06-02' => 1260, '2026-06-03' => 1020, '2026-06-04' => 780, '2026-06-05' => 540] as $date => $toGo) {
+            $this->day('FIX', $date, ['distance_to_go' => $toGo]);
+        }
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+            ->assertSee('data-print-report', false)
+            ->assertSee('Generate PDF')
+            ->assertSee('data-print-vessel="1"', false)
+            ->assertSee('data-print-filename="Maritime-Report-Analysis-FIX-spil-fixture-2026-06-01_2026-06-30"', false)
+            ->assertSee('data-print-footer-label="SPIL FIXTURE (FIX) · 1 Jun 2026 – 5 Jun 2026"', false)
+            ->assertSee('data-print-header', false)
+            ->assertSee('data-print-timestamp', false)
+            ->assertSee('data-vessel-kpi-grid', false)
+            ->assertSee('data-sim-print-summary', false)
+            ->assertSee('data-sim-body-grid', false)
+            ->assertSee('data-routes-print-table', false)
+            ->assertDontSee('data-print-hsd-filter', false);
+    }
+
+    public function test_vessel_detail_print_header_reflects_hsd_filter_when_applied(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        $this->day('FIX', '2026-06-01');
+
+        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&hsd=ae,genset&'.self::PERIOD)->assertOk()
+            ->assertSee('data-print-hsd-filter', false)
+            ->assertSee('Filter HSD harian: A/E, Genset');
+    }
+
+    public function test_vessel_detail_print_uses_normal_speed_simulation_and_marks_top_10_routes(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
+        $this->fixtureVessel('FIX', 'SPIL FIXTURE');
+        // 5 laporan untuk rute utama (normal speed 10 knot) + 10 rute tambahan = 11 rute total.
+        foreach (['2026-06-01' => 1500, '2026-06-02' => 1260, '2026-06-03' => 1020, '2026-06-04' => 780, '2026-06-05' => 540] as $date => $toGo) {
+            $this->day('FIX', $date, ['distance_to_go' => $toGo]);
+        }
+        for ($i = 1; $i <= 10; $i++) {
+            $this->day('FIX', sprintf('2026-06-%02d', 5 + $i), [
+                'departure' => 'PORT'.$i,
+                'destination' => 'DEST'.$i,
+            ]);
+        }
+        // Tambahkan 1 laporan bercatatan (distance 0) agar badge link laporan bercatatan tampil dan terverifikasi print:hidden.
+        $this->day('FIX', '2026-06-20', ['steam_dist' => 0]);
+
+        $html = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&sim_speed=12&'.self::PERIOD)->assertOk()
+            ->assertSee('data-sim-print-summary', false)
+            ->assertSee('Kecepatan normal:')
+            ->assertSee('data-sim-normal-tiles', false)
+            ->assertSee('data-routes-print-note', false)
+            ->assertSee('menampilkan 10 rute teratas')
+            ->assertSee('data-extra-route', false)
+            ->assertSee('data-routes-print-table', false)
+            ->assertSee('<li class="print:hidden">', false)
+            ->getContent();
+
+        // Pastikan tabel cetak semantic memiliki thead dan tepat 10 baris tbody (Top 10 rute saja).
+        $this->assertSame(1, preg_match('#<table data-routes-print-table[^>]*>.*?<thead[^>]*>.*?</thead>.*?<tbody[^>]*>(.*?)</tbody>.*?</table>#s', $html, $tableMatch));
+        $this->assertSame(10, preg_match_all('#<tr\b#', $tableMatch[1]));
+    }
+
     private function day(string $vessel, string $date, array $extra = []): void
     {
         $this->fixtureDaily(array_merge(['vessel_id' => $vessel, 'report_date' => $date,
