@@ -43,12 +43,23 @@ return [
         'dev_bypass_role' => env('SSO_DEV_BYPASS_ROLE', 'developer'),
     ],
     'bunker_api' => [
-        'base_url' => rtrim((string) env('BUNKER_API_BASE_URL', 
-'http://ramiris.spil.co.id:3021'), '/'),
+        'base_url' => rtrim((string) env('BUNKER_API_BASE_URL',
+            'http://ramiris.spil.co.id:3021'), '/'),
         'noon_departure_id' => (int) env('BUNKER_NOON_DEPARTURE_ID', 12),
         'noon_arrival_id' => (int) env('BUNKER_NOON_ARRIVAL_ID', 13),
         'sea_report_id' => (int) env('BUNKER_SEA_REPORT_ID', 16),
         'port_report_id' => (int) env('BUNKER_PORT_REPORT_ID', 14),
+    ],
+
+    'maritime_ai' => [
+        'enabled' => (bool) env('MARITIME_AI_ENABLED', false),
+        'base_url' => rtrim((string) env('MARITIME_AI_BASE_URL', 'https://api.groq.com/openai/v1'), '/'),
+        'api_key' => env('MARITIME_AI_API_KEY'),
+        'model' => (string) env('MARITIME_AI_MODEL', 'openai/gpt-oss-120b'),
+        'reasoning_effort' => (string) env('MARITIME_AI_REASONING_EFFORT', 'low'),
+        'timeout' => (int) env('MARITIME_AI_TIMEOUT', 45),
+        'cache_ttl_days' => (int) env('MARITIME_AI_CACHE_TTL_DAYS', 30),
+        'max_daily_calls' => (int) env('MARITIME_AI_MAX_DAILY_CALLS', 50),
     ],
 
 ];

@@ -295,4 +295,79 @@ class ApiSyncTest extends TestCase
             DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')->delete();
         }
     }
+
+    public function test_daily_sync_stores_and_updates_engine_telemetry_fields_from_report_16(): void
+    {
+        config(['services.bunker_api.base_url' => 'http://bunker.test']);
+        $baseRow = [
+            'vesselid' => 'TST',
+            'me_mfo' => '6260',
+            'steam_time' => '24',
+            'steam_dist' => '157.4',
+            'ship_speed' => '6.56',
+            'exh_me_temp_unit_min_max' => '390/420',
+            'load_me_ind' => '77',
+            'me_tc_rpm' => '11600',
+            'me_tc_no1_temp_in' => '300',
+            'me_tc_no1_temp_out' => '390',
+            'me_tc_no2_rpm' => '11800',
+            'me_tc_no2_temp_in' => '300',
+            'me_tc_no2_temp_out' => '390',
+            'scav_air_press' => '0.5',
+            'scav_air_temp' => '40',
+            'sea_state' => 'Slight',
+            'wind_direction' => 'NW',
+            'force_wind_direction' => '17',
+        ];
+        $call = 0;
+        Http::fake(function () use ($baseRow, &$call) {
+            $call++;
+            $row = $call <= 2 ? $baseRow : array_merge($baseRow, [
+                'exh_me_temp_unit_min_max' => '395/425',
+                'me_tc_rpm' => '11750',
+                'scav_air_press' => '0.525',
+            ]);
+
+            return Http::response(['data' => [$row]]);
+        });
+
+        try {
+            $service = app(BunkerAnalysisService::class);
+            $date = Carbon::parse('2026-08-05', 'Asia/Jakarta');
+            $service->syncForDate($date);
+
+            $stored = DB::table('vessel_consumption_daily')
+                ->where('vessel_id', 'TST')
+                ->where('report_date', '2026-08-05')
+                ->where('session_type', 'sea')
+                ->first();
+            $this->assertNotNull($stored);
+            $this->assertSame('390/420', $stored->exh_me_temp_unit_min_max);
+            $this->assertEqualsWithDelta(77.0, (float) $stored->load_me_ind, 0.001);
+            $this->assertEqualsWithDelta(11600.0, (float) $stored->me_tc_rpm, 0.001);
+            $this->assertEqualsWithDelta(300.0, (float) $stored->me_tc_no1_temp_in, 0.001);
+            $this->assertEqualsWithDelta(390.0, (float) $stored->me_tc_no1_temp_out, 0.001);
+            $this->assertEqualsWithDelta(11800.0, (float) $stored->me_tc_no2_rpm, 0.001);
+            $this->assertEqualsWithDelta(300.0, (float) $stored->me_tc_no2_temp_in, 0.001);
+            $this->assertEqualsWithDelta(390.0, (float) $stored->me_tc_no2_temp_out, 0.001);
+            $this->assertEqualsWithDelta(0.5, (float) $stored->scav_air_press, 0.0005);
+            $this->assertEqualsWithDelta(40.0, (float) $stored->scav_air_temp, 0.001);
+            $this->assertSame('Slight', $stored->sea_state);
+            $this->assertSame('NW', $stored->wind_direction);
+            $this->assertSame('17', $stored->force_wind_direction);
+
+            // Sinkronisasi ulang mendeteksi revisi dan memperbarui kolom telemetri.
+            $service->syncForDate($date);
+            $updated = DB::table('vessel_consumption_daily')
+                ->where('vessel_id', 'TST')
+                ->where('report_date', '2026-08-05')
+                ->where('session_type', 'sea')
+                ->first();
+            $this->assertSame('395/425', $updated->exh_me_temp_unit_min_max);
+            $this->assertEqualsWithDelta(11750.0, (float) $updated->me_tc_rpm, 0.001);
+            $this->assertEqualsWithDelta(0.525, (float) $updated->scav_air_press, 0.0005);
+        } finally {
+            DB::table('vessel_consumption_daily')->where('vessel_id', 'TST')->delete();
+        }
+    }
 }

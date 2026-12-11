@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\MaritimeAiException;
+use App\Http\Requests\MaritimeAiSummaryRequest;
 use App\Jobs\SyncMaritimeReports;
 use App\Models\FuelBaseline;
 use App\Services\AtSeaAssessment;
@@ -9,6 +11,7 @@ use App\Services\BaselineFromMaritimeAnalysis;
 use App\Services\BunkerApiStatus;
 use App\Services\DailyAnomalyScan;
 use App\Services\FuelRates;
+use App\Services\MaritimeAiSummaryService;
 use App\Services\MaritimeAnomalyExport;
 use App\Services\MaritimeCache;
 use App\Services\MaritimeNames;
@@ -17,9 +20,11 @@ use App\Services\ReportCoverage;
 use App\Services\SpeedFuelSimulation;
 use App\Services\VesselEvidence;
 use App\Services\VesselPassages;
+use App\Services\VesselPeriodComparison;
 use App\Services\VoyageReconciliation;
 use Carbon\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +51,27 @@ class ReportAnalysisController extends Controller
         $sim = $request->validate(['sim_speed' => ['nullable', 'numeric', 'between:1,25'], 'sim_route' => ['nullable', 'string', 'max:255']],
             ['sim_speed.numeric' => 'Kecepatan simulasi harus berupa angka.', 'sim_speed.between' => 'Kecepatan simulasi harus 1–25 knot.',
                 'sim_route.string' => 'Rute simulasi tidak dikenal. Pilih rute dari tombol rute.', 'sim_route.max' => 'Rute simulasi tidak dikenal. Pilih rute dari tombol rute.']);
+        $todayJakarta = today('Asia/Jakarta');
+        $cmp = $request->validate([
+            'tab' => ['nullable', Rule::in(['analisis', 'komparasi'])],
+            'cmp_mode' => ['nullable', Rule::in(VesselPeriodComparison::MODES)],
+            'cmp_year' => ['nullable', 'integer', 'between:2020,'.$todayJakarta->year],
+            'cmp_month' => ['nullable', 'date_format:Y-m'],
+            'cmp_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'cmp_prev_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+        ], [
+            'tab.in' => 'Tab tidak dikenal. Pilih Analisis Performa atau Komparasi Periode.',
+            'cmp_mode.in' => 'Mode komparasi tidak dikenal. Pilih 1 Tahun, Bulan, atau Hari.',
+            'cmp_year.integer' => 'Tahun komparasi harus berupa angka.',
+            'cmp_year.between' => 'Tahun komparasi harus antara 2020 sampai '.$todayJakarta->year.'.',
+            'cmp_month.date_format' => 'Bulan komparasi harus berformat tahun-bulan.',
+            'cmp_date.date_format' => 'Tanggal komparasi harus berformat tahun-bulan-tanggal.',
+            'cmp_date.before_or_equal' => 'Tanggal komparasi tidak boleh setelah hari ini.',
+            'cmp_prev_date.date_format' => 'Tanggal pembanding harus berformat tahun-bulan-tanggal.',
+            'cmp_prev_date.before_or_equal' => 'Tanggal pembanding tidak boleh setelah hari ini.',
+        ]);
+        $hasCmpParams = isset($cmp['cmp_mode']) || isset($cmp['cmp_year']) || isset($cmp['cmp_month']) || isset($cmp['cmp_date']) || isset($cmp['cmp_prev_date']);
+        $vesselTab = ($cmp['tab'] ?? ($hasCmpParams ? 'komparasi' : 'analisis'));
         $hsdSources = $this->hsdSources($request);
         $vessels = $passages->vessels();
         if ($vesselId !== null && ! isset($vessels[$vesselId])) {
@@ -84,6 +110,37 @@ class ReportAnalysisController extends Controller
             $request->session()->forget('maritime.analysis');
         }
 
+        $evidence = $vessel === null ? null : VesselEvidence::of($vessel, $hsdSources);
+        $hsdParam = $hsdSources === null ? null : ($hsdSources === [] ? 'none' : implode(',', $hsdSources));
+        $cmpMode = $cmp['cmp_mode'] ?? 'yoy';
+        $comparisonBundle = ($vessel === null || $vesselTab !== 'komparasi')
+            ? null
+            : $this->buildComparisonBundle(
+                $vesselId,
+                $cmpMode,
+                $cmp,
+                $hsdSources,
+                $hsdParam,
+                $todayJakarta,
+                $passages->dataVersion(),
+            );
+        $comparison = $comparisonBundle[$cmpMode] ?? null;
+        $aiService = app(MaritimeAiSummaryService::class);
+        $aiEnabled = $vessel !== null && $vesselTab === 'analisis' && $aiService->isEnabled();
+        $aiState = $aiEnabled
+            ? $aiService->resolveInitialState(
+                $vesselId,
+                $vessels[$vesselId] ?? $vesselId,
+                $start,
+                $end,
+                $vessel,
+                $evidence,
+                $currentBaseline,
+                $simNormal,
+                $hsdSources,
+            )
+            : null;
+
         return view('report_analysis.index', [
             'start' => $start->toDateString(), 'end' => $end->toDateString(),
             'vessels' => $vessels, 'vesselId' => $vesselId,
@@ -92,10 +149,16 @@ class ReportAnalysisController extends Controller
             'recommendedBaseline' => $recommendedBaseline,
             'simulation' => $vessel !== null && isset($sim['sim_speed']) ? app(SpeedFuelSimulation::class)->simulate($vessel['sea_rows'], (float) $sim['sim_speed']) : null,
             'simNormal' => $simNormal, 'simRoutes' => $simRoutes, 'simRoute' => $simRoute,
-            'evidence' => $vessel === null ? null : VesselEvidence::of($vessel, $hsdSources),
+            'evidence' => $evidence,
+            'vesselTab' => $vesselTab,
+            'comparison' => $comparison,
+            'comparisonBundle' => $comparisonBundle,
+            'cmp' => $cmp,
+            'aiEnabled' => $aiEnabled,
+            'aiState' => $aiState,
             // Sumber HSD per hari yang dipilih (null = semua) dan nilai ?hsd= yang dibawa form lain di halaman.
             'hsdSources' => $hsdSources,
-            'hsdParam' => $hsdSources === null ? null : ($hsdSources === [] ? 'none' : implode(',', $hsdSources)),
+            'hsdParam' => $hsdParam,
             'fleet' => $fleetFilter === null ? $fleet : array_values(array_filter($fleet, fn ($row) => ($row['fleet'] ?? 'tanpa') === $fleetFilter)),
             'fleetCodes' => array_values(array_filter([...VesselPassages::FLEETS, 'tanpa'],
                 fn ($code) => in_array($code, $present, true) || $code === $fleetFilter)),
@@ -103,6 +166,28 @@ class ReportAnalysisController extends Controller
             'syncNotice' => $syncNotice,
             'syncRun' => $syncRun,
         ]);
+    }
+
+    public function aiSummary(MaritimeAiSummaryRequest $request, MaritimeAiSummaryService $service): JsonResponse
+    {
+        try {
+            $payload = $service->generate(
+                $request->vesselId(),
+                $request->startDate(),
+                $request->endDate(),
+                $request->hsdSources(),
+                $request->forceRefresh(),
+            );
+
+            return response()->json($payload)->header('Cache-Control', 'no-store');
+        } catch (MaritimeAiException $exception) {
+            return response()->json([
+                'ok' => false,
+                'code' => $exception->errorCode,
+                'message' => $exception->getMessage(),
+                'retry_after' => $exception->retryAfter,
+            ], $exception->statusCode)->header('Cache-Control', 'no-store');
+        }
     }
 
     public function applyBaseline(Request $request, BaselineFromMaritimeAnalysis $service)
@@ -785,5 +870,96 @@ class ReportAnalysisController extends Controller
     public function apiStatus(BunkerApiStatus $status)
     {
         return response()->json($status->ping());
+    }
+
+    /**
+     * Memuat ketiga mode komparasi (YoY, MoM, DoD) agar cetak PDF pada tab Komparasi selalu lengkap.
+     * Mode selain yang aktif memakai fallback otomatis (bulan terakhir berdata / 2 hari At Sea terakhir) bila periode default belum memiliki data At Sea.
+     */
+    private function buildComparisonBundle(
+        string $vesselId,
+        string $activeMode,
+        array $cmp,
+        ?array $hsdSources,
+        ?string $hsdParam,
+        Carbon $todayJakarta,
+        string $dataVersion,
+    ): array {
+        $bundle = [];
+        foreach (['yoy', 'mom', 'dod'] as $mode) {
+            $modeParams = $mode === $activeMode ? $cmp : array_intersect_key($cmp, array_flip(match ($mode) {
+                'yoy' => ['cmp_year'],
+                'mom' => ['cmp_month'],
+                'dod' => ['cmp_date', 'cmp_prev_date'],
+            }));
+
+            $data = $this->rememberComparison($vesselId, $mode, $modeParams, $hsdSources, $hsdParam, $todayJakarta, $dataVersion);
+
+            if ($mode !== $activeMode) {
+                if (
+                    $mode === 'mom'
+                    && empty($modeParams['cmp_month'])
+                    && ($data['current_period']['sea_days'] ?? 0) === 0
+                    && ($data['fallback']['type'] ?? null) === 'latest_month'
+                ) {
+                    $data = $this->rememberComparison(
+                        $vesselId,
+                        'mom',
+                        $data['fallback']['params'],
+                        $hsdSources,
+                        $hsdParam,
+                        $todayJakarta,
+                        $dataVersion,
+                    );
+                } elseif (
+                    $mode === 'dod'
+                    && empty($modeParams['cmp_date'])
+                    && (
+                        ! ($data['day_context']['current']['has_data'] ?? false)
+                        || ! ($data['day_context']['previous']['has_data'] ?? false)
+                    )
+                    && ($data['fallback']['type'] ?? null) === 'last_two_sea_days'
+                ) {
+                    $data = $this->rememberComparison(
+                        $vesselId,
+                        'dod',
+                        $data['fallback']['params'],
+                        $hsdSources,
+                        $hsdParam,
+                        $todayJakarta,
+                        $dataVersion,
+                    );
+                }
+            }
+
+            $bundle[$mode] = $data;
+        }
+
+        return $bundle;
+    }
+
+    private function rememberComparison(
+        string $vesselId,
+        string $mode,
+        array $params,
+        ?array $hsdSources,
+        ?string $hsdParam,
+        Carbon $todayJakarta,
+        string $dataVersion,
+    ): array {
+        return MaritimeCache::remember(
+            'maritime.cmp:'.implode('|', [
+                $vesselId,
+                $mode,
+                (string) ($params['cmp_year'] ?? ''),
+                (string) ($params['cmp_month'] ?? ''),
+                (string) ($params['cmp_date'] ?? ''),
+                (string) ($params['cmp_prev_date'] ?? ''),
+                $hsdParam ?? '*',
+                $mode === 'dod' ? Carbon::now('Asia/Jakarta')->format('Y-m-d-H') : $todayJakarta->toDateString(),
+                $dataVersion,
+            ]),
+            fn () => app(VesselPeriodComparison::class)->compare($vesselId, $mode, $params, $hsdSources)
+        );
     }
 }

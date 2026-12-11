@@ -1,3 +1,1211 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  --brand-600: #ce0e2d;
+  --brand-700: #b00b26;
+  --sidebar-width: 16rem;
+}
+
+html.sidebar-collapsed {
+  --sidebar-width: 4.5rem;
+}
+
+body {
+  accent-color: var(--brand-600);
+}
+
+@media (min-width: 768px) {
+  #app-sidebar {
+    width: var(--sidebar-width);
+  }
+
+  #app-shell {
+    margin-left: var(--sidebar-width);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html.sidebar-animated #app-sidebar {
+      transition: width 200ms ease;
+    }
+
+    html.sidebar-animated #app-shell {
+      transition: margin-left 200ms ease;
+    }
+  }
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-label {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-header {
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding-inline: 0.75rem;
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-brand-link {
+  width: auto;
+  justify-content: center;
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-nav {
+  padding-inline: 0.75rem;
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-footer {
+  padding-inline: 0.75rem;
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-link,
+html.sidebar-collapsed #app-sidebar .sidebar-logout {
+  justify-content: center;
+  padding-inline: 0;
+  border-radius: 0.5rem;
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-link[aria-current="page"] {
+  background-color: rgb(209 213 219 / 0.8);
+  color: #111827;
+}
+
+html.sidebar-collapsed #app-sidebar .sidebar-toggle-icon {
+  transform: rotate(180deg);
+}
+
+/* 1. Native <dialog> Modals: scroll containment, backdrop, top-layer animation */
+dialog.modern-dialog {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: min(100vw - 2rem, var(--dialog-max-width, 36rem));
+  width: 100%;
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  overflow: visible;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.modern-dialog {
+    transform: scale(0.96);
+  }
+}
+
+dialog.modern-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.modern-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.modern-dialog[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.modern-dialog[open]:where(:not([data-closing])) {
+    transform: scale(1);
+  }
+
+  @starting-style {
+    dialog.modern-dialog[open]:where(:not([data-closing])) {
+      transform: scale(0.96);
+    }
+  }
+}
+
+dialog.modern-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgb(0 0 0 / 0);
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.modern-dialog[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgb(0 0 0 / 0.5);
+}
+
+@starting-style {
+  dialog.modern-dialog[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgb(0 0 0 / 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.modern-dialog,
+  dialog.modern-dialog::backdrop {
+    transition-duration: 0.1s;
+  }
+}
+
+/* 2. Native [popover] Tooltips & Month Picker + CSS Anchor Positioning */
+@supports not selector(:popover-open) {
+  [popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+[popover].maritime-info-popover,
+[popover].modern-month-picker {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.15s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [popover].maritime-info-popover,
+  [popover].modern-month-picker {
+    transform: translateY(-4px);
+  }
+}
+
+[popover].maritime-info-popover:is(:popover-open, .\:popover-open),
+[popover].modern-month-picker:is(:popover-open, .\:popover-open) {
+  opacity: 1;
+}
+
+@starting-style {
+  [popover].maritime-info-popover:popover-open,
+  [popover].modern-month-picker:popover-open {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [popover].maritime-info-popover:is(:popover-open, .\:popover-open),
+  [popover].modern-month-picker:is(:popover-open, .\:popover-open) {
+    transform: translateY(0);
+  }
+
+  @starting-style {
+    [popover].maritime-info-popover:popover-open,
+    [popover].modern-month-picker:popover-open {
+      transform: translateY(-4px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [popover].maritime-info-popover,
+  [popover].modern-month-picker {
+    transition-duration: 0.08s;
+  }
+}
+
+/* Progressive enhancement: only override user-agent popover centering when position-area is supported (Chrome) */
+@supports (position-area: block-end) {
+  [popover].maritime-info-popover {
+    inset: auto;
+    margin: 0.375rem 0 0;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+
+  [popover].modern-month-picker {
+    inset: auto;
+    margin: 0.375rem 0 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+/* 3. Native <details> Accordion Smooth Disclosure (progressive enhancement) */
+#maritime-analysis details.modern-accordion::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+#maritime-analysis details.modern-accordion:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #maritime-analysis details.modern-accordion::details-content {
+    transition-property: block-size, content-visibility, display;
+    transition-duration: 0.25s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+/* 4. Global Alpine.js cloak & Maritime Report Analysis consolidated styles */
+[x-cloak] {
+  display: none !important;
+}
+
+main[aria-busy="true"] {
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main[aria-busy="true"] {
+    transition: none;
+  }
+}
+
+#maritime-analysis [id] {
+  scroll-margin-top: 6rem;
+}
+
+#maritime-analysis[data-page="checks"] [id] {
+  scroll-margin-top: 4.5rem;
+}
+
+#analysis-navigation a {
+  white-space: nowrap;
+}
+
+#maritime-analysis [data-tile] {
+  background: #f8fafc;
+  transition: all 0.15s ease;
+}
+
+#maritime-analysis [data-tile]:hover {
+  border-color: #94a3b8;
+}
+
+#maritime-analysis [data-tile][aria-pressed="true"],
+#maritime-analysis [data-cmp-metric][aria-pressed="true"] {
+  background: #ffffff;
+  border-color: var(--brand-600);
+  box-shadow: 0 0 0 1px var(--brand-600);
+}
+
+#maritime-analysis [data-view-toggle][aria-pressed="true"],
+#maritime-analysis [data-slip-toggle][aria-pressed="true"],
+#maritime-analysis [data-engine-toggle][aria-pressed="true"],
+#maritime-analysis [data-cmp-view-toggle][aria-pressed="true"] {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+#maritime-analysis [data-issue-filter][aria-pressed="true"],
+#maritime-analysis [data-cmp-show-all][aria-pressed="true"] {
+  background: var(--brand-600);
+  border-color: var(--brand-600);
+  color: #ffffff;
+}
+
+#maritime-analysis [data-cmp-chart]:not([hidden]) ~ [data-cmp-chart]:not([hidden]) {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e5e7eb;
+}
+
+#maritime-analysis details[open] > summary .route-chevron {
+  transform: rotate(90deg);
+}
+
+/* Maritime SVG/HTML chart plot dimensions */
+#maritime-analysis .maritime-chart-wrap { position: relative; height: 344px; width: 100%; overflow: hidden; }
+#maritime-analysis .maritime-chart-plot { position: absolute; top: 3.5rem; bottom: 5.25rem; left: 3.5rem; right: 7rem; }
+#maritime-analysis .maritime-reefer-wrap { position: relative; height: 300px; width: 100%; overflow: hidden; }
+#maritime-analysis .maritime-reefer-plot { position: absolute; top: 2rem; bottom: 3.5rem; left: 3.5rem; right: 1.5rem; }
+#maritime-analysis .maritime-speed-wrap { position: relative; height: 244px; width: 100%; overflow: hidden; }
+#maritime-analysis .maritime-speed-plot { position: absolute; top: 3rem; bottom: 3.5rem; left: 1rem; right: 1rem; display: flex; border-bottom: 1px solid #d1d5db; }
+#maritime-analysis .maritime-trip-wrap { position: relative; height: 304px; width: 100%; overflow: hidden; }
+#maritime-analysis .maritime-trip-plot { position: absolute; top: 2.5rem; bottom: 3rem; left: 3.5rem; right: 2.5rem; }
+#maritime-analysis .maritime-scatter-wrap { position: relative; height: 310px; width: 100%; overflow: hidden; }
+#maritime-analysis .maritime-scatter-plot { position: absolute; top: 1.5rem; bottom: 3.5rem; left: 4.25rem; right: 1.75rem; }
+#maritime-analysis .maritime-daily-wrap { position: relative; height: 290px; width: 100%; overflow: hidden; }
+#maritime-analysis .maritime-daily-plot { position: absolute; top: 2.75rem; bottom: 4rem; left: 5rem; right: 6.75rem; }
+#maritime-analysis .maritime-cmp-wrap { position: relative; height: 270px; width: 100%; overflow: hidden; }
+#maritime-analysis .maritime-cmp-plot { position: absolute; top: 2.25rem; bottom: 2.75rem; left: 4.5rem; right: 1.5rem; }
+#maritime-analysis .maritime-deferred-section { content-visibility: auto; contain-intrinsic-size: auto 520px; }
+
+@media (max-width: 639px) {
+  #maritime-analysis .maritime-chart-plot,
+  #maritime-analysis .maritime-daily-plot {
+    right: 1rem;
+  }
+}
+
+/* Coverage bar & expandable source tables (checks & data pages) */
+.coverage-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+  background: #dc2626;
+}
+
+.coverage-bar i.unsynced {
+  background: #fcd34d;
+}
+
+#maritime-analysis [data-source-table] [hidden] {
+  display: none !important;
+}
+
+#maritime-analysis [data-loading-note] {
+  display: none;
+}
+
+main[aria-busy="true"] #maritime-analysis [data-loading-note] {
+  display: inline-flex;
+}
+
+#maritime-analysis [data-source-toggle][aria-expanded="true"] {
+  color: var(--brand-700);
+}
+
+#maritime-analysis[data-page="checks"] [data-source-toggle][aria-expanded="true"] {
+  border-color: var(--brand-600);
+}
+
+#maritime-analysis [data-source-toggle][aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+#maritime-analysis[data-page="checks"] [data-source-toggle][aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+#maritime-analysis tr:has(> td > [data-source-toggle][aria-expanded="true"]) {
+  background: #f8fafc;
+}
+
+@media (forced-colors: active) {
+  #maritime-analysis [data-tile][aria-pressed="true"],
+  #maritime-analysis [data-issue-filter][aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
+/* 5. Print-to-PDF layout for Maritime Report Analysis (A4 Portrait, Chrome & Firefox safe) */
+@page {
+  size: A4 portrait;
+  margin: 12mm 10mm 14mm 10mm;
+
+  @bottom-left {
+    content: "SPIL Fleet Portal · Maritime Report Analysis";
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 8pt;
+    color: #6b7280;
+    vertical-align: bottom;
+    padding-bottom: 3mm;
+  }
+
+  @bottom-right {
+    content: "Halaman " counter(page) " dari " counter(pages);
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 8pt;
+    color: #6b7280;
+    vertical-align: bottom;
+    padding-bottom: 3mm;
+  }
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    /* Disable tnum glyph substitution so copied numbers are always valid Unicode digits */
+    font-variant-numeric: normal !important;
+    font-feature-settings: normal !important;
+    animation: none !important;
+    transition: none !important;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    font-size: 10pt;
+  }
+
+  #app-sidebar,
+  #app-shell > footer,
+  #loader,
+  dialog,
+  [popover] {
+    display: none !important;
+  }
+
+  /* Block layout prevents Firefox multi-page clipping inside flex containers */
+  #app-shell {
+    display: block !important;
+    margin-left: 0 !important;
+    min-height: auto !important;
+  }
+
+  #main-content {
+    display: block !important;
+    padding: 0 !important;
+  }
+
+  /* Maritime Vessel Detail print layout */
+  #maritime-analysis[data-print-vessel="1"] {
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] > div {
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] > div > div:first-child {
+    display: none !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] > div > div:last-child {
+    padding: 0 !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] > div > div:last-child > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.75rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] a {
+    text-decoration: none !important;
+  }
+
+  /* Replace translucent card backgrounds & shadows with solid colors to prevent PDF driver rasterization (keeps text selectable) */
+  #maritime-analysis[data-print-vessel="1"] section,
+  #maritime-analysis[data-print-vessel="1"] section *,
+  #maritime-analysis[data-print-vessel="1"] [data-print-header],
+  #maritime-analysis[data-print-vessel="1"] [data-print-header] * {
+    box-shadow: none !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .bg-gray-50\/70,
+  #maritime-analysis[data-print-vessel="1"] .bg-gray-50\/60,
+  #maritime-analysis[data-print-vessel="1"] .bg-gray-50\/50,
+  #maritime-analysis[data-print-vessel="1"] .bg-gray-50\/40,
+  #maritime-analysis[data-print-vessel="1"] .bg-gray-50\/50 {
+    background-color: #f9fafb !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .bg-slate-50\/70,
+  #maritime-analysis[data-print-vessel="1"] .bg-slate-50\/60 {
+    background-color: #f8fafc !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .bg-sky-50\/30 {
+    background-color: #f0f9ff !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .bg-indigo-50\/30 {
+    background-color: #eef2ff !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .bg-emerald-50\/30 {
+    background-color: #ecfdf5 !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .bg-amber-50\/50 {
+    background-color: #fffbeb !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .bg-orange-50\/70 {
+    background-color: #fff7ed !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .bg-white\/95,
+  #maritime-analysis[data-print-vessel="1"] .bg-white\/90 {
+    background-color: #ffffff !important;
+  }
+
+  /* Page 1: Print Header + 4+1 KPI Grid + AI Summary fit together cleanly on A4 Portrait */
+  #maritime-analysis[data-print-vessel="1"] [data-print-header] {
+    margin-bottom: 0.625rem !important;
+    padding-bottom: 0.5rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-vessel-header] > div:first-child {
+    padding: 0.4rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-vessel-kpi-grid] {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 0.5rem !important;
+    padding: 0.625rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-vessel-kpi-grid] > div {
+    padding: 0.5rem 0.625rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-vessel-kpi-grid] > div:last-child {
+    grid-column: 1 / -1 !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: baseline !important;
+    column-gap: 1rem !important;
+    row-gap: 0.25rem !important;
+    padding: 0.45rem 0.75rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-vessel-kpi-grid] > div:last-child dd {
+    margin-top: 0 !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-vessel-kpi-grid] dd.text-2xl {
+    font-size: 1.25rem !important;
+    line-height: 1.5rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ai-summary] > div:first-child {
+    padding: 0.55rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ai-summary] > div:last-child {
+    padding: 0.75rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ai-content] > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.625rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ai-findings],
+  #maritime-analysis[data-print-vessel="1"] [data-ai-recommendations],
+  #maritime-analysis[data-print-vessel="1"] [data-ai-analysis] {
+    font-size: 10pt !important;
+    line-height: 1.45 !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ai-findings],
+  #maritime-analysis[data-print-vessel="1"] [data-ai-recommendations] {
+    gap: 0.3rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ai-analysis] {
+    padding: 0.55rem 0.75rem !important;
+  }
+
+  /* Intentional page breaks: each major section starts cleanly with its header (zero orphan headers) */
+  #maritime-analysis[data-print-vessel="1"] [data-fuel-card],
+  #maritime-analysis[data-print-vessel="1"] [data-reefer],
+  #maritime-analysis[data-print-vessel="1"] [data-speed-share],
+  #maritime-analysis[data-print-vessel="1"] [data-engine-chart],
+  #maritime-analysis[data-print-vessel="1"] #rute {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-deferred-section {
+    content-visibility: visible !important;
+    contain-intrinsic-size: none !important;
+  }
+
+  /* Komparasi Periode Lengkap (1. YoY → 2. MoM → 3. DoD) — A4 Portrait layout */
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-print-section] {
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-print-section="yoy"] {
+    margin-top: 0 !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-print-section="mom"],
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-print-section="dod"] {
+    break-before: page;
+    page-break-before: always;
+    margin-top: 0 !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-print-section] > div:first-child {
+    padding: 0.65rem 0.9rem !important;
+    background: #f8fafc !important;
+    border: 1px solid #cbd5e1 !important;
+    border-left: 3px solid var(--brand-600) !important;
+    border-radius: 0.375rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-print-section] > div:first-child h2 {
+    font-size: 0.875rem !important;
+    line-height: 1.25rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-print-section] > div:last-child {
+    padding: 0.75rem 0 0 !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-print-section] > div:last-child > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.85rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-scope-note] {
+    font-size: 11.5px !important;
+    line-height: 1.45 !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-kpi-grid] {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.6rem !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-metric],
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-metric-card] {
+    padding: 0.6rem 0.75rem !important;
+    gap: 0.3rem !important;
+    background: #f8fafc !important;
+    border-color: #e5e7eb !important;
+    box-shadow: none !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-metric] .text-xl,
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-metric-card] .text-xl {
+    font-size: 1.15rem !important;
+    line-height: 1.45rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-metric] .text-\[11px\],
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-metric-card] .text-\[11px\] {
+    font-size: 10.5px !important;
+    line-height: 1.35 !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-dod-context],
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-period-context] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.7rem !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-day-context],
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-period-context-card] {
+    padding: 0.7rem 0.85rem !important;
+    font-size: 11.5px !important;
+    line-height: 1.45 !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-summary-bars],
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-dod-bars] {
+    padding: 0.8rem 0.95rem !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-summary-bars] > .space-y-2\.5 > :not([hidden]) ~ :not([hidden]),
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-dod-bars] > .space-y-2\.5 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.55rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-bar] {
+    grid-template-columns: 11rem minmax(0, 1fr) 6rem !important;
+    gap: 0.6rem !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-bar] .h-3\.5 {
+    height: 0.8rem !important;
+  }
+
+  /* Tren 12 bulan (YoY) & Harian (MoM): halaman khusus grafik 2 kolom yang rapat & rapi */
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-charts-section][data-cmp-has-charts="0"] {
+    display: none !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-charts-section][data-cmp-has-charts="1"] {
+    break-before: page;
+    page-break-before: always;
+    border-top: 0 !important;
+    padding-top: 0 !important;
+    margin-top: 0 !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-print-charts-header] {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-charts-grid] {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.5rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-chart],
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-print-chart] {
+    display: block !important;
+    margin-top: 0 !important;
+    padding: 0.45rem 0.55rem !important;
+    border: 1px solid #e5e7eb !important;
+    border-radius: 0.375rem !important;
+    background: #ffffff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-chart] h3,
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-print-chart] h3 {
+    font-size: 0.72rem !important;
+    line-height: 1rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-view="grafik"] {
+    display: block !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-view="grafik"] > .overflow-x-auto {
+    margin-top: 0.2rem !important;
+    padding-bottom: 0 !important;
+    overflow: visible !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-cmp-view="tabel"] {
+    display: none !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-cmp-wrap {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 144px !important;
+    overflow: visible !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-cmp-plot {
+    top: 1.15rem !important;
+    bottom: 1.55rem !important;
+    left: 3.1rem !important;
+    right: 0.65rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-cmp-plot > span {
+    font-size: 8.5px !important;
+    line-height: 1 !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-cmp-plot > .-top-7 {
+    top: -1.05rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-cmp-plot > [data-cmp-point="previous"] {
+    width: 5.5px !important;
+    height: 5.5px !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-cmp-plot > [data-cmp-point="current"] {
+    width: 6.5px !important;
+    height: 6.5px !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-tc-unit]:not(:first-child) {
+    break-before: page;
+    page-break-before: always;
+    border-top: 0 !important;
+    padding-top: 0 !important;
+  }
+
+  /* Page 2 — Konsumsi BBM: 3 metric tiles + all 3 monthly charts fit cleanly on 1 A4 Portrait page */
+  #maritime-analysis[data-print-vessel="1"] [data-fuel-card] > div:first-child {
+    padding: 0.45rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-fuel-card] > div:nth-child(2) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    padding: 0.55rem 0.875rem 0 !important;
+    gap: 0.5rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-fuel-card] > div:nth-child(3) {
+    padding: 0.625rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-tile] {
+    padding: 0.45rem 0.625rem !important;
+    gap: 0.2rem !important;
+    background: #f8fafc !important;
+    border-color: #e5e7eb !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-tile] .text-2xl {
+    font-size: 1.15rem !important;
+    line-height: 1.35rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-sparkline] {
+    display: none !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-month-chart] {
+    display: block !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-month-chart] + [data-month-chart] {
+    margin-top: 0.45rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid #e5e7eb;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-month-chart] ul[aria-label="Keterangan grafik"] {
+    margin-top: 0.2rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-view="grafik"],
+  #maritime-analysis[data-print-vessel="1"] [data-slip-view="grafik"],
+  #maritime-analysis[data-print-vessel="1"] [data-engine-view="grafik"] {
+    display: block !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-view="tabel"],
+  #maritime-analysis[data-print-vessel="1"] [data-slip-view="tabel"],
+  #maritime-analysis[data-print-vessel="1"] [data-engine-view="tabel"],
+  #maritime-analysis[data-print-vessel="1"] details[data-calc],
+  #maritime-analysis[data-print-vessel="1"] details[data-support="vessel"]:not([open]),
+  #maritime-analysis[data-print-vessel="1"] [data-ai-summary].print-ai-empty {
+    display: none !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ai-summary]:has([data-ai-content][hidden]) {
+    display: none !important;
+  }
+
+  /* Page 3 — A/E dan Reefer: entire section stays 100% whole on 1 A4 Portrait page */
+  #maritime-analysis[data-print-vessel="1"] [data-reefer] > div:first-child {
+    padding: 0.5rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-reefer] > div:last-child {
+    padding: 0.75rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-reefer-grid] {
+    grid-template-columns: 14.5rem minmax(0, 1fr) !important;
+    gap: 1rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-reefer-grid] > div:first-child {
+    font-size: 11.5px !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-reefer-grid] > div:first-child > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0.5rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-reefer-grid] .text-3xl {
+    font-size: 1.5rem !important;
+    line-height: 1.75rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ae-lanes],
+  #maritime-analysis[data-print-vessel="1"] [data-ae-p95],
+  #maritime-analysis[data-print-vessel="1"] [data-ae-fuel] {
+    margin-top: 0.875rem !important;
+    padding-top: 0.75rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ae-lanes] > div.mt-7 {
+    margin-top: 1.25rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ae-lanes] .mb-7 {
+    margin-bottom: 1.25rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ae-lanes] .sm\:pb-7 {
+    padding-bottom: 1.25rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ae-p95] [data-ae-p95-card] {
+    padding: 0.5rem 0.75rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ae-p95] [data-ae-p95-value] {
+    font-size: 1.25rem !important;
+    line-height: 1.5rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ae-fuel] .mt-4 {
+    margin-top: 0.625rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ae-fuel] [data-ae-bar],
+  #maritime-analysis[data-print-vessel="1"] [data-ae-fuel] .sm\:grid {
+    grid-template-columns: 8.5rem minmax(0, 1fr) 11.5rem !important;
+    column-gap: 0.75rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ae-fuel] .h-7 {
+    height: 1.35rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ae-extra] {
+    margin-top: 0.55rem !important;
+    padding: 0.5rem 0.75rem !important;
+  }
+
+  /* Page 4 — Speed Share + Propeller Slip together on 1 A4 Portrait page */
+  #maritime-analysis[data-print-vessel="1"] [data-speed-share] > div:first-child,
+  #maritime-analysis[data-print-vessel="1"] [data-prop-slip] > div:first-child {
+    padding: 0.5rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-speed-share] > div:last-child,
+  #maritime-analysis[data-print-vessel="1"] [data-prop-slip] > div:last-child {
+    padding: 0.75rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-prop-slip] dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    padding-bottom: 0.625rem !important;
+    gap: 0.5rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-prop-slip] dl > div {
+    padding: 0.45rem 0.625rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-prop-slip] dl dd {
+    font-size: 1rem !important;
+  }
+
+  /* Page 5+ — Engine Performance (T/C RPM & Exhaust Temp): each unit stays 100% whole on 1 page */
+  #maritime-analysis[data-print-vessel="1"] [data-engine-chart] > div:first-child {
+    padding: 0.5rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-engine-chart] > div:last-child {
+    padding: 0.75rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-engine-chart] > div:last-child > p {
+    margin-bottom: 0.625rem !important;
+    font-size: 11.5px !important;
+    line-height: 1.4 !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-engine-chart] dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    padding-bottom: 0.625rem !important;
+    gap: 0.5rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-engine-chart] dl > div {
+    padding: 0.45rem 0.625rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-engine-chart] dl dd {
+    font-size: 1rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-scatter-plot] {
+    margin-top: 0.625rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-ratio-chart] {
+    margin-top: 0.75rem !important;
+    padding-top: 0.625rem !important;
+  }
+
+  /* Exhaust Temp + Simulasi Kecepatan (normal speed) share 1 balanced A4 Portrait page */
+  #maritime-analysis[data-print-vessel="1"] [data-simulation-card] > div:first-child {
+    padding: 0.5rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-simulation-card] > div:last-child {
+    padding: 0.75rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-sim-body-grid] {
+    margin-top: 0.625rem !important;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr) !important;
+    gap: 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-simulation-card] dl > div {
+    padding: 0.4rem 0.5rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-simulation-card] dl .text-xl {
+    font-size: 1rem !important;
+    line-height: 1.25rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-simulation-card] td,
+  #maritime-analysis[data-print-vessel="1"] [data-simulation-card] th {
+    padding: 0.35rem 0.45rem !important;
+    font-size: 10.5px !important;
+  }
+
+  /* Final Page — Rute yang Dilayari: Comparison Chart + Semantic Top 10 Table */
+  #maritime-analysis[data-print-vessel="1"] #rute > div:first-child {
+    padding: 0.5rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] #rute figure {
+    margin: 0.625rem 0.875rem 0 !important;
+    padding: 0.55rem 0.75rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] #rute figure .grid {
+    grid-template-columns: 10.5rem minmax(0, 1fr) 8.25rem !important;
+    column-gap: 0.75rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] #rute [data-route-row] {
+    height: 32px !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-routes-print-table] thead {
+    display: table-header-group !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-routes-print-table] tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Chart overflow & dimensions normalized to A4 Portrait width (zero clipping) */
+  #maritime-analysis[data-print-vessel="1"] .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-chart-wrap,
+  #maritime-analysis[data-print-vessel="1"] .maritime-reefer-wrap,
+  #maritime-analysis[data-print-vessel="1"] .maritime-speed-wrap,
+  #maritime-analysis[data-print-vessel="1"] .maritime-trip-wrap,
+  #maritime-analysis[data-print-vessel="1"] .maritime-scatter-wrap,
+  #maritime-analysis[data-print-vessel="1"] .maritime-daily-wrap,
+  #maritime-analysis[data-print-vessel="1"] #rute figure > div > div {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: visible !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-chart-wrap {
+    height: 195px !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-chart-plot {
+    top: 2.25rem !important;
+    bottom: 3.75rem !important;
+    left: 4.75rem !important;
+    right: 5.75rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-prop-slip] .maritime-chart-wrap {
+    height: 235px !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-reefer-wrap {
+    height: 220px !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-reefer-plot {
+    top: 1.5rem !important;
+    bottom: 3rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-speed-wrap {
+    height: 195px !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-speed-plot {
+    top: 2.5rem !important;
+    bottom: 3rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-trip-wrap {
+    height: 215px !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-trip-plot {
+    top: 1.75rem !important;
+    bottom: 2.75rem !important;
+    left: 3.25rem !important;
+    right: 1.25rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-scatter-wrap {
+    height: 255px !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-scatter-plot {
+    top: 1rem !important;
+    bottom: 3rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-daily-wrap {
+    height: 245px !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] .maritime-daily-plot {
+    top: 2.25rem !important;
+    bottom: 3.25rem !important;
+    left: 4.75rem !important;
+    right: 5.75rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-engine-chart="exhaust-temp"] .maritime-daily-wrap {
+    height: 210px !important;
+  }
+
+  /* Compact markers on dense daily series for crisp A4 portrait output */
+  #maritime-analysis[data-print-vessel="1"] [data-ratio-point],
+  #maritime-analysis[data-print-vessel="1"] [data-exhaust-max-point],
+  #maritime-analysis[data-print-vessel="1"] [data-exhaust-min-point] {
+    width: 5px !important;
+    height: 5px !important;
+  }
+
+  /* Atomic pagination rules to avoid split charts or orphan headers */
+  #maritime-analysis[data-print-vessel="1"] [data-vessel-header],
+  #maritime-analysis[data-print-vessel="1"] [data-ai-summary],
+  #maritime-analysis[data-print-vessel="1"] [data-fuel-card] > div:nth-child(2),
+  #maritime-analysis[data-print-vessel="1"] [data-reefer-grid],
+  #maritime-analysis[data-print-vessel="1"] [data-ae-lanes],
+  #maritime-analysis[data-print-vessel="1"] [data-ae-p95],
+  #maritime-analysis[data-print-vessel="1"] [data-ae-fuel],
+  #maritime-analysis[data-print-vessel="1"] [data-speed-share],
+  #maritime-analysis[data-print-vessel="1"] [data-prop-slip],
+  #maritime-analysis[data-print-vessel="1"] [data-scatter-plot],
+  #maritime-analysis[data-print-vessel="1"] [data-ratio-chart],
+  #maritime-analysis[data-print-vessel="1"] [data-engine-chart="exhaust-temp"],
+  #maritime-analysis[data-print-vessel="1"] [data-simulation-card],
+  #maritime-analysis[data-print-vessel="1"] #rute figure {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] h2,
+  #maritime-analysis[data-print-vessel="1"] h3,
+  #maritime-analysis[data-print-vessel="1"] figcaption {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+}

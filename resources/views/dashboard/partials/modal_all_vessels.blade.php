@@ -37,7 +37,7 @@
                             <button type="button"
                                     @click="allVesselsMenuOpen = !allVesselsMenuOpen"
                                     :class="isTopVesselRateActive()
-                                        ? 'border-sky-500 bg-sky-600 text-white font-semibold'
+                                        ? 'border-brand-500 bg-brand-600 text-white font-semibold'
                                         : 'border-gray-600 bg-gray-700 text-gray-200 hover:text-white font-medium'"
                                     class="inline-flex items-center gap-2 rounded-md border px-3 py-1 text-xs transition-colors">
                                 <span x-text="isTopVesselRateActive() ? getTopVesselMetricConfig(topVesselFuel).label : 'Rata-rata'"></span>
@@ -50,7 +50,7 @@
                                 <template x-for="opt in topVesselRateMetrics" :key="opt.key">
                                     <button type="button"
                                             @click="setTopVesselFuel(opt.key)"
-                                            :class="topVesselFuel === opt.key ? 'bg-sky-50 text-sky-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
+                                            :class="topVesselFuel === opt.key ? 'bg-brand-50 text-brand-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
                                             class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors">
                                         <span x-text="opt.label"></span>
                                         <span class="text-[10px] text-gray-400" x-text="opt.unit"></span>

@@ -1,18 +1,79 @@
 <div class="flex flex-wrap items-end justify-between gap-4">
     <form method="GET" action="{{ route('dashboard') }}" class="flex flex-wrap items-end gap-2">
         <input type="hidden" name="tab" :value="activeTab">
-        <div>
-            <label for="report_month" class="mb-1 block text-xs font-medium text-gray-700">
+        <div x-data="monthPicker(@js($reportMonth))">
+            <label for="report_month_trigger" class="mb-1 block text-xs font-medium text-gray-700">
                 Bulan Laporan
             </label>
-            <input type="month" id="report_month" name="report_month"
-                value="{{ $reportMonth }}"
-                class="w-60 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600">
+            <input type="hidden" id="report_month" name="report_month" value="{{ $reportMonth }}" :value="selectedMonth">
+            <button type="button"
+                    id="report_month_trigger"
+                    x-ref="trigger"
+                    popovertarget="dashboard-month-picker"
+                    class="flex w-60 items-center justify-between gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-left text-sm text-gray-900 transition-colors hover:border-gray-400 focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600">
+                <span class="inline-flex items-center gap-2">
+                    <i class="fas fa-calendar-alt text-xs text-gray-500" aria-hidden="true"></i>
+                    <span x-text="formattedLabel">{{ $reportMonthLabel }}</span>
+                </span>
+                <i class="fas fa-chevron-down text-[11px] text-gray-400" aria-hidden="true"></i>
+            </button>
+
+            <div id="dashboard-month-picker"
+                 x-ref="popover"
+                 popover="auto"
+                 @beforetoggle="onPopoverToggle($event)"
+                 class="modern-month-picker w-72 max-w-[calc(100vw-1rem)] rounded-lg border border-gray-200 bg-white p-3 shadow-xl">
+                <div class="mb-2.5 flex items-center justify-between border-b border-gray-100 pb-2">
+                    <button type="button"
+                            @click="prevYear()"
+                            class="inline-flex h-7 w-7 items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900"
+                            aria-label="Tahun sebelumnya">
+                        <i class="fas fa-chevron-left text-xs" aria-hidden="true"></i>
+                    </button>
+                    <span class="text-sm font-semibold tabular-nums text-gray-900" x-text="viewYear">{{ substr($reportMonth, 0, 4) }}</span>
+                    <button type="button"
+                            @click="nextYear()"
+                            class="inline-flex h-7 w-7 items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900"
+                            aria-label="Tahun berikutnya">
+                        <i class="fas fa-chevron-right text-xs" aria-hidden="true"></i>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-3 gap-1.5">
+                    <template x-for="(label, idx) in monthShortNames" :key="label">
+                        <button type="button"
+                                @click="selectMonth(idx)"
+                                :aria-pressed="isSelected(idx) ? 'true' : 'false'"
+                                :class="isSelected(idx)
+                                    ? 'bg-brand-600 text-white font-semibold shadow-sm'
+                                    : (isCurrentMonth(idx)
+                                        ? 'bg-brand-50 text-brand-700 font-semibold ring-1 ring-inset ring-brand-200 hover:bg-brand-100'
+                                        : 'text-gray-700 hover:bg-gray-100')"
+                                class="rounded-md px-2 py-2 text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600"
+                                x-text="label"></button>
+                    </template>
+                </div>
+
+                <div class="mt-2.5 flex items-center justify-between border-t border-gray-100 pt-2">
+                    <button type="button"
+                            @click="selectCurrentMonth()"
+                            class="rounded px-2 py-1 text-xs font-medium text-brand-600 transition-colors hover:bg-brand-50 hover:text-brand-700">
+                        Bulan ini
+                    </button>
+                    <button type="button"
+                            popovertarget="dashboard-month-picker"
+                            popovertargetaction="hide"
+                            class="rounded px-2 py-1 text-xs font-medium text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700">
+                        Tutup
+                    </button>
+                </div>
+            </div>
+
             @error('report_month')
                 <p class="mt-1 text-xs text-red-600">Format bulan tidak valid.</p>
             @enderror
         </div>
-        <button type="submit" class="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700 transition-colors">
+        <button type="submit" class="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 transition-colors">
             Tampilkan
         </button>
         <a href="{{ route('dashboard.export', ['report_month' => $reportMonth]) }}"
@@ -58,7 +119,7 @@
                             <label for="sync_date" class="block text-sm font-medium text-gray-700 mb-1">
                                 Pilih Tanggal:
                             </label>
-                            <select id="sync_date" name="date" x-model="selectedDate" class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none">
+                            <select id="sync_date" name="date" x-model="selectedDate" class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600">
                                 @foreach($missingDates as $mDate)
                                     <option value="{{ $mDate }}">
                                         {{ \Carbon\Carbon::parse($mDate)->locale('id')->translatedFormat('l, d F Y') }}

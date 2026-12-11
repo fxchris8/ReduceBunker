@@ -62,6 +62,13 @@ return [
             'path' => storage_path('framework/cache/maritime'),
         ],
 
+        // Ringkasan AI analisis maritim
+        'maritime_ai' => [
+            'driver' => env('CACHE_DRIVER') === 'array' ? 'array' : 'file',
+            'path' => storage_path('framework/cache/maritime-ai'),
+            'lock_path' => storage_path('framework/cache/maritime-ai'),
+        ],
+
         'memcached' => [
             'driver' => 'memcached',
             'persistent_id' => env('MEMCACHED_PERSISTENT_ID'),

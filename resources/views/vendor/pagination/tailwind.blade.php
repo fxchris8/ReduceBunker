@@ -30,11 +30,11 @@
             }
         }
 
-        $btnBase     = "relative inline-flex items-center px-4 py-2 -ml-px text-sm font-medium border leading-5 transition ease-in-out duration-150 focus:z-10 focus:outline-none focus:ring-1 focus:ring-blue-400";
-        $btnActive   = "text-white bg-blue-600 border-blue-600 cursor-default font-semibold";
-        $btnInactive = "text-gray-600 bg-white border-gray-200 hover:bg-blue-50 hover:text-blue-600 active:bg-gray-100";
+        $btnBase     = "relative inline-flex items-center px-4 py-2 -ml-px text-sm font-medium border leading-5 transition ease-in-out duration-150 focus:z-10 focus:outline-none focus:ring-1 focus:ring-brand-500";
+        $btnActive   = "text-white bg-brand-600 border-brand-600 cursor-default font-semibold";
+        $btnInactive = "text-gray-600 bg-white border-gray-200 hover:bg-brand-50 hover:text-brand-700 active:bg-gray-100";
         $btnDots     = "text-gray-400 bg-white border-gray-200 cursor-default";
-        $btnNav      = "relative inline-flex items-center px-2 py-2 -ml-px text-sm font-medium border border-gray-200 leading-5 transition ease-in-out duration-150 focus:z-10 focus:outline-none focus:ring-1 focus:ring-blue-400";
+        $btnNav      = "relative inline-flex items-center px-2 py-2 -ml-px text-sm font-medium border border-gray-200 leading-5 transition ease-in-out duration-150 focus:z-10 focus:outline-none focus:ring-1 focus:ring-brand-500";
         $btnNavOn    = "text-gray-500 bg-white hover:bg-gray-50 hover:text-gray-700 active:bg-gray-100";
         $btnNavOff   = "text-gray-300 bg-white cursor-default";
     @endphp
@@ -48,13 +48,13 @@
                     {!! __('pagination.previous') !!}
                 </span>
             @else
-                <a href="{{ $paginator->previousPageUrl() }}" class="relative inline-flex items-center px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-200 leading-5 rounded-md hover:bg-gray-50 hover:text-gray-800 focus:outline-none focus:ring-1 focus:ring-blue-400 transition ease-in-out duration-150">
+                <a href="{{ $paginator->previousPageUrl() }}" class="relative inline-flex items-center px-4 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-200 leading-5 rounded-md hover:bg-brand-50 hover:text-brand-700 focus:outline-none focus:ring-1 focus:ring-brand-500 transition ease-in-out duration-150">
                     {!! __('pagination.previous') !!}
                 </a>
             @endif
 
             @if ($paginator->hasMorePages())
-                <a href="{{ $paginator->nextPageUrl() }}" class="relative inline-flex items-center px-4 py-2 ml-3 text-sm font-medium text-gray-600 bg-white border border-gray-200 leading-5 rounded-md hover:bg-gray-50 hover:text-gray-800 focus:outline-none focus:ring-1 focus:ring-blue-400 transition ease-in-out duration-150">
+                <a href="{{ $paginator->nextPageUrl() }}" class="relative inline-flex items-center px-4 py-2 ml-3 text-sm font-medium text-gray-600 bg-white border border-gray-200 leading-5 rounded-md hover:bg-brand-50 hover:text-brand-700 focus:outline-none focus:ring-1 focus:ring-brand-500 transition ease-in-out duration-150">
                     {!! __('pagination.next') !!}
                 </a>
             @else

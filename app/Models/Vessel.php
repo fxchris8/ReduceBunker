@@ -30,4 +30,20 @@ class Vessel extends Model
     {
         return $this->belongsTo(VesselSisterType::class, 'sister_type_id');
     }
+
+    public static function formatDisplayName(string $name): string
+    {
+        $trimmed = trim($name);
+
+        if (preg_match('/^(KM\.?|TB\b|TK\b|BC\b|MT\b)/i', $trimmed)) {
+            return strtoupper($trimmed);
+        }
+
+        return 'KM. '.strtoupper($trimmed);
+    }
+
+    public function getDisplayLabelAttribute(): string
+    {
+        return self::formatDisplayName((string) $this->vessel_name);
+    }
 }

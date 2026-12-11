@@ -82,7 +82,7 @@
                                 <button type="button"
                                         @click="sisterSelectorExpanded = !sisterSelectorExpanded"
                                         class="inline-flex items-center gap-2 text-left group focus:outline-none">
-                                    <h3 class="text-sm font-semibold text-gray-900 group-hover:text-sky-700 transition-colors">
+                                    <h3 class="text-sm font-semibold text-gray-900 group-hover:text-brand-700 transition-colors">
                                         Pilih Tipe Sister Ship
                                     </h3>
                                 </button>
@@ -91,7 +91,7 @@
                                     <div class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs"
                                          :class="selectedSisterType.is_non_sister
                                              ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                             : 'border-sky-200 bg-sky-50 text-sky-800'">
+                                             : 'border-brand-200 bg-brand-50 text-brand-800'">
                                         <span class="font-semibold" x-text="selectedSisterType.name"></span>
                                         <span class="text-[11px] opacity-80" x-text="'(' + selectedSisterType.vessel_count + ' kapal)'"></span>
                                     </div>
@@ -118,7 +118,7 @@
                                            x-model="sisterCardSearch"
                                            @input="sisterSelectorExpanded = true"
                                            placeholder="Cari kapal / tipe..."
-                                           class="w-40 sm:w-44 rounded-md border border-gray-300 py-1 pl-6 pr-6 text-xs focus:border-sky-600 focus:outline-none">
+                                           class="w-40 sm:w-44 rounded-md border border-gray-300 py-1 pl-6 pr-6 text-xs focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600">
                                     <button type="button"
                                             x-show="sisterCardSearch !== ''"
                                             @click="sisterCardSearch = ''"
@@ -167,27 +167,27 @@
                                          :class="selectedSisterTypeId === sType.id
                                              ? (sType.is_non_sister
                                                  ? 'border-amber-500 ring-1 ring-amber-200 bg-amber-50/30'
-                                                 : 'border-sky-600 ring-1 ring-sky-200 bg-sky-50/30')
+                                                 : 'border-brand-600 ring-1 ring-brand-200 bg-brand-50/30')
                                              : (sType.is_non_sister
                                                  ? 'border-amber-200 hover:border-amber-400'
-                                                 : 'border-gray-200 hover:border-sky-300')"
+                                                 : 'border-gray-200 hover:border-brand-300')"
                                          class="flex flex-col rounded-md bg-white border transition-all duration-150 overflow-hidden cursor-pointer select-none">
                                         <!-- Compact Card Header -->
                                         <div class="px-2 py-1.5 border-b flex items-center justify-between gap-1.5"
                                              :class="sType.is_non_sister
                                                  ? (selectedSisterTypeId === sType.id ? 'bg-amber-100/80 border-amber-300' : 'bg-amber-50/70 border-amber-200')
-                                                 : (selectedSisterTypeId === sType.id ? 'bg-sky-50 border-sky-200' : 'bg-gray-50 border-gray-200')">
+                                                 : (selectedSisterTypeId === sType.id ? 'bg-brand-50 border-brand-200' : 'bg-gray-50 border-gray-200')">
                                             <div class="flex items-center gap-1.5 min-w-0">
                                                 <h4 class="font-semibold text-xs truncate"
-                                                    :class="sType.is_non_sister ? 'text-amber-900' : (selectedSisterTypeId === sType.id ? 'text-sky-900' : 'text-gray-800')"
+                                                    :class="sType.is_non_sister ? 'text-amber-900' : (selectedSisterTypeId === sType.id ? 'text-brand-900' : 'text-gray-800')"
                                                     x-text="sType.name"></h4>
                                                 <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold leading-4"
-                                                      :class="sType.is_non_sister ? 'bg-amber-200/70 text-amber-900' : 'bg-sky-100 text-sky-700'"
+                                                      :class="sType.is_non_sister ? 'bg-amber-200/70 text-amber-900' : 'bg-brand-100 text-brand-700'"
                                                       x-text="sType.vessel_count"></span>
                                             </div>
                                             <i x-show="selectedSisterTypeId === sType.id"
                                                class="fas fa-check-circle text-xs shrink-0"
-                                               :class="sType.is_non_sister ? 'text-amber-600' : 'text-sky-600'"></i>
+                                               :class="sType.is_non_sister ? 'text-amber-600' : 'text-brand-600'"></i>
                                         </div>
 
                                         <!-- Compact Card Body: Hanya Kode Kapal dalam Kotak Biasa -->
@@ -235,7 +235,7 @@
                                                 Kelompok Non-Sister
                                             </span>
                                             <span x-show="!selectedSisterType.is_non_sister"
-                                                  class="rounded bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800 border border-sky-200">
+                                                  class="rounded bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-800 border border-brand-200">
                                                 Kelompok Sister Ship
                                             </span>
                                             <span class="text-xs text-slate-500">
@@ -404,7 +404,7 @@
                                                     <button type="button"
                                                             @click="sisterOpenMenu = (sisterOpenMenu === 'detail' ? null : 'detail')"
                                                             :class="isSisterDetailActive()
-                                                                ? 'border-sky-600 bg-sky-600 text-white font-semibold'
+                                                                ? 'border-brand-600 bg-brand-600 text-white font-semibold'
                                                                 : 'border-gray-200 bg-white text-slate-700 hover:bg-gray-50 font-medium'"
                                                             class="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors">
                                                         <span x-text="isSisterDetailActive() ? 'Detail: ' + getMetricLabel(sisterDetailMetric) : 'Detail Komponen'"></span>
@@ -417,7 +417,7 @@
                                                         <template x-for="opt in sisterDetailMfoMetrics" :key="opt.key">
                                                             <button type="button"
                                                                     @click="setSisterDetailMetric(opt.key); sisterOpenMenu = null"
-                                                                    :class="sisterDetailMetric === opt.key ? 'bg-sky-50 text-sky-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
+                                                                    :class="sisterDetailMetric === opt.key ? 'bg-brand-50 text-brand-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
                                                                     class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors">
                                                                 <span x-text="opt.label"></span>
                                                                 <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: opt.color }"></span>
@@ -428,7 +428,7 @@
                                                         <template x-for="opt in sisterDetailHsdMetrics" :key="opt.key">
                                                             <button type="button"
                                                                     @click="setSisterDetailMetric(opt.key); sisterOpenMenu = null"
-                                                                    :class="sisterDetailMetric === opt.key ? 'bg-sky-50 text-sky-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
+                                                                    :class="sisterDetailMetric === opt.key ? 'bg-brand-50 text-brand-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
                                                                     class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors">
                                                                 <span x-text="opt.label"></span>
                                                                 <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: opt.color }"></span>
@@ -442,7 +442,7 @@
                                                     <button type="button"
                                                             @click="sisterOpenMenu = (sisterOpenMenu === 'rate' ? null : 'rate')"
                                                             :class="isSisterRateActive()
-                                                                ? 'border-sky-600 bg-sky-600 text-white font-semibold'
+                                                                ? 'border-brand-600 bg-brand-600 text-white font-semibold'
                                                                 : 'border-gray-200 bg-white text-slate-700 hover:bg-gray-50 font-medium'"
                                                             class="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors">
                                                         <span x-text="isSisterRateActive() ? getMetricLabel(sisterDetailMetric) : 'Rata-rata'"></span>
@@ -455,7 +455,7 @@
                                                         <template x-for="opt in sisterRateMetrics" :key="opt.key">
                                                             <button type="button"
                                                                     @click="setSisterDetailMetric(opt.key); sisterOpenMenu = null"
-                                                                    :class="sisterDetailMetric === opt.key ? 'bg-sky-50 text-sky-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
+                                                                    :class="sisterDetailMetric === opt.key ? 'bg-brand-50 text-brand-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
                                                                     class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors">
                                                                 <span x-text="opt.label"></span>
                                                                 <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: opt.color }"></span>
@@ -474,7 +474,7 @@
                                                         Tren Bulanan YTD ({{ $reportYear }}) per Kapal — <span x-text="selectedSisterType.name"></span>
                                                     </h5>
                                                     <p class="mt-1 text-xs text-gray-500">
-                                                        Januari – {{ $reportMonthLabel }} &bull; <span class="font-medium text-sky-700" x-text="getMetricLabel(sisterDetailMetric)"></span>
+                                                        Januari – {{ $reportMonthLabel }} &bull; <span class="font-medium text-brand-700" x-text="getMetricLabel(sisterDetailMetric)"></span>
                                                         (Garis putus-putus = Rata-rata Grup Sister)
                                                     </p>
                                                 </div>
@@ -492,7 +492,7 @@
                                                         Komparasi Antar-Kapal <span x-text="selectedSisterType.name"></span> ({{ $reportMonthLabel }})
                                                     </h5>
                                                     <p class="mt-1 text-xs text-gray-500">
-                                                        Perbandingan <span class="font-medium text-sky-700" x-text="getMetricLabel(sisterDetailMetric)"></span> terhadap rata-rata grup sister
+                                                        Perbandingan <span class="font-medium text-brand-700" x-text="getMetricLabel(sisterDetailMetric)"></span> terhadap rata-rata grup sister
                                                     </p>
                                                 </div>
                                                 <div class="flex items-center gap-3 text-xs">
@@ -807,7 +807,7 @@
                                             </thead>
                                             <tbody class="divide-y divide-gray-200 bg-white text-gray-700">
                                                 <template x-for="vessel in selectedSisterType.vessels" :key="vessel.vessel_id">
-                                                    <tr class="hover:bg-sky-50/40 transition-colors cursor-pointer"
+                                                    <tr class="hover:bg-brand-50/40 transition-colors cursor-pointer"
                                                         :class="!vessel.has_data ? 'opacity-60 bg-gray-50/50' : ''"
                                                         @click="openDailyModal(vessel.vessel_id)">
                                                         <td class="px-3 py-2.5 whitespace-nowrap">
@@ -815,7 +815,7 @@
                                                                 <span class="h-2 w-2 rounded-full shrink-0"
                                                                       :class="vessel.has_data ? 'bg-emerald-500' : 'bg-gray-300'"></span>
                                                                 <div>
-                                                                    <div class="font-bold text-gray-900 hover:text-sky-700 hover:underline" x-text="vessel.vessel_id"></div>
+                                                                    <div class="font-bold text-gray-900 hover:text-brand-700 hover:underline" x-text="vessel.vessel_id"></div>
                                                                     <div class="text-[11px] text-gray-500" x-text="vessel.vessel_name"></div>
                                                                 </div>
                                                             </div>
@@ -899,7 +899,7 @@
                                                     <td class="px-3 py-2.5 text-right text-gray-400">-</td>
                                                     <td class="px-3 py-2.5 text-right text-gray-400">-</td>
                                                 </tr>
-                                                <tr class="bg-sky-50/70 font-bold text-slate-900">
+                                                <tr class="bg-brand-50/60 font-bold text-slate-900">
                                                     <th scope="row" class="px-3 py-2.5 text-left whitespace-nowrap">
                                                         Rata-rata Benchmark Grup (per Kapal Aktif)
                                                     </th>
