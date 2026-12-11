@@ -85,6 +85,7 @@ final class VesselEvidence
             'speed_share' => self::speedShare($rows),
             'prop_slip' => self::propSlip($rows, $vessel['months']),
             'engine_performance' => self::enginePerformance($rows),
+            'engine_diagnostics' => EngineHealthDiagnostics::evaluate($rows),
         ];
     }
 

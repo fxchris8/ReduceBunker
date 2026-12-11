@@ -484,6 +484,7 @@
         };
 
         const navigate = (href, push, backY) => {
+            cancelActiveAiRequest();
             const target = new URL(href, location.href);
             const main = document.querySelector('main');
             if (!main) {
@@ -618,12 +619,274 @@
         window.maritimeNav = navigate;
     }
 
+    let activeAiRequest = null;
+
+    function cancelActiveAiRequest() {
+        if (!activeAiRequest) {
+            return;
+        }
+        clearTimeout(activeAiRequest.timer);
+        if (activeAiRequest.controller) {
+            activeAiRequest.controller.abort();
+        }
+        activeAiRequest = null;
+    }
+
+    function initAiSummary(root) {
+        cancelActiveAiRequest();
+
+        const section = root.querySelector('[data-ai-summary]');
+        if (!section) {
+            return;
+        }
+
+        const loadingEl = section.querySelector('[data-ai-loading]');
+        const errorEl = section.querySelector('[data-ai-error]');
+        const errorMsgEl = section.querySelector('[data-ai-error-message]');
+        const contentEl = section.querySelector('[data-ai-content]');
+        const titleEl = section.querySelector('[data-ai-title]');
+        const windowEl = section.querySelector('[data-ai-window]');
+        const statusBadgeEl = section.querySelector('[data-ai-status-badge]');
+        const staleBadgeEl = section.querySelector('[data-ai-stale-badge]');
+        const refreshBtn = section.querySelector('[data-ai-refresh]');
+        const retryBtn = section.querySelector('[data-ai-retry]');
+        const findingsWrap = section.querySelector('[data-ai-findings-wrap]');
+        const findingsEl = section.querySelector('[data-ai-findings]');
+        const analysisWrap = section.querySelector('[data-ai-analysis-wrap]');
+        const analysisEl = section.querySelector('[data-ai-analysis]');
+        const recsWrap = section.querySelector('[data-ai-recommendations-wrap]');
+        const recsEl = section.querySelector('[data-ai-recommendations]');
+        const limitationEl = section.querySelector('[data-ai-limitation]');
+        const metaEl = section.querySelector('[data-ai-meta]');
+
+        const statusMeta = {
+            normal: { label: 'Normal', cls: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
+            warning: { label: 'Warning', cls: 'border-amber-200 bg-amber-50 text-amber-800' },
+            critical: { label: 'Critical', cls: 'border-red-200 bg-red-50 text-red-800' },
+        };
+
+        const setVisible = (el, visible) => {
+            if (!el) {
+                return;
+            }
+            el.hidden = !visible;
+            el.classList.toggle('hidden', !visible);
+        };
+
+        const setLoading = (busy) => {
+            section.setAttribute('aria-busy', busy ? 'true' : 'false');
+            setVisible(loadingEl, busy);
+            if (busy) {
+                setVisible(errorEl, false);
+            }
+            if (refreshBtn) {
+                refreshBtn.disabled = busy;
+            }
+            if (retryBtn) {
+                retryBtn.disabled = busy;
+            }
+        };
+
+        const showError = (message) => {
+            setLoading(false);
+            if (errorMsgEl) {
+                errorMsgEl.textContent = message;
+            }
+            setVisible(errorEl, true);
+        };
+
+        const formatTimestamp = (iso) => {
+            if (!iso) {
+                return '';
+            }
+            try {
+                const date = new Date(iso);
+                return new Intl.DateTimeFormat('id-ID', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    timeZone: 'Asia/Jakarta',
+                }).format(date) + ' WIB';
+            } catch {
+                return '';
+            }
+        };
+
+        const renderSummary = (payload) => {
+            const data = payload.data;
+            if (!data) {
+                setVisible(section, false);
+                return;
+            }
+
+            if (titleEl) {
+                titleEl.textContent = (data.judul_indikasi || '').trim() || 'Kesimpulan AI';
+            }
+            if (windowEl) {
+                const win = (payload.observation_window || data.periode_pengamatan || '').trim();
+                windowEl.textContent = win ? `Periode pengamatan: ${win}` : '';
+                setVisible(windowEl, win !== '');
+            }
+
+            const status = statusMeta[data.status_keseluruhan] || statusMeta.warning;
+            if (statusBadgeEl) {
+                statusBadgeEl.className = `inline-flex h-6 items-center rounded-md border px-2.5 text-xs font-semibold ${status.cls}`;
+                statusBadgeEl.textContent = status.label;
+                setVisible(statusBadgeEl, true);
+            }
+            setVisible(staleBadgeEl, false);
+            setVisible(refreshBtn, false);
+
+            if (findingsEl && findingsWrap) {
+                findingsEl.replaceChildren();
+                const items = Array.isArray(data.temuan_utama) ? data.temuan_utama : [];
+                setVisible(findingsWrap, items.length > 0);
+                items.forEach((item) => {
+                    const li = document.createElement('li');
+                    li.className = 'flex items-start gap-2.5';
+
+                    const dot = document.createElement('span');
+                    dot.setAttribute('aria-hidden', 'true');
+                    dot.className = 'mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-500';
+
+                    const text = document.createElement('span');
+                    text.className = 'leading-relaxed';
+                    text.textContent = item;
+
+                    li.append(dot, text);
+                    findingsEl.appendChild(li);
+                });
+            }
+
+            if (analysisEl && analysisWrap) {
+                const text = (data.analisis || '').trim();
+                analysisEl.textContent = text;
+                setVisible(analysisWrap, text !== '');
+            }
+
+            if (recsEl && recsWrap) {
+                recsEl.replaceChildren();
+                const recs = Array.isArray(data.rekomendasi_tindakan) ? data.rekomendasi_tindakan : [];
+                setVisible(recsWrap, recs.length > 0);
+                recs.forEach((rec, index) => {
+                    const li = document.createElement('li');
+                    li.className = 'flex items-start gap-2.5';
+
+                    const num = document.createElement('span');
+                    num.className = 'mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[11px] font-semibold tabular-nums text-brand-700 border border-brand-200';
+                    num.textContent = String(index + 1);
+
+                    const text = document.createElement('span');
+                    text.className = 'leading-relaxed';
+                    text.textContent = rec;
+
+                    li.append(num, text);
+                    recsEl.appendChild(li);
+                });
+            }
+
+            if (limitationEl) {
+                const text = (data.catatan_keterbatasan || '').trim();
+                limitationEl.textContent = text;
+                setVisible(limitationEl, text !== '');
+            }
+
+            if (metaEl) {
+                const stamp = formatTimestamp(payload.generated_at);
+                metaEl.textContent = stamp ? `Diperbarui ${stamp}` : '';
+            }
+
+            section.dataset.aiState = 'fresh';
+            section.dataset.aiAutoload = 'false';
+            setLoading(false);
+            setVisible(errorEl, false);
+            setVisible(contentEl, true);
+        };
+
+        const runFetch = async (force) => {
+            cancelActiveAiRequest();
+            const controller = new AbortController();
+            const requestRef = { timer: null, controller };
+            activeAiRequest = requestRef;
+
+            if (section.dataset.aiState !== 'stale') {
+                setVisible(contentEl, false);
+            }
+            setLoading(true);
+
+            const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const body = {
+                vessel_id: section.dataset.aiVessel,
+                start_date: section.dataset.aiStart,
+                end_date: section.dataset.aiEnd,
+                force: Boolean(force),
+            };
+            if (section.dataset.aiHsd) {
+                body.hsd = section.dataset.aiHsd;
+            }
+
+            try {
+                const response = await fetch(section.dataset.aiEndpoint, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    signal: controller.signal,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': token,
+                    },
+                    body: JSON.stringify(body),
+                });
+
+                if (activeAiRequest !== requestRef) {
+                    return;
+                }
+
+                const payload = await response.json().catch(() => ({}));
+                if (!response.ok || !payload.ok) {
+                    const fallback = response.status === 429
+                        ? 'Kuota sementara layanan AI sedang penuh. Silakan coba muat ulang beberapa saat lagi.'
+                        : 'Ringkasan AI belum dapat dimuat saat ini. Silakan coba muat ulang.';
+                    showError(payload.message || fallback);
+                    return;
+                }
+
+                renderSummary(payload);
+            } catch (error) {
+                if (error && error.name === 'AbortError') {
+                    return;
+                }
+                showError('Gagal terhubung ke server untuk memuat ringkasan AI. Silakan coba muat ulang.');
+            } finally {
+                if (activeAiRequest === requestRef) {
+                    activeAiRequest = null;
+                }
+            }
+        };
+
+        if (refreshBtn) {
+            refreshBtn.addEventListener('click', () => runFetch(true));
+        }
+        if (retryBtn) {
+            retryBtn.addEventListener('click', () => runFetch(section.dataset.aiState === 'stale'));
+        }
+
+        if (section.dataset.aiAutoload === 'true') {
+            const timer = setTimeout(() => runFetch(false), 600);
+            activeAiRequest = { timer, controller: null };
+        }
+    }
+
     window.MaritimeAnalysis = {
         init(root = document) {
             initDocumentDelegation();
             initSoftNav();
             initFleetFilter(root);
             initVesselControls(root);
+            initAiSummary(root);
             initChecksTools(root);
             initSyncPolling(root);
             initActiveTabScroll(root);

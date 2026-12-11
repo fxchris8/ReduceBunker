@@ -118,7 +118,8 @@ class AtSeaAssessment
 
     private const PAYLOAD_KEYS = ['id', 'steam_time', 'steam_dist', 'ship_speed', 'distance_to_go', 'departure', 'destination', 'me_mfo', 'me_hsd',
         'ae', 'ae_pararel_duration', 'prop_slip', 'propeller_slip',
-        'exh_me_temp_unit_min_max', 'load_me_ind', 'me_tc_rpm', 'me_tc_no2_rpm',
+        'exh_me_temp_unit_min_max', 'load_me_ind', 'me_tc_rpm', 'me_tc_no1_temp_in', 'me_tc_no1_temp_out',
+        'me_tc_no2_rpm', 'me_tc_no2_temp_in', 'me_tc_no2_temp_out',
         'scav_air_press', 'scav_air_temp', 'sea_state', 'wind_direction', 'force_wind_direction'];
 
     /** BBM M/E per jam dibandingkan hanya pada laporan sepanjang ini, dan hanya bila kapal punya cukup laporan. */
@@ -143,7 +144,8 @@ class AtSeaAssessment
             ->whereBetween('report_date', [$from, $to])->orderBy('vessel_id')->orderBy('report_date')
             ->select(['id', 'vessel_id', 'report_date', 'session_type', 'departure', 'destination', 'steam_time', 'steam_dist',
                 'ship_speed', 'distance_to_go', 'me_mfo', 'me_hsd', 'ae_mfo', 'ae_hsd', 'boiler_mfo', 'boiler_hsd', 'genset_consum_hsd', 'total_rf', 'prop_slip',
-                'exh_me_temp_unit_min_max', 'load_me_ind', 'me_tc_rpm', 'me_tc_no2_rpm',
+                'exh_me_temp_unit_min_max', 'load_me_ind', 'me_tc_rpm', 'me_tc_no1_temp_in', 'me_tc_no1_temp_out',
+                'me_tc_no2_rpm', 'me_tc_no2_temp_in', 'me_tc_no2_temp_out',
                 'scav_air_press', 'scav_air_temp', 'sea_state', 'wind_direction', 'force_wind_direction'])
             // Laporan mentah utuh setahun armada memakai ratusan MB; yang dibutuhkan hanya tujuh isian ini.
             // Payload kosong ('{}', data lama) tetap NULL supaya nilai kolom yang dipakai.
@@ -257,7 +259,8 @@ class AtSeaAssessment
     {
         $fields = ['departure', 'destination', 'steam_time', 'steam_dist', 'ship_speed', 'distance_to_go', 'me_mfo', 'me_hsd',
             'ae_mfo', 'ae_hsd', 'boiler_mfo', 'boiler_hsd', 'genset_consum_hsd', 'total_rf', 'prop_slip',
-            'exh_me_temp_unit_min_max', 'load_me_ind', 'me_tc_rpm', 'me_tc_no2_rpm',
+            'exh_me_temp_unit_min_max', 'load_me_ind', 'me_tc_rpm', 'me_tc_no1_temp_in', 'me_tc_no1_temp_out',
+            'me_tc_no2_rpm', 'me_tc_no2_temp_in', 'me_tc_no2_temp_out',
             'scav_air_press', 'scav_air_temp', 'sea_state', 'wind_direction', 'force_wind_direction'];
 
         return ['id' => $id, 'report_date' => $date, 'raw_payload' => json_encode(array_intersect_key($version, array_flip(self::PAYLOAD_KEYS)))]
@@ -981,7 +984,11 @@ class AtSeaAssessment
             // Telemetri mesin utama & turbocharger (API Ramiris report_id 16).
             'load_me_ind' => self::telemetryNumber($source, $payload, 'load_me_ind'),
             'me_tc_rpm' => self::telemetryNumber($source, $payload, 'me_tc_rpm'),
+            'me_tc_no1_temp_in' => self::telemetryNumber($source, $payload, 'me_tc_no1_temp_in'),
+            'me_tc_no1_temp_out' => self::telemetryNumber($source, $payload, 'me_tc_no1_temp_out'),
             'me_tc_no2_rpm' => self::telemetryNumber($source, $payload, 'me_tc_no2_rpm'),
+            'me_tc_no2_temp_in' => self::telemetryNumber($source, $payload, 'me_tc_no2_temp_in'),
+            'me_tc_no2_temp_out' => self::telemetryNumber($source, $payload, 'me_tc_no2_temp_out'),
             'scav_air_press' => self::telemetryNumber($source, $payload, 'scav_air_press'),
             'scav_air_temp' => self::telemetryNumber($source, $payload, 'scav_air_temp'),
             'exh_me_temp_raw' => $exhRaw,

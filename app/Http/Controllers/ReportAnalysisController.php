@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\MaritimeAiException;
+use App\Http\Requests\MaritimeAiSummaryRequest;
 use App\Jobs\SyncMaritimeReports;
 use App\Models\FuelBaseline;
 use App\Services\AtSeaAssessment;
@@ -9,6 +11,7 @@ use App\Services\BaselineFromMaritimeAnalysis;
 use App\Services\BunkerApiStatus;
 use App\Services\DailyAnomalyScan;
 use App\Services\FuelRates;
+use App\Services\MaritimeAiSummaryService;
 use App\Services\MaritimeAnomalyExport;
 use App\Services\MaritimeCache;
 use App\Services\MaritimeNames;
@@ -20,6 +23,7 @@ use App\Services\VesselPassages;
 use App\Services\VoyageReconciliation;
 use Carbon\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -84,6 +88,23 @@ class ReportAnalysisController extends Controller
             $request->session()->forget('maritime.analysis');
         }
 
+        $evidence = $vessel === null ? null : VesselEvidence::of($vessel, $hsdSources);
+        $aiService = app(MaritimeAiSummaryService::class);
+        $aiEnabled = $vessel !== null && $aiService->isEnabled();
+        $aiState = $aiEnabled
+            ? $aiService->resolveInitialState(
+                $vesselId,
+                $vessels[$vesselId] ?? $vesselId,
+                $start,
+                $end,
+                $vessel,
+                $evidence,
+                $currentBaseline,
+                $simNormal,
+                $hsdSources,
+            )
+            : null;
+
         return view('report_analysis.index', [
             'start' => $start->toDateString(), 'end' => $end->toDateString(),
             'vessels' => $vessels, 'vesselId' => $vesselId,
@@ -92,7 +113,9 @@ class ReportAnalysisController extends Controller
             'recommendedBaseline' => $recommendedBaseline,
             'simulation' => $vessel !== null && isset($sim['sim_speed']) ? app(SpeedFuelSimulation::class)->simulate($vessel['sea_rows'], (float) $sim['sim_speed']) : null,
             'simNormal' => $simNormal, 'simRoutes' => $simRoutes, 'simRoute' => $simRoute,
-            'evidence' => $vessel === null ? null : VesselEvidence::of($vessel, $hsdSources),
+            'evidence' => $evidence,
+            'aiEnabled' => $aiEnabled,
+            'aiState' => $aiState,
             // Sumber HSD per hari yang dipilih (null = semua) dan nilai ?hsd= yang dibawa form lain di halaman.
             'hsdSources' => $hsdSources,
             'hsdParam' => $hsdSources === null ? null : ($hsdSources === [] ? 'none' : implode(',', $hsdSources)),
@@ -103,6 +126,28 @@ class ReportAnalysisController extends Controller
             'syncNotice' => $syncNotice,
             'syncRun' => $syncRun,
         ]);
+    }
+
+    public function aiSummary(MaritimeAiSummaryRequest $request, MaritimeAiSummaryService $service): JsonResponse
+    {
+        try {
+            $payload = $service->generate(
+                $request->vesselId(),
+                $request->startDate(),
+                $request->endDate(),
+                $request->hsdSources(),
+                $request->forceRefresh(),
+            );
+
+            return response()->json($payload)->header('Cache-Control', 'no-store');
+        } catch (MaritimeAiException $exception) {
+            return response()->json([
+                'ok' => false,
+                'code' => $exception->errorCode,
+                'message' => $exception->getMessage(),
+                'retry_after' => $exception->retryAfter,
+            ], $exception->statusCode)->header('Cache-Control', 'no-store');
+        }
     }
 
     public function applyBaseline(Request $request, BaselineFromMaritimeAnalysis $service)

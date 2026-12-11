@@ -68,6 +68,15 @@
             :period="$period"
             :fleet-filter="$fleetFilter" />
 
+        @if($aiEnabled ?? false)
+            <x-report-analysis.vessel-ai-summary
+                :vessel-id="$vesselId"
+                :start="$start"
+                :end="$end"
+                :hsd-param="$hsdParam"
+                :ai-state="$aiState" />
+        @endif
+
         <x-report-analysis.vessel-consumption-charts
             :vessel="$vessel"
             :vessel-id="$vesselId"
