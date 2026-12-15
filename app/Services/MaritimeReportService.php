@@ -18,13 +18,12 @@ class MaritimeReportService
     {
         $end = Carbon::parse($filters['end_date'] ?? today('Asia/Jakarta')->toDateString())->endOfDay();
         $start = Carbon::parse($filters['start_date'] ?? $end->copy()->subMonthsNoOverflow(6)->addDay()->toDateString())->startOfDay();
-        $specs = $this->shipParticulars();
         $names = DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all();
         $catalog = DB::table('voyages')->select('vessel_id')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS)
             ->union(DB::table('vessel_consumption_daily')->select('vessel_id')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS))
             ->union(DB::table('vessels')->select('vessel_id')->whereNotIn('vessel_id', MaritimeNames::EXCLUDED_VESSELS))
             ->orderBy('vessel_id')->pluck('vessel_id')
-            ->map(fn ($id) => ['id' => $id, 'name' => $names[$id] ?? $specs[$id]['name'] ?? $id])->all();
+            ->map(fn ($id) => ['id' => $id, 'name' => $names[$id] ?? $id])->all();
         $vesselId = MaritimeNames::vessel($filters['vessel_id'] ?? '') ?: null;
         if ($vesselId !== null && ! in_array($vesselId, array_column($catalog, 'id'), true)) {
             throw ValidationException::withMessages(['vessel_id' => 'Kapal yang dipilih tidak ditemukan. Pilih kapal dari daftar.']);
@@ -90,14 +89,13 @@ class MaritimeReportService
                 ->orderBy('report_date')->orderBy('session_type')->get()->all();
         }
         $names = DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all();
-        $specs = $this->shipParticulars();
 
         return [
             'voyage' => $row, 'verified' => $verified, 'future_arrival' => $futureArrival,
             'reported_duration_hours' => is_array($arrivalPayload)
                 ? $this->parseDecimal($arrivalPayload['DURATION AT SEA (HOURS)'] ?? null)
                 : null,
-            'vessel_name' => $names[$row->vessel_id] ?? $specs[$row->vessel_id]['name'] ?? $row->vessel_id,
+            'vessel_name' => $names[$row->vessel_id] ?? $row->vessel_id,
             'hours' => $hours === null ? null : round($hours, 1),
             'speed_knots' => $speed === null ? null : round($speed, 1),
             'engine' => $engine,
@@ -170,39 +168,5 @@ class MaritimeReportService
         }
 
         return ['me' => round($total['me'], 2), 'ae' => round($total['ae'], 2), 'other' => round($total['other'], 2)];
-    }
-
-    private function shipParticulars(): array
-    {
-        $path = base_path('ship-particular.csv');
-        if (! is_file($path) || ! ($handle = fopen($path, 'r'))) {
-            return [];
-        }
-        $headers = fgetcsv($handle);
-        $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', $headers[0]);
-        $ships = [];
-        while (($values = fgetcsv($handle)) !== false) {
-            if (count($values) !== count($headers)) {
-                continue;
-            }
-            $row = array_combine($headers, $values);
-            if (! $row || ! $row['vesselid']) {
-                continue;
-            }
-            $power = strtoupper(str_replace(',', '', $row['vcmainpower'] ?? ''));
-            $powerKw = (float) preg_replace('/[^0-9.]/', '', $power);
-            if (str_contains($power, 'PS')) {
-                $powerKw *= 0.7355;
-            } elseif (str_contains($power, 'HP')) {
-                $powerKw *= 0.7457;
-            }
-            $ships[strtoupper(trim($row['vesselid']))] = [
-                'name' => $row['vesselname'], 'type' => $row['vesseltypeid'],
-                'gt' => (float) $row['dblgrosstonnage'], 'power_kw' => round($powerKw),
-            ];
-        }
-        fclose($handle);
-
-        return $ships;
     }
 }

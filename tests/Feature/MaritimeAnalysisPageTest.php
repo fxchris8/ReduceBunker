@@ -6,6 +6,8 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\Support\SeedsMaritimeFixture;
 use Tests\TestCase;
 
@@ -135,40 +137,68 @@ class MaritimeAnalysisPageTest extends TestCase
             ->assertDontSee('data-summary="hsd-day"', false);
     }
 
-    public function test_fleet_warning_compares_vessels_within_same_fleet_for_fuel_and_propeller_slip(): void
+    public function test_fleet_warning_compares_same_class_vessels_across_fleets_by_kw_and_dwt_within_ten_percent(): void
     {
         DB::table('maritime_vessel_fleets')->insert([
             ['vessel_id' => 'FIA', 'fleet' => 'G'],
-            ['vessel_id' => 'FIB', 'fleet' => 'G'],
+            ['vessel_id' => 'FIB', 'fleet' => 'A'],
             ['vessel_id' => 'FIX', 'fleet' => 'G'],
+            ['vessel_id' => 'FID', 'fleet' => 'G'],
         ]);
         $this->fixtureVessel('FIA', 'SPIL SATU', 2000);
-        $this->fixtureVessel('FIB', 'SPIL DUA', 2000);
+        // FIB berada di fleet berbeda (A), tetapi kW (+7,5%) dan DWT (+5%) masuk toleransi ±10% dari FIX.
+        $this->fixtureVessel('FIB', 'SPIL DUA', 2150);
         $this->fixtureVessel('FIX', 'SPIL TIGA', 2000);
+        // FID satu fleet dengan FIX (G), tetapi DWT beda +37,5% -> tidak boleh ikut menjadi pembanding.
+        $this->fixtureVessel('FID', 'SPIL EMPAT', 2000);
 
-        foreach (['2026-06-01', '2026-06-02', '2026-06-03'] as $date) {
-            $this->day('FIA', $date, ['me_mfo' => 500, 'prop_slip' => 9.0]);
-            $this->day('FIB', $date, ['me_mfo' => 500, 'prop_slip' => 10.0]);
-            // FIX lebih boros +40% (700 vs median 500) dan propeller slip 21% (+11 pt di atas median fleet 10%) -> indikasi fouling.
-            $this->day('FIX', $date, ['me_mfo' => 700, 'prop_slip' => 21.0]);
+        $tempExcel = tempnam(sys_get_temp_dir(), 'maritime_dwt_').'.xlsx';
+        $spreadsheet = new Spreadsheet;
+        $spreadsheet->getActiveSheet()->fromArray([
+            ['VESSEL ID', 'DWT', 'KW'],
+            ['FIA', 8000, 2000],
+            ['FIB', 8400, 2150],
+            ['FIX', 8000, 2000],
+            ['FID', 11000, 2000],
+        ]);
+        (new Xlsx($spreadsheet))->save($tempExcel);
+        config(['maritime.power_dwt_excel_path' => $tempExcel]);
+
+        try {
+            foreach (['2026-06-01', '2026-06-02', '2026-06-03'] as $date) {
+                $this->day('FIA', $date, ['me_mfo' => 500, 'prop_slip' => 9.0]);
+                $this->day('FIB', $date, ['me_mfo' => 500, 'prop_slip' => 10.0]);
+                // FIX lebih boros +40% (700 vs median 500) dan propeller slip 21% (+11 pt di atas median sekelas 10%) -> indikasi fouling.
+                $this->day('FIX', $date, ['me_mfo' => 700, 'prop_slip' => 21.0]);
+                // FID berbeda kelas DWT: nilainya sengaja ekstrem untuk memastikan tidak memengaruhi median FIX.
+                $this->day('FID', $date, ['me_mfo' => 1500, 'prop_slip' => 35.0]);
+            }
+
+            $this->actingAs($this->user())->get('/report-analysis?fleet=G&'.self::PERIOD)->assertOk()
+                ->assertSee('Propeller Slip (%)')
+                ->assertSee('data-rate="prop-slip">21,0%<', false)
+                ->assertSee('Sekelas 10,0% (+11,0 pt)')
+                ->assertSee('data-attention="fleet-compare"', false)
+                ->assertSee('Perbandingan Kapal Sekelas (BBM &amp; Slip)', false)
+                ->assertSee('L/NM +40% · Slip 21,0% (+11,0 pt)')
+                ->assertSee('data-fleet-diag="fuel_slip"', false)
+                ->assertSee('data-issues="fleet"', false);
+
+            // Halaman detail kapal menampilkan baris pembanding median propeller slip rekan sekelas lintas fleet yang sinkron.
+            $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
+                ->assertSee('data-slip-fleet-compare', false)
+                ->assertSee('rekan sekelas (kW &amp; DWT ±10%)', false)
+                ->assertSee('3 kapal')
+                ->assertSee('10,0%')
+                ->assertSee('+11,0 pt dari median sekelas');
+
+            // FID tidak memiliki rekan sekelas (DWT 11.000 tidak masuk ±10% kapal lain) -> tidak muncul banner pembanding.
+            $this->actingAs($this->user())->get('/report-analysis?vessel_id=FID&'.self::PERIOD)->assertOk()
+                ->assertDontSee('data-slip-fleet-compare', false);
+        } finally {
+            config(['maritime.power_dwt_excel_path' => null]);
+            @unlink($tempExcel);
         }
-
-        $this->actingAs($this->user())->get('/report-analysis?fleet=G&'.self::PERIOD)->assertOk()
-            ->assertSee('Propeller Slip (%)')
-            ->assertSee('data-rate="prop-slip">21,0%<', false)
-            ->assertSee('data-slip-fleet>Fleet 10,0% (+11,0 pt)<', false)
-            ->assertSee('data-attention="fleet-compare"', false)
-            ->assertSee('Perbandingan Kapal Se-Fleet (BBM &amp; Slip)', false)
-            ->assertSee('L/NM +40% · Slip 21,0% (+11,0 pt)')
-            ->assertSee('data-fleet-diag="fuel_slip"', false)
-            ->assertSee('data-issues="fleet"', false);
-
-        // Halaman detail kapal menampilkan baris pembanding median propeller slip fleet yang sinkron.
-        $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
-            ->assertSee('data-slip-fleet-compare', false)
-            ->assertSee('Fleet G')
-            ->assertSee('10,0%')
-            ->assertSee('+11,0 pt dari median Fleet G');
     }
 
     public function test_fleet_names_vessels_with_low_valid_data(): void

@@ -41,7 +41,7 @@ class MaritimeAiContextBuilderTest extends TestCase
                     'per_day' => ['hsd' => 1450.3, 'parts' => ['ae' => 1100.0, 'boiler' => 250.3, 'genset' => 100.0]],
                 ],
             ],
-            'fleet_prop_slip' => ['fleet' => 'A', 'median' => 11.2, 'diff_pt' => 5.4, 'vessels' => 4],
+            'fleet_prop_slip' => ['basis' => 'kw_dwt_10pct', 'median' => 11.2, 'diff_pt' => 5.4, 'vessels' => 4, 'power_kw' => 2500.0, 'dwt' => 8000.0],
             'routes' => [
                 [
                     'origin' => 'SURABAYA',
@@ -218,7 +218,8 @@ class MaritimeAiContextBuilderTest extends TestCase
         $this->assertArrayNotHasKey('jumlah_typo_reefer_dikeluarkan', $payload['ae_dan_reefer']);
 
         $this->assertSame(16.6, $payload['propeller_slip']['median_persen']);
-        $this->assertSame(5.4, $payload['propeller_slip']['pembanding_fleet']['selisih_poin_persen']);
+        $this->assertSame('kW & DWT ±10% (lintas fleet)', $payload['propeller_slip']['pembanding_sekelas']['basis']);
+        $this->assertSame(5.4, $payload['propeller_slip']['pembanding_sekelas']['selisih_poin_persen']);
         $this->assertTrue($payload['ae_dan_reefer']['pengaruh_reefer_signifikan']);
         $this->assertSame('SURABAYA → MAKASSAR', $payload['rute_utama']['daftar_tersering'][0]['rute']);
     }

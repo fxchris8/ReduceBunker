@@ -725,13 +725,7 @@ class ConsumptionController extends Controller
             }
         }
 
-        $power_data = \PhpOffice\PhpSpreadsheet\IOFactory::load(storage_path('app/power.xlsx'))
-            ->getActiveSheet()->toArray(null, true, true, true);
-        $power = [];
-        foreach (array_slice($power_data, 1) as $row) {
-            $vessel = strtoupper(trim($row['A']));
-            if ($vessel) $power[$vessel] = ['KW' => floatval(trim($row['C'] ?? '0'))];
-        }
+        $power = $this->loadVesselPowerKw();
 
         $all_vessels = array_unique(array_merge($vessels_titik, $vessels_konstan));
 
@@ -773,5 +767,78 @@ class ConsumptionController extends Controller
         }
 
         return $result;
+    }
+
+    /**
+     * Resolve main engine power (kW) per vessel from vessels.vc_main_power,
+     * falling back to storage/app/power dan deadweight tonage.xlsx when missing or zero in DB.
+     *
+     * @return array<string, array{KW: float}>
+     */
+    protected function loadVesselPowerKw(?string $excelPath = null): array
+    {
+        $power = [];
+
+        $dbPowers = \App\Models\Vessel::query()
+            ->whereNotNull('vc_main_power')
+            ->where('vc_main_power', '>', 0)
+            ->pluck('vc_main_power', 'vessel_id');
+
+        foreach ($dbPowers as $vesselId => $mainPower) {
+            $vessel = strtoupper(trim((string) $vesselId));
+            $kw = (float) $mainPower;
+
+            if ($vessel !== '' && $kw > 0) {
+                $power[$vessel] = ['KW' => $kw];
+            }
+        }
+
+        $filePath = $excelPath ?? storage_path('app/power dan deadweight tonage.xlsx');
+
+        if (! is_file($filePath)) {
+            Log::warning("Fallback vessel power Excel file not found at {$filePath}");
+
+            return $power;
+        }
+
+        $rows = \PhpOffice\PhpSpreadsheet\IOFactory::load($filePath)
+            ->getActiveSheet()
+            ->toArray(null, true, true, true);
+
+        if (empty($rows)) {
+            return $power;
+        }
+
+        $vesselCol = 'A';
+        $kwCol = 'C';
+        $headerRow = reset($rows);
+
+        if (is_array($headerRow)) {
+            foreach ($headerRow as $col => $headerValue) {
+                $normalized = strtoupper(trim((string) $headerValue));
+
+                if ($normalized === 'VESSEL ID' || $normalized === 'VESSEL_ID') {
+                    $vesselCol = $col;
+                } elseif ($normalized === 'KW') {
+                    $kwCol = $col;
+                }
+            }
+        }
+
+        foreach (array_slice($rows, 1) as $row) {
+            $vessel = strtoupper(trim((string) ($row[$vesselCol] ?? '')));
+
+            if ($vessel === '' || isset($power[$vessel])) {
+                continue;
+            }
+
+            $kw = (float) trim((string) ($row[$kwCol] ?? '0'));
+
+            if ($kw > 0) {
+                $power[$vessel] = ['KW' => $kw];
+            }
+        }
+
+        return $power;
     }
 }

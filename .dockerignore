@@ -10,9 +10,9 @@ backups
 scratch
 *.xls
 *.xlsx
+!storage/app/*.xlsx
 noon*.json
 bunker*.json
-ship-particular.csv
 storage/logs/*
 storage/framework/cache/*
 storage/framework/sessions/*

@@ -154,8 +154,8 @@
                     $fleetSlipDiff = ($fleetSlip['diff_pt'] >= 0 ? '+' : '−') . MVH::fmt(abs($fleetSlip['diff_pt']), 1);
                 @endphp
                 <div data-slip-fleet-compare class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3.5 py-2 text-xs {{ $fleetSlipHigh ? 'border-orange-200 bg-orange-50/70 text-orange-900' : 'border-gray-200 bg-gray-50/60 text-gray-700' }}">
-                    <span>Pembanding <strong>Fleet {{ $fleetSlip['fleet'] }}</strong> ({{ $fleetSlip['vessels'] }} kapal): nilai tengah fleet <strong class="tabular-nums">{{ MVH::fmt($fleetSlip['median'], 1) }}%</strong></span>
-                    <span class="font-semibold tabular-nums {{ $fleetSlipHigh ? 'text-orange-800' : 'text-gray-900' }}">{{ $fleetSlipDiff }} pt dari median Fleet {{ $fleetSlip['fleet'] }}</span>
+                    <span>Pembanding <strong>rekan sekelas (kW &amp; DWT ±10%)</strong> ({{ $fleetSlip['vessels'] }} kapal): nilai tengah sekelas <strong class="tabular-nums">{{ MVH::fmt($fleetSlip['median'], 1) }}%</strong></span>
+                    <span class="font-semibold tabular-nums {{ $fleetSlipHigh ? 'text-orange-800' : 'text-gray-900' }}">{{ $fleetSlipDiff }} pt dari median sekelas</span>
                 </div>
             @endif
 

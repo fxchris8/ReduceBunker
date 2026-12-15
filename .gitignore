@@ -22,7 +22,6 @@ yarn-error.log
 /vessel_consumption_*.xlsx
 /test_exel.xlsx
 /test_exel.csv
-storage/app/*.xlsx
 /backups/
 __pycache__/
 *.py[cod]
