@@ -86,7 +86,7 @@
                                     data-quick-sync
                                     class="inline-flex items-center gap-1.5 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-amber-600 transition-colors">
                                 <i class="fas fa-arrows-rotate text-[11px]" aria-hidden="true"></i>
-                                <span>{{ $quickSync['capped'] ? 'Sync 30 Hari Terakhir' : 'Sync Sekarang' }} ({{ MVH::dateRange($quickSync) }})</span>
+                                <span>{{ $quickSync['capped'] ? 'Sync 31 Hari Terakhir' : 'Sync Sekarang' }} ({{ MVH::dateRange($quickSync) }})</span>
                             </button>
                         </form>
                     @endif

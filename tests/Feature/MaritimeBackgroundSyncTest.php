@@ -2,10 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Models\User;
 use App\Jobs\SyncMaritimeReports;
-use App\Services\UnifiedReportSync;
+use App\Models\User;
 use App\Services\TripGrouper;
+use App\Services\UnifiedReportSync;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -117,10 +117,21 @@ class MaritimeBackgroundSyncTest extends TestCase
         $this->actingAs($user)->post(route('report.analysis.names.confirm'), ['alias' => 'TYPO', 'canonical' => 'MAKASSAR'])->assertForbidden();
     }
 
-    public function test_31_inclusive_days_are_rejected(): void
+    public function test_31_inclusive_days_are_accepted(): void
     {
+        Queue::fake();
+
         $this->actingAs($this->admin())->post(route('report.analysis.sync-all'), [
             'from' => '2026-08-01', 'to' => '2026-08-31',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        Queue::assertPushed(SyncMaritimeReports::class);
+    }
+
+    public function test_32_inclusive_days_are_rejected(): void
+    {
+        $this->actingAs($this->admin())->post(route('report.analysis.sync-all'), [
+            'from' => '2026-08-01', 'to' => '2026-09-01',
         ])->assertSessionHasErrors('to');
     }
 }

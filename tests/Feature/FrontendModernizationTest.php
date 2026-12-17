@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Blade;
 use Tests\TestCase;
 
 class FrontendModernizationTest extends TestCase
@@ -138,5 +139,20 @@ class FrontendModernizationTest extends TestCase
             ->assertSee('/css/tailwind.css?v=', false)
             ->assertSee('bg-brand-600', false)
             ->assertDontSee('<style>', false);
+    }
+
+    public function test_report_analysis_info_component_generates_unique_popover_ids(): void
+    {
+        $html = Blade::render(
+            '<x-report-analysis.info label="pertama" text="Isi pertama" />'
+            .'<x-report-analysis.info label="dilewati" text="Isi dilewati" />'
+        );
+
+        preg_match_all('/popovertarget="([^"]+)"/', $html, $targets);
+        preg_match_all('/id="(maritime-info-[^"]+)"/', $html, $ids);
+
+        $this->assertCount(2, $targets[1]);
+        $this->assertSame($targets[1], $ids[1]);
+        $this->assertCount(2, array_unique($ids[1]), 'Every info popover must have a unique ID');
     }
 }

@@ -500,7 +500,7 @@
             </summary>
             <div class="border-t border-gray-200 px-5 pb-5 pt-4">
                 <p class="text-xs text-gray-600">
-                    Menarik empat jenis laporan sekaligus (Arrival, Departure, At Sea, dan In Port). Maksimal 30 hari per penarikan.
+                    Menarik empat jenis laporan sekaligus (Arrival, Departure, At Sea, dan In Port). Maksimal 31 hari per penarikan.
                     @if(!$syncTodayReady) Data hari ini baru dapat di-sync setelah pukul {{ sprintf('%02d:00', ReportCoverage::DAILY_SYNC_READY_HOUR) }} WIB.@endif
                 </p>
                 <form method="POST" action="{{ route('report.analysis.sync-all') }}" class="mt-3 flex flex-wrap items-end gap-2">
@@ -512,7 +512,7 @@
                                 class="h-9 rounded-md border border-gray-300 bg-white px-2.5 pr-8 text-sm font-normal text-gray-900 focus:border-brand-600 focus:outline-none">
                             <option value="7">7 hari terakhir</option>
                             <option value="14">14 hari terakhir</option>
-                            <option value="30">30 hari terakhir</option>
+                            <option value="31">31 hari terakhir</option>
                             <option value="custom">Tanggal pilihan</option>
                         </select>
                     </label>

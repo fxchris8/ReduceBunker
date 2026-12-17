@@ -4,8 +4,7 @@
 ])
 
 @php
-    static $maritimeInfoSeq = 0;
-    $popoverId = 'maritime-info-' . (++$maritimeInfoSeq);
+    $popoverId = 'maritime-info-' . strtolower((string) \Illuminate\Support\Str::ulid());
 @endphp
 
 <span class="inline-flex items-center align-middle text-left font-normal normal-case tracking-normal">

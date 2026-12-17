@@ -513,8 +513,8 @@ class ReportAnalysisController extends Controller
                 'to' => sprintf('Sinkronisasi data untuk hari ini baru dapat dilakukan setelah pukul %02d:00 WIB.', ReportCoverage::DAILY_SYNC_READY_HOUR),
             ]);
         }
-        if (Carbon::parse($from)->diffInDays(Carbon::parse($to)) >= 30) {
-            throw ValidationException::withMessages(['to' => 'Paling banyak 30 hari sekali tekan. Untuk rentang lebih panjang, pakai perintah console.']);
+        if (Carbon::parse($from)->diffInDays(Carbon::parse($to)) >= 31) {
+            throw ValidationException::withMessages(['to' => 'Paling banyak 31 hari sekali tekan. Untuk rentang lebih panjang, pakai perintah console.']);
         }
 
         return [$from, $to];

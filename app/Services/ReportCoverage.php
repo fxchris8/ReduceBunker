@@ -136,14 +136,14 @@ class ReportCoverage
         $quickSync = null;
         if ($runs !== []) {
             $lastRun = $runs[array_key_last($runs)];
-            $capped = $lastRun['days'] > 30;
+            $capped = $lastRun['days'] > 31;
             $quickFrom = $capped
-                ? Carbon::parse($lastRun['to'], 'Asia/Jakarta')->subDays(29)->toDateString()
+                ? Carbon::parse($lastRun['to'], 'Asia/Jakarta')->subDays(30)->toDateString()
                 : $lastRun['from'];
             $quickSync = [
                 'from' => $quickFrom,
                 'to' => $lastRun['to'],
-                'days' => $capped ? 30 : $lastRun['days'],
+                'days' => $capped ? 31 : $lastRun['days'],
                 'capped' => $capped,
             ];
         }
