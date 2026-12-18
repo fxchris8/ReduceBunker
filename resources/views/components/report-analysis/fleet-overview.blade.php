@@ -84,8 +84,8 @@
             ],
             'fleet' => [
                 'attention' => 'fleet-compare',
-                'label' => 'Perbandingan Kapal Sekelas (BBM & Slip)',
-                'desc' => 'BBM M/E per NM ≥ 15% atau Propeller Slip > 15% dan ≥ +5 pt di atas median rekan sekelas (kW & DWT ±10%, lintas fleet)',
+                'label' => 'Perbandingan Kapal Spesifikasi Serupa (BBM & Slip)',
+                'desc' => 'BBM M/E per NM ≥ 15% atau Propeller Slip > 15% dan ≥ +5 pt di atas median kapal serupa (kW & DWT ±10%, lintas fleet)',
                 'rows' => array_filter($fleet, static fn (array $row): bool => $fleetDiag($row) !== null),
                 'icon' => 'M3 17l6-6 4 4 8-8M14 7h7v7',
                 'tone' => 'bg-orange-100 text-orange-800',
@@ -246,7 +246,7 @@
                         <th class="py-3 pl-3 pr-5 text-right whitespace-nowrap">
                             <div class="inline-flex items-center justify-end gap-1 whitespace-nowrap">
                                 <span>Propeller Slip (%)</span>
-                                <x-report-analysis.info label="Propeller Slip" text="Nilai tengah (median) apparent propeller slip (%) dari laporan At Sea sah (speed 1–25 knot). Selisih dibandingkan terhadap median rekan sekelas (kW & DWT ±10%, lintas fleet)." />
+                                <x-report-analysis.info label="Propeller Slip" text="Nilai tengah (median) apparent propeller slip (%) dari laporan At Sea sah (speed 1–25 knot). Selisih dibandingkan terhadap median kapal spesifikasi serupa (kW & DWT ±10%, lintas fleet)." />
                             </div>
                         </th>
                     </tr>
@@ -341,7 +341,7 @@
                                     @if(($row['prop_slip']['median'] ?? null) !== null)
                                         <span class="font-semibold {{ !empty($fb['slip_high']) ? 'text-orange-700' : '' }}" data-rate="prop-slip">{{ MVH::fmt($row['prop_slip']['median'], 1) }}%</span>
                                         @if(($fb['fleet_slip_median'] ?? null) !== null && ($fb['slip_diff_pt'] ?? null) !== null)
-                                            <span class="block whitespace-nowrap text-xs {{ !empty($fb['slip_high']) ? 'font-medium text-orange-700' : 'text-gray-500' }}" data-slip-fleet title="Median {{ $fb['slip_peer_count'] ?? 0 }} kapal sekelas (kW &amp; DWT ±10%, lintas fleet)">Sekelas {{ MVH::fmt($fb['fleet_slip_median'], 1) }}% ({{ ($fb['slip_diff_pt'] >= 0 ? '+' : '−') . MVH::fmt(abs($fb['slip_diff_pt']), 1) }} pt)</span>
+                                            <span class="block whitespace-nowrap text-xs {{ !empty($fb['slip_high']) ? 'font-medium text-orange-700' : 'text-gray-500' }}" data-slip-fleet title="Median {{ $fb['slip_peer_count'] ?? 0 }} kapal spesifikasi serupa (kW &amp; DWT ±10%, lintas fleet)">Serupa {{ MVH::fmt($fb['fleet_slip_median'], 1) }}% ({{ ($fb['slip_diff_pt'] >= 0 ? '+' : '−') . MVH::fmt(abs($fb['slip_diff_pt']), 1) }} pt)</span>
                                         @endif
                                     @else
                                         <span class="text-gray-400">—</span>

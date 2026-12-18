@@ -333,11 +333,12 @@ class MaritimeAiContextBuilder
             'jumlah_laporan' => (int) ($propSlip['reports'] ?? 0),
             'ambang_normal_desain_maks_persen' => VesselEvidence::FLEET_DESIGN_SLIP_MAX_PCT,
             'ambang_indikasi_fouling_persen' => VesselEvidence::FLEET_SLIP_FOULING_ABS_PCT,
-            'pembanding_sekelas' => $fleetPropSlip === null ? null : [
+            'pembanding_kapal_serupa' => $fleetPropSlip === null ? null : [
                 'basis' => 'kW & DWT ±10% (lintas fleet)',
-                'median_sekelas_persen' => $this->roundOrNull($fleetPropSlip['median'] ?? null, 1),
+                'median_kapal_serupa_persen' => $this->roundOrNull($fleetPropSlip['median'] ?? null, 1),
                 'selisih_poin_persen' => $this->roundOrNull($fleetPropSlip['diff_pt'] ?? null, 1),
                 'jumlah_kapal' => (int) ($fleetPropSlip['vessels'] ?? 0),
+                'kapal_pembanding' => array_values($fleetPropSlip['peer_ids'] ?? []),
             ],
             'tren_bulanan' => $monthly,
         ];

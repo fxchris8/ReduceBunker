@@ -54,7 +54,7 @@ final class VesselEvidence
     /** Jumlah laporan sah minimal agar kapal masuk perbandingan antar-kapal dalam satu fleet. */
     public const MIN_FLEET_BENCHMARK_REPORTS = 3;
 
-    /** Toleransi kesamaan spesifikasi kW dan DWT (±10%) untuk perbandingan kapal sekelas lintas fleet. */
+    /** Toleransi kesamaan spesifikasi kW dan DWT (±10%) untuk perbandingan kapal spesifikasi serupa lintas fleet. */
     public const PEER_SPEC_TOLERANCE = 0.10;
 
     /**
@@ -1424,7 +1424,7 @@ final class VesselEvidence
     }
 
     /**
-     * Menentukan apakah dua kapal sekelas berdasarkan kesamaan kW dan DWT dalam toleransi ±10%.
+     * Menentukan apakah dua kapal memiliki spesifikasi serupa berdasarkan kesamaan kW dan DWT dalam toleransi ±10%.
      *
      * @param  array{power_kw?: ?float, dwt?: ?float}  $vessel
      * @param  array{power_kw?: ?float, dwt?: ?float}  $peer
@@ -1450,10 +1450,10 @@ final class VesselEvidence
     }
 
     /**
-     * Perbandingan antar-kapal sekelas lintas fleet berdasarkan kesamaan kW & DWT (±10%):
-     * 1. BBM M/E per NM (L/NM): dibandingkan terhadap median rekan sekelas (kW & DWT ±10%, jenis BBM utama sama).
-     * 2. Apparent Propeller Slip (%): dibandingkan terhadap median rekan sekelas (kW & DWT ±10%).
-     * Kapal tanpa data kW atau DWT, atau tanpa rekan sekelas, tidak dipaksa dibandingkan.
+     * Perbandingan antar-kapal spesifikasi serupa lintas fleet berdasarkan kesamaan kW & DWT (±10%):
+     * 1. BBM M/E per NM (L/NM): dibandingkan terhadap median kapal serupa (kW & DWT ±10%, jenis BBM utama sama).
+     * 2. Apparent Propeller Slip (%): dibandingkan terhadap median kapal serupa (kW & DWT ±10%).
+     * Kapal tanpa data kW atau DWT, atau tanpa kapal pembanding serupa, tidak dipaksa dibandingkan.
      * Ambang mengacu pada MAN Energy Solutions (15% Sea Margin & 5% Light Running Margin), Carlton (2018:
      * apparent slip desain normal 5–15%), dan ISO 19030 (penyaringan data operasional).
      *
@@ -1480,12 +1480,14 @@ final class VesselEvidence
                 ? (float) $spec['dwt']
                 : null;
             $propSlip = $row['prop_slip'] ?? null;
-            $slipMedian = is_array($propSlip) && isset($propSlip['median']) && ($propSlip['reports'] ?? 0) >= self::MIN_FLEET_BENCHMARK_REPORTS
+            $slipReports = is_array($propSlip) ? (int) ($propSlip['reports'] ?? 0) : 0;
+            $slipMedian = is_array($propSlip) && isset($propSlip['median']) && $slipReports >= self::MIN_FLEET_BENCHMARK_REPORTS
                 ? (float) $propSlip['median']
                 : null;
 
             $members[] = [
                 'id' => (string) $row['id'],
+                'name' => (string) ($row['name'] ?? $row['id']),
                 'fleet' => $row['fleet'] ?? null,
                 'me_fuel' => FuelRates::meFuel($rates),
                 'me_nm' => $meNm !== null ? (float) $meNm : null,
@@ -1493,6 +1495,7 @@ final class VesselEvidence
                 'power_kw' => $powerKw,
                 'dwt' => $dwt,
                 'slip_median' => $slipMedian,
+                'slip_reports' => $slipReports,
             ];
         }
 
@@ -1503,6 +1506,7 @@ final class VesselEvidence
             $fuelValue = null;
             $fuelFleetMedian = null;
             $fuelPeerCount = 0;
+            $fuelPeerIdSet = [];
 
             if ($v['me_nm'] !== null && $v['me_nm'] > 0 && $v['me_reports'] >= self::MIN_FLEET_BENCHMARK_REPORTS) {
                 $classPeers = array_values(array_filter(
@@ -1521,6 +1525,9 @@ final class VesselEvidence
                     $fuelValue = $v['me_nm'];
                     $fuelFleetMedian = self::median(array_column($classPeers, 'me_nm'));
                     $fuelPeerCount = count($classPeers);
+                    foreach ($classPeers as $cp) {
+                        $fuelPeerIdSet[$cp['id']] = true;
+                    }
                 }
             }
 
@@ -1531,6 +1538,7 @@ final class VesselEvidence
 
             $fleetSlipMedian = null;
             $slipPeerCount = 0;
+            $slipPeerIdSet = [];
 
             if ($v['slip_median'] !== null) {
                 $slipPeers = array_values(array_filter(
@@ -1542,8 +1550,56 @@ final class VesselEvidence
                 if (count($slipPeers) >= 2) {
                     $fleetSlipMedian = self::median(array_column($slipPeers, 'slip_median'));
                     $slipPeerCount = count($slipPeers);
+                    foreach ($slipPeers as $sp) {
+                        $slipPeerIdSet[$sp['id']] = true;
+                    }
                 }
             }
+
+            $comparableMembers = array_values(array_filter(
+                $members,
+                static fn (array $p): bool => $p['id'] === $v['id'] || self::isComparablePeer($v, $p),
+            ));
+
+            $peers = [];
+            if (count($comparableMembers) >= 2 && $v['power_kw'] !== null && $v['dwt'] !== null) {
+                usort($comparableMembers, static function (array $a, array $b) use ($v): int {
+                    $aSelf = $a['id'] === $v['id'] ? 0 : 1;
+                    $bSelf = $b['id'] === $v['id'] ? 0 : 1;
+
+                    return [$aSelf, $a['id']] <=> [$bSelf, $b['id']];
+                });
+
+                foreach ($comparableMembers as $p) {
+                    $isSelf = $p['id'] === $v['id'];
+                    $peers[] = [
+                        'id' => $p['id'],
+                        'name' => $p['name'],
+                        'fleet' => $p['fleet'],
+                        'is_self' => $isSelf,
+                        'power_kw' => (float) $p['power_kw'],
+                        'dwt' => (float) $p['dwt'],
+                        'kw_diff_pct' => $isSelf ? 0.0 : round(100.0 * ((float) $p['power_kw'] / $v['power_kw'] - 1.0), 1),
+                        'dwt_diff_pct' => $isSelf ? 0.0 : round(100.0 * ((float) $p['dwt'] / $v['dwt'] - 1.0), 1),
+                        'me_fuel' => $p['me_fuel'],
+                        'me_nm' => $p['me_nm'],
+                        'me_reports' => $p['me_reports'],
+                        'slip_median' => $p['slip_median'],
+                        'slip_reports' => $p['slip_reports'],
+                        'in_fuel_benchmark' => isset($fuelPeerIdSet[$p['id']]),
+                        'in_slip_benchmark' => isset($slipPeerIdSet[$p['id']]),
+                    ];
+                }
+            }
+
+            $fuelPeerIds = array_values(array_map(
+                static fn (array $p): string => $p['id'],
+                array_filter($peers, static fn (array $p): bool => ! $p['is_self'] && $p['in_fuel_benchmark']),
+            ));
+            $slipPeerIds = array_values(array_map(
+                static fn (array $p): string => $p['id'],
+                array_filter($peers, static fn (array $p): bool => ! $p['is_self'] && $p['in_slip_benchmark']),
+            ));
 
             $slipDiffPt = $v['slip_median'] !== null && $fleetSlipMedian !== null
                 ? $v['slip_median'] - $fleetSlipMedian
@@ -1569,34 +1625,37 @@ final class VesselEvidence
                         'kind' => 'fuel_slip',
                         'short' => 'L/NM & Slip tinggi',
                         'chip_detail' => 'L/NM +'.$pctStr.'% · Slip '.$slipStr.'%'.($slipDiffPt !== null ? ' ('.$slipDiffSign.' pt)' : ''),
-                        'badge' => 'L/NM +'.$pctStr.'% & Slip '.$slipStr.'% di atas Sekelas',
-                        'text' => $basisLabel.' '.$valStr.' (+'.$pctStr.'% dari median rekan sekelas kW & DWT ±10% '.$medStr.', '.$fuelPeerCount.' kapal) dan propeller slip '
-                            .$slipStr.'%'.($slipDiffPt !== null ? ' ('.$slipDiffSign.' pt vs median sekelas '.$fleetSlipStr.'%, '.$slipPeerCount.' kapal)' : '')
+                        'badge' => 'L/NM +'.$pctStr.'% & Slip '.$slipStr.'% di atas Kapal Serupa',
+                        'text' => $basisLabel.' '.$valStr.' (+'.$pctStr.'% dari median kapal serupa kW & DWT ±10% '.$medStr.', '.$fuelPeerCount.' kapal) dan propeller slip '
+                            .$slipStr.'%'.($slipDiffPt !== null ? ' ('.$slipDiffSign.' pt vs median kapal serupa '.$fleetSlipStr.'%, '.$slipPeerCount.' kapal)' : '')
                             .'. Dapat dipengaruhi rute/arus, beban, atau kondisi lambung & baling-baling.',
                     ];
                 } elseif ($fuelHigh) {
                     $diagnosis = [
                         'kind' => 'fuel',
-                        'short' => 'L/NM tinggi vs Sekelas',
-                        'chip_detail' => 'L/NM +'.$pctStr.'% vs Sekelas',
-                        'badge' => 'L/NM +'.$pctStr.'% di atas rekan sekelas (kW & DWT ±10%)',
-                        'text' => $basisLabel.' '.$valStr.' (+'.$pctStr.'% dari median rekan sekelas kW & DWT ±10% '.$medStr.', '.$fuelPeerCount.' kapal)'
+                        'short' => 'L/NM tinggi vs Kapal Serupa',
+                        'chip_detail' => 'L/NM +'.$pctStr.'% vs Kapal Serupa',
+                        'badge' => 'L/NM +'.$pctStr.'% di atas kapal serupa (kW & DWT ±10%)',
+                        'text' => $basisLabel.' '.$valStr.' (+'.$pctStr.'% dari median kapal serupa kW & DWT ±10% '.$medStr.', '.$fuelPeerCount.' kapal)'
                             .($v['slip_median'] !== null ? ', dengan propeller slip '.$slipStr.'%.' : '.')
                             .' Perlu ditinjau profil kecepatan, rute, atau performa mesin.',
                     ];
                 } else {
                     $diagnosis = [
                         'kind' => 'slip',
-                        'short' => 'Slip tinggi vs Sekelas',
-                        'chip_detail' => 'Slip '.$slipStr.'% (+'.$slipDiffAbsStr.' pt vs Sekelas)',
-                        'badge' => 'Propeller slip '.$slipStr.'% (+'.$slipDiffAbsStr.' pt vs Sekelas)',
-                        'text' => 'Propeller slip '.$slipStr.'% (+'.$slipDiffAbsStr.' pt di atas median rekan sekelas kW & DWT ±10% '.$fleetSlipStr
+                        'short' => 'Slip tinggi vs Kapal Serupa',
+                        'chip_detail' => 'Slip '.$slipStr.'% (+'.$slipDiffAbsStr.' pt vs Kapal Serupa)',
+                        'badge' => 'Propeller slip '.$slipStr.'% (+'.$slipDiffAbsStr.' pt vs Kapal Serupa)',
+                        'text' => 'Propeller slip '.$slipStr.'% (+'.$slipDiffAbsStr.' pt di atas median kapal serupa kW & DWT ±10% '.$fleetSlipStr
                             .'%, '.$slipPeerCount.' kapal), melewati batas normal 15% & margin 5 pt (MAN ES / Carlton). Dapat dipengaruhi cuaca/arus, muatan, kondisi lambung/baling-baling, atau kalibrasi pitch/RPM.',
                     ];
                 }
             }
 
             $results[$v['id']] = [
+                'power_kw' => $v['power_kw'],
+                'dwt' => $v['dwt'],
+                'me_fuel' => $v['me_fuel'],
                 'basis' => $basis,
                 'basis_label' => $basisLabel,
                 'fuel_value' => $fuelValue,
@@ -1604,11 +1663,14 @@ final class VesselEvidence
                 'fuel_pct' => $fuelPct,
                 'fuel_high' => $fuelHigh,
                 'fuel_peer_count' => $fuelPeerCount,
+                'fuel_peer_ids' => $fuelPeerIds,
                 'slip_median' => $v['slip_median'],
                 'fleet_slip_median' => $fleetSlipMedian,
                 'slip_peer_count' => $slipPeerCount,
+                'slip_peer_ids' => $slipPeerIds,
                 'slip_diff_pt' => $slipDiffPt,
                 'slip_high' => $slipHigh,
+                'peers' => $peers,
                 'diagnosis' => $diagnosis,
             ];
         }

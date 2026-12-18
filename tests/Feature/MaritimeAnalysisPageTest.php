@@ -168,7 +168,7 @@ class MaritimeAnalysisPageTest extends TestCase
             foreach (['2026-06-01', '2026-06-02', '2026-06-03'] as $date) {
                 $this->day('FIA', $date, ['me_mfo' => 500, 'prop_slip' => 9.0]);
                 $this->day('FIB', $date, ['me_mfo' => 500, 'prop_slip' => 10.0]);
-                // FIX lebih boros +40% (700 vs median 500) dan propeller slip 21% (+11 pt di atas median sekelas 10%) -> indikasi fouling.
+                // FIX lebih boros +40% (700 vs median 500) dan propeller slip 21% (+11 pt di atas median kapal serupa 10%) -> indikasi fouling.
                 $this->day('FIX', $date, ['me_mfo' => 700, 'prop_slip' => 21.0]);
                 // FID berbeda kelas DWT: nilainya sengaja ekstrem untuk memastikan tidak memengaruhi median FIX.
                 $this->day('FID', $date, ['me_mfo' => 1500, 'prop_slip' => 35.0]);
@@ -177,24 +177,38 @@ class MaritimeAnalysisPageTest extends TestCase
             $this->actingAs($this->user())->get('/report-analysis?fleet=G&'.self::PERIOD)->assertOk()
                 ->assertSee('Propeller Slip (%)')
                 ->assertSee('data-rate="prop-slip">21,0%<', false)
-                ->assertSee('Sekelas 10,0% (+11,0 pt)')
+                ->assertSee('Serupa 10,0% (+11,0 pt)')
                 ->assertSee('data-attention="fleet-compare"', false)
-                ->assertSee('Perbandingan Kapal Sekelas (BBM &amp; Slip)', false)
+                ->assertSee('Perbandingan Kapal Spesifikasi Serupa (BBM &amp; Slip)', false)
                 ->assertSee('L/NM +40% · Slip 21,0% (+11,0 pt)')
                 ->assertSee('data-fleet-diag="fuel_slip"', false)
-                ->assertSee('data-issues="fleet"', false);
+                ->assertSee('data-issues="fleet"', false)
+                ->assertDontSee('data-peer-trigger=', false);
 
-            // Halaman detail kapal menampilkan baris pembanding median propeller slip rekan sekelas lintas fleet yang sinkron.
+            // Halaman detail kapal menampilkan banner slip dengan kode kapal pembanding dan kartu tabel Perbandingan Kapal Spesifikasi Serupa yang sinkron.
             $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk()
                 ->assertSee('data-slip-fleet-compare', false)
-                ->assertSee('rekan sekelas (kW &amp; DWT ±10%)', false)
+                ->assertSee('kapal spesifikasi serupa (kW &amp; DWT ±10%)', false)
                 ->assertSee('3 kapal')
+                ->assertSee('FIA, FIB')
                 ->assertSee('10,0%')
-                ->assertSee('+11,0 pt dari median sekelas');
+                ->assertSee('+11,0 pt dari median kapal serupa')
+                ->assertSee('data-peer-comparison', false)
+                ->assertSee('Perbandingan Kapal Spesifikasi Serupa')
+                ->assertSee('data-peer-row="FIX"', false)
+                ->assertSee('data-peer-row="FIA"', false)
+                ->assertSee('data-peer-row="FIB"', false)
+                ->assertDontSee('data-peer-row="FID"', false)
+                ->assertSee('Fleet A')
+                ->assertSee('2.150')
+                ->assertSee('8.400');
 
-            // FID tidak memiliki rekan sekelas (DWT 11.000 tidak masuk ±10% kapal lain) -> tidak muncul banner pembanding.
+            // FID tidak memiliki kapal spesifikasi serupa (DWT 11.000 tidak masuk ±10% kapal lain) -> kartu menampilkan keterangan tanpa pembanding.
             $this->actingAs($this->user())->get('/report-analysis?vessel_id=FID&'.self::PERIOD)->assertOk()
-                ->assertDontSee('data-slip-fleet-compare', false);
+                ->assertDontSee('data-slip-fleet-compare', false)
+                ->assertSee('data-peer-comparison', false)
+                ->assertSee('data-peer-empty', false)
+                ->assertSee('Belum ada kapal lain pada armada yang memiliki spesifikasi dalam rentang');
         } finally {
             config(['maritime.power_dwt_excel_path' => null]);
             @unlink($tempExcel);

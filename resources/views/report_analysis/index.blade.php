@@ -205,6 +205,12 @@
                 :end="$end"
                 :sim-normal="$simNormal" />
 
+            <x-report-analysis.vessel-peer-comparison
+                :vessel="$vessel"
+                :vessel-id="$vesselId"
+                :period="$period"
+                :fleet-filter="$fleetFilter" />
+
             <x-report-analysis.vessel-engine-performance
                 :evidence="$evidence"
                 :start="$start"

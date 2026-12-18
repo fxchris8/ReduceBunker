@@ -142,16 +142,25 @@ class VesselPassages
                 ->value('fleet');
         $months = $this->months($seaRows);
         $vesselPropSlip = VesselEvidence::propSlip($seaRows, $months);
+        $headline = [
+            ...$this->headline(
+                $passages,
+                $this->portDays($start, $end, $vesselId)[$vesselId] ?? 0,
+                $seaRows,
+            ),
+            'both_days' => $bothDays,
+        ];
+        $peerComparison = $this->peerComparison(
+            $vesselId,
+            $fleetCode,
+            $headline['rates'],
+            $vesselPropSlip,
+            $start,
+            $end,
+        );
 
         return [
-            'headline' => [
-                ...$this->headline(
-                    $passages,
-                    $this->portDays($start, $end, $vesselId)[$vesselId] ?? 0,
-                    $seaRows,
-                ),
-                'both_days' => $bothDays,
-            ],
+            'headline' => $headline,
             // Fokus At Sea: rute hanya dari laporan di laut; perjalanan tanpa laporan siang dicatat terpisah.
             'routes' => $this->routes(
                 $items->where('source_type', 'sea')->values()->all(),
@@ -163,13 +172,17 @@ class VesselPassages
             'latest' => $latest,
             'rob_usual' => $robUsual,
             'fleet' => $fleetCode,
-            // Pembanding median propeller slip rekan sekelas (kW & DWT ±10%, lintas fleet) agar sinkron dengan halaman armada.
-            'fleet_prop_slip' => $this->peerPropSlip(
-                $vesselId,
-                $vesselPropSlip,
-                $start,
-                $end,
-            ),
+            // Pembanding median propeller slip kapal spesifikasi serupa (kW & DWT ±10%, lintas fleet) agar sinkron dengan halaman armada.
+            'fleet_prop_slip' => $peerComparison['fleet_prop_slip'],
+            // Rincian perbandingan kapal spesifikasi serupa (BBM M/E per NM & Propeller Slip) beserta daftar kapal pembandingnya.
+            'peer_comparison' => [
+                'status' => $peerComparison['status'],
+                'power_kw' => $peerComparison['power_kw'],
+                'dwt' => $peerComparison['dwt'],
+                'me_fuel' => $peerComparison['me_fuel'],
+                'matched_spec_peers' => $peerComparison['matched_spec_peers'],
+                'benchmark' => $peerComparison['benchmark'],
+            ],
             // Baris dalam periode untuk simulasi kecepatan.
             'sea_rows' => $seaRows,
             // Laju BBM per bulan untuk grafik variasi bulanan.
@@ -178,102 +191,147 @@ class VesselPassages
     }
 
     /**
-     * Median propeller slip rekan sekelas (kW & DWT ±10%, lintas fleet) untuk baris pembanding di kartu Tren Propeller Slip.
+     * Perbandingan lengkap kapal spesifikasi serupa (kW & DWT ±10%, lintas fleet) untuk halaman detail kapal,
+     * memakai pipeline AtSeaAssessment + FuelRates + VesselEvidence::fleetBenchmarks() yang sama
+     * dengan halaman Overview Armada agar seluruh angkanya 100% sinkron.
      *
-     * @return ?array{basis: string, median: float, diff_pt: float, vessels: int, power_kw: float, dwt: float}
+     * @param  array<string, mixed>  $rates
+     * @param  ?array<string, mixed>  $vesselPropSlip
+     * @return array<string, mixed>
      */
-    private function peerPropSlip(
+    private function peerComparison(
         string $vesselId,
+        ?string $fleetCode,
+        array $rates,
         ?array $vesselPropSlip,
         Carbon $start,
         Carbon $end,
-    ): ?array {
-        if (
-            MaritimeNames::isExcludedVessel($vesselId) ||
-            $vesselPropSlip === null ||
-            ($vesselPropSlip['reports'] ?? 0) <
-                VesselEvidence::MIN_FLEET_BENCHMARK_REPORTS
-        ) {
-            return null;
-        }
-
+    ): array {
+        $vesselMeta = Vessel::query()
+            ->get(['vessel_id', 'vessel_name', 'vc_main_power'])
+            ->keyBy('vessel_id');
+        $specs = $this->vesselSpecs($vesselMeta);
         $targetId = strtoupper(trim($vesselId));
-        $specs = $this->vesselSpecs();
-        $targetSpec = $specs[$targetId] ?? null;
+        $targetSpec = $specs[$targetId] ?? ['power_kw' => null, 'dwt' => null];
 
-        if (
-            $targetSpec === null ||
-            ! VesselEvidence::isComparablePeer($targetSpec, $targetSpec)
-        ) {
-            return null;
+        $result = [
+            'status' => 'ok',
+            'power_kw' => $targetSpec['power_kw'],
+            'dwt' => $targetSpec['dwt'],
+            'me_fuel' => FuelRates::meFuel($rates),
+            'matched_spec_peers' => [],
+            'benchmark' => null,
+            'fleet_prop_slip' => null,
+        ];
+
+        if (MaritimeNames::isExcludedVessel($vesselId)) {
+            $result['status'] = 'excluded';
+
+            return $result;
         }
 
-        $peerIds = [];
+        if (! VesselEvidence::isComparablePeer($targetSpec, $targetSpec)) {
+            $result['status'] = 'missing_spec';
+
+            return $result;
+        }
+
+        $candidateIds = [];
         foreach ($specs as $candidateId => $candidateSpec) {
-            if (
-                $candidateId === $targetId ||
-                MaritimeNames::isExcludedVessel($candidateId)
-            ) {
+            if ($candidateId === $targetId || MaritimeNames::isExcludedVessel($candidateId)) {
                 continue;
             }
             if (VesselEvidence::isComparablePeer($targetSpec, $candidateSpec)) {
-                $peerIds[] = $candidateId;
+                $candidateIds[] = $candidateId;
             }
         }
+        sort($candidateIds);
+        $result['matched_spec_peers'] = $candidateIds;
 
-        if ($peerIds === []) {
-            return null;
+        if ($candidateIds === []) {
+            $result['status'] = 'no_spec_peers';
+
+            return $result;
         }
 
-        $rows = DB::table('vessel_consumption_daily')
+        $activePeerIds = DB::table('vessel_consumption_daily')
             ->where('session_type', 'sea')
-            ->whereIn('vessel_id', $peerIds)
-            ->whereBetween('report_date', [
-                $start->toDateString(),
-                $end->toDateString(),
-            ])
-            ->whereNotNull('prop_slip')
-            ->where('prop_slip', '>', -100.0)
-            ->where('prop_slip', '<', 100.0)
-            ->where('steam_time', '>=', 1.0)
-            ->where('steam_time', '<=', 25.0)
-            ->where('ship_speed', '>=', 1.0)
-            ->where('ship_speed', '<=', 25.0)
-            ->get(['vessel_id', 'prop_slip']);
+            ->whereIn('vessel_id', $candidateIds)
+            ->whereBetween('report_date', [$start->toDateString(), $end->toDateString()])
+            ->distinct()
+            ->orderBy('vessel_id')
+            ->pluck('vessel_id')
+            ->all();
 
-        $medians = [(float) $vesselPropSlip['median']];
-        foreach ($rows->groupBy('vessel_id') as $peerRows) {
-            if (
-                $peerRows->count() >=
-                VesselEvidence::MIN_FLEET_BENCHMARK_REPORTS
-            ) {
-                $peerMedian = $peerRows
-                    ->pluck('prop_slip')
-                    ->map(fn ($v) => (float) $v)
-                    ->median();
-                if ($peerMedian !== null) {
-                    $medians[] = (float) $peerMedian;
-                }
+        if ($activePeerIds === []) {
+            $result['status'] = 'no_active_peers';
+
+            return $result;
+        }
+
+        $names = $vesselMeta->pluck('vessel_name', 'vessel_id')->all();
+        $fleets = DB::table('maritime_vessel_fleets')
+            ->whereIn('vessel_id', [...$activePeerIds, $vesselId])
+            ->pluck('fleet', 'vessel_id')
+            ->all();
+
+        $entries = [[
+            'id' => $vesselId,
+            'name' => $names[$vesselId] ?? $vesselId,
+            'fleet' => $fleetCode,
+            'rates' => $rates,
+            'prop_slip' => $vesselPropSlip,
+        ]];
+
+        foreach ($activePeerIds as $peerId) {
+            $peerAssessment = $this->assessment->forPeriod($start, $end, $peerId);
+            $peerRows = FuelRates::markSwitched($peerAssessment['rows_by_id']);
+            $peerInPeriod = array_values(array_filter(
+                $peerRows,
+                static fn (array $row): bool => ! empty($row['in_period']),
+            ));
+
+            if ($peerInPeriod === []) {
+                continue;
             }
-        }
-        if (count($medians) < 2) {
-            return null;
-        }
-        sort($medians);
-        $mid = intdiv(count($medians), 2);
-        $peerMedian =
-            count($medians) % 2
-                ? $medians[$mid]
-                : ($medians[$mid - 1] + $medians[$mid]) / 2;
 
-        return [
-            'basis' => 'kw_dwt_10pct',
-            'median' => $peerMedian,
-            'diff_pt' => (float) $vesselPropSlip['median'] - $peerMedian,
-            'vessels' => count($medians),
-            'power_kw' => (float) $targetSpec['power_kw'],
-            'dwt' => (float) $targetSpec['dwt'],
-        ];
+            $peerMonths = $this->months($peerInPeriod);
+            $entries[] = [
+                'id' => $peerId,
+                'name' => $names[$peerId] ?? $peerId,
+                'fleet' => $fleets[$peerId] ?? null,
+                'rates' => FuelRates::of($peerInPeriod),
+                'prop_slip' => VesselEvidence::propSlip($peerInPeriod, $peerMonths),
+            ];
+        }
+
+        if (count($entries) < 2) {
+            $result['status'] = 'no_active_peers';
+
+            return $result;
+        }
+
+        $benchmarks = VesselEvidence::fleetBenchmarks($entries, $specs);
+        $benchmark = $benchmarks[$vesselId] ?? null;
+        $result['benchmark'] = $benchmark;
+
+        if (
+            $benchmark !== null &&
+            $benchmark['fleet_slip_median'] !== null &&
+            $benchmark['slip_diff_pt'] !== null
+        ) {
+            $result['fleet_prop_slip'] = [
+                'basis' => 'kw_dwt_10pct',
+                'median' => (float) $benchmark['fleet_slip_median'],
+                'diff_pt' => (float) $benchmark['slip_diff_pt'],
+                'vessels' => (int) $benchmark['slip_peer_count'],
+                'peer_ids' => $benchmark['slip_peer_ids'] ?? [],
+                'power_kw' => (float) $targetSpec['power_kw'],
+                'dwt' => (float) $targetSpec['dwt'],
+            ];
+        }
+
+        return $result;
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -364,7 +422,7 @@ class VesselPassages
     }
 
     /**
-     * Spesifikasi daya mesin (kW) dan DWT per kapal untuk perbandingan antar-kapal sekelas (±10% kW & DWT).
+     * Spesifikasi daya mesin (kW) dan DWT per kapal untuk perbandingan antar-kapal spesifikasi serupa (±10% kW & DWT).
      * Prioritas kW: vessels.vc_main_power (DB) -> power dan deadweight tonage.xlsx.
      * Sumber DWT: power dan deadweight tonage.xlsx.
      *

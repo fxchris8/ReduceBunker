@@ -665,15 +665,15 @@ class VesselEvidenceTest extends TestCase
     {
         $base = ['power_kw' => 2000.0, 'dwt' => 8000.0];
 
-        // Tepat pada batas +10% dan -10% untuk kW dan DWT tetap sekelas.
+        // Tepat pada batas +10% dan -10% untuk kW dan DWT tetap spesifikasi serupa.
         $this->assertTrue(VesselEvidence::isComparablePeer($base, ['power_kw' => 2200.0, 'dwt' => 8800.0]));
         $this->assertTrue(VesselEvidence::isComparablePeer($base, ['power_kw' => 1800.0, 'dwt' => 7200.0]));
 
-        // Salah satu melewati 10% -> bukan rekan sekelas.
+        // Salah satu melewati 10% -> bukan kapal serupa.
         $this->assertFalse(VesselEvidence::isComparablePeer($base, ['power_kw' => 2201.0, 'dwt' => 8000.0]));
         $this->assertFalse(VesselEvidence::isComparablePeer($base, ['power_kw' => 2000.0, 'dwt' => 8801.0]));
 
-        // Nilai null atau 0 -> bukan rekan sekelas.
+        // Nilai null atau 0 -> bukan kapal serupa.
         $this->assertFalse(VesselEvidence::isComparablePeer($base, ['power_kw' => 2000.0, 'dwt' => null]));
         $this->assertFalse(VesselEvidence::isComparablePeer(['power_kw' => null, 'dwt' => 8000.0], $base));
         $this->assertFalse(VesselEvidence::isComparablePeer($base, ['power_kw' => 0.0, 'dwt' => 8000.0]));
@@ -689,7 +689,7 @@ class VesselEvidenceTest extends TestCase
             ],
             'prop_slip' => ['median' => $slip, 'reports' => 10],
         ];
-        // Enam kapal sekelas lintas fleet (kW & DWT dalam ±10%): median L/NM = 20,0, median Slip = 10,0%.
+        // Enam kapal spesifikasi serupa lintas fleet (kW & DWT dalam ±10%): median L/NM = 20,0, median Slip = 10,0%.
         // BAU & BGI normal; BSA L/NM +25% + Slip 21% (+11 pt) -> fuel_slip;
         // PAH L/NM +25% + Slip 9% (normal) -> fuel;
         // PST L/NM normal + Slip 18% (+8 pt, >15%) -> slip.
@@ -716,6 +716,11 @@ class VesselEvidenceTest extends TestCase
         $this->assertSame('l_nm', $benchmarks['BSA']['basis']);
         $this->assertSame(6, $benchmarks['BSA']['fuel_peer_count']);
         $this->assertSame(6, $benchmarks['BSA']['slip_peer_count']);
+        $this->assertSame(['BAU', 'BGI', 'BKU', 'PAH', 'PST'], $benchmarks['BSA']['fuel_peer_ids']);
+        $this->assertSame(['BAU', 'BGI', 'BKU', 'PAH', 'PST'], $benchmarks['BSA']['slip_peer_ids']);
+        $this->assertCount(6, $benchmarks['BSA']['peers']);
+        $this->assertTrue($benchmarks['BSA']['peers'][0]['is_self']);
+        $this->assertSame('BSA', $benchmarks['BSA']['peers'][0]['id']);
         $this->assertEqualsWithDelta(25.0, $benchmarks['BSA']['fuel_pct'], 1e-9);
         $this->assertEqualsWithDelta(11.0, $benchmarks['BSA']['slip_diff_pt'], 1e-9);
         $this->assertSame('fuel_slip', $benchmarks['BSA']['diagnosis']['kind']);
@@ -724,7 +729,7 @@ class VesselEvidenceTest extends TestCase
         $this->assertStringContainsString('kW & DWT ±10%', $benchmarks['PAH']['diagnosis']['text']);
 
         $this->assertSame('slip', $benchmarks['PST']['diagnosis']['kind']);
-        $this->assertStringContainsString('median rekan sekelas kW & DWT ±10%', $benchmarks['PST']['diagnosis']['text']);
+        $this->assertStringContainsString('median kapal serupa kW & DWT ±10%', $benchmarks['PST']['diagnosis']['text']);
     }
 
     public function test_fleet_benchmarks_skip_fuel_and_slip_when_kw_or_dwt_differs_above_ten_percent_or_missing(): void
@@ -757,11 +762,11 @@ class VesselEvidenceTest extends TestCase
         $specs = [
             'ODI' => ['power_kw' => 10000.0, 'dwt' => 26000.0],
             'HSJ' => ['power_kw' => 5000.0, 'dwt' => 10500.0],
-            // DWT sama dengan HSJ, tapi kW beda >10% -> bukan rekan sekelas.
+            // DWT sama dengan HSJ, tapi kW beda >10% -> bukan kapal serupa.
             'OSA' => ['power_kw' => 3000.0, 'dwt' => 10500.0],
             // DWT tidak ada -> dilewati.
             'NOD' => ['power_kw' => 3000.0, 'dwt' => null],
-            // MFO & HSD sekelas kW & DWT ±10%.
+            // MFO & HSD spesifikasi serupa kW & DWT ±10%.
             'MFO' => ['power_kw' => 2000.0, 'dwt' => 5000.0],
             'HSD' => ['power_kw' => 2100.0, 'dwt' => 5200.0],
         ];
@@ -781,6 +786,11 @@ class VesselEvidenceTest extends TestCase
 
         // MFO & HSD beda jenis BBM -> L/NM tidak dibandingkan, tetapi slip dibandingkan (median = 16.0%, HSD diff = +6.0 pt, slip 22% > 15%).
         $this->assertNull($benchmarks['HSD']['basis']);
+        $this->assertSame([], $benchmarks['HSD']['fuel_peer_ids']);
+        $this->assertSame(['MFO'], $benchmarks['HSD']['slip_peer_ids']);
+        $this->assertCount(2, $benchmarks['HSD']['peers']);
+        $this->assertFalse($benchmarks['HSD']['peers'][1]['in_fuel_benchmark']);
+        $this->assertTrue($benchmarks['HSD']['peers'][1]['in_slip_benchmark']);
         $this->assertEqualsWithDelta(16.0, $benchmarks['HSD']['fleet_slip_median'], 1e-9);
         $this->assertSame('slip', $benchmarks['HSD']['diagnosis']['kind']);
     }

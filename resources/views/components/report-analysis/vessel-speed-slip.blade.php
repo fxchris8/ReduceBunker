@@ -152,10 +152,16 @@
                 @php
                     $fleetSlipHigh = $propSlip['median'] > VesselEvidence::FLEET_DESIGN_SLIP_MAX_PCT && $fleetSlip['diff_pt'] >= VesselEvidence::FLEET_LRM_SLIP_PT;
                     $fleetSlipDiff = ($fleetSlip['diff_pt'] >= 0 ? '+' : '−') . MVH::fmt(abs($fleetSlip['diff_pt']), 1);
+                    $fleetSlipPeerIds = array_values($fleetSlip['peer_ids'] ?? []);
                 @endphp
                 <div data-slip-fleet-compare class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3.5 py-2 text-xs {{ $fleetSlipHigh ? 'border-orange-200 bg-orange-50/70 text-orange-900' : 'border-gray-200 bg-gray-50/60 text-gray-700' }}">
-                    <span>Pembanding <strong>rekan sekelas (kW &amp; DWT ±10%)</strong> ({{ $fleetSlip['vessels'] }} kapal): nilai tengah sekelas <strong class="tabular-nums">{{ MVH::fmt($fleetSlip['median'], 1) }}%</strong></span>
-                    <span class="font-semibold tabular-nums {{ $fleetSlipHigh ? 'text-orange-800' : 'text-gray-900' }}">{{ $fleetSlipDiff }} pt dari median sekelas</span>
+                    <span>
+                        Pembanding <strong>kapal spesifikasi serupa (kW &amp; DWT ±10%)</strong> ({{ $fleetSlip['vessels'] }} kapal @if($fleetSlipPeerIds !== [])· vs <span class="font-mono font-semibold">{{ implode(', ', $fleetSlipPeerIds) }}</span>@endif): nilai tengah kapal serupa <strong class="tabular-nums">{{ MVH::fmt($fleetSlip['median'], 1) }}%</strong>
+                    </span>
+                    <span class="inline-flex flex-wrap items-center gap-2.5">
+                        <span class="font-semibold tabular-nums {{ $fleetSlipHigh ? 'text-orange-800' : 'text-gray-900' }}">{{ $fleetSlipDiff }} pt dari median kapal serupa</span>
+                        <a href="#perbandingan-kapal-serupa" class="font-semibold text-brand-700 hover:underline print:hidden">Lihat rincian &rarr;</a>
+                    </span>
                 </div>
             @endif
 
