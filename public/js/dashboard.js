@@ -16,6 +16,9 @@
         sisterTypeVesselBar: null,
         sisterTypePropMfo: null,
         sisterTypePropHsd: null,
+        sisterTypeTcRpm: null,
+        sisterTypeScavPress: null,
+        sisterTypeExhaustTemp: null,
     };
 
     const _sisterPalette = [
@@ -52,6 +55,7 @@
     const _fmtCompact = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
     const _fmtDec2 = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const _fmtNum = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    const _fmtInt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 
     function _hexToRgba(hex, alpha) {
         const clean = (hex || '#475569').replace('#', '');
@@ -100,6 +104,12 @@
 
     function _formatCompactAxisId(val, unit) {
         const num = Number(val || 0);
+        if (unit === 'bar') {
+            return `${_fmtDec2.format(num)} bar`;
+        }
+        if (unit === '°C') {
+            return `${_fmtInt.format(num)} °C`;
+        }
         if (num === 0) return unit ? `0 ${unit}` : '0';
         const c = _formatCompactId(num);
         return unit ? `${c} ${unit}` : c;
@@ -537,6 +547,12 @@
                 { key: 'avg_ae_per_day', label: 'Avg AE (L/Hari)', color: '#10B981' },
                 { key: 'avg_l_nm', label: 'Avg L/NM', color: '#0284C7' },
             ],
+            sisterEngineMetrics: [
+                { key: 'tc1_rpm', label: 'T/C 1 RPM', singleLabel: 'T/C RPM', color: '#0284C7' },
+                { key: 'tc2_rpm', label: 'T/C 2 RPM', color: '#64748B' },
+                { key: 'scav_air_press', label: 'Scav. Air Press (bar)', color: '#0284C7' },
+                { key: 'exh_me_temp_max', label: 'M/E Exh. Temp Max (°C)', color: '#475569' },
+            ],
             sisterDetailMetricOptions: [
                 { key: 'mfo', label: 'Total MFO' },
                 { key: 'hsd', label: 'Total HSD' },
@@ -547,6 +563,10 @@
                 { key: 'avg_me_per_hour', label: 'Avg ME (L/Jam)' },
                 { key: 'avg_ae_per_day', label: 'Avg AE (L/Hari)' },
                 { key: 'avg_l_nm', label: 'Avg L/NM' },
+                { key: 'tc1_rpm', label: 'T/C 1 RPM' },
+                { key: 'tc2_rpm', label: 'T/C 2 RPM' },
+                { key: 'scav_air_press', label: 'Scav. Air Press (bar)' },
+                { key: 'exh_me_temp_max', label: 'M/E Exh. Temp Max (°C)' },
             ],
 
             isSisterDetailActive() {
@@ -555,6 +575,20 @@
 
             isSisterRateActive() {
                 return ['avg_me_per_hour', 'avg_ae_per_day', 'avg_l_nm'].includes(this.sisterDetailMetric);
+            },
+
+            isSisterEngineActive() {
+                return ['tc1_rpm', 'tc2_rpm', 'scav_air_press', 'exh_me_temp_max'].includes(this.sisterDetailMetric);
+            },
+
+            getAvailableSisterEngineMetrics() {
+                const hasTc2 = Boolean(this.selectedSisterType?.has_tc2);
+                return this.sisterEngineMetrics
+                    .filter(m => hasTc2 || m.key !== 'tc2_rpm')
+                    .map(m => ({
+                        ...m,
+                        label: (!hasTc2 && m.singleLabel) ? m.singleLabel : m.label,
+                    }));
             },
 
             get selectedSisterType() {
@@ -1593,6 +1627,14 @@
                 return ['avg_me_per_hour', 'avg_ae_per_day', 'avg_l_nm'].includes(metric);
             },
 
+            isTelemetryMetric(metric) {
+                return ['tc1_rpm', 'tc2_rpm', 'scav_air_press', 'exh_me_temp_min', 'exh_me_temp_max', 'exh_me_temp_spread'].includes(metric);
+            },
+
+            isNeutralDeviationMetric(metric) {
+                return ['tc1_rpm', 'tc2_rpm', 'scav_air_press'].includes(metric);
+            },
+
             resolveSnapshotMetricKey(metric) {
                 if (metric === 'mfo') return 'total_mfo';
                 if (metric === 'hsd') return 'total_hsd';
@@ -1610,6 +1652,10 @@
                     avg_me_per_hour: 'Avg ME (L/Jam)',
                     avg_ae_per_day: 'Avg AE+Genset (L/Hari)',
                     avg_l_nm: 'Avg L/NM',
+                    tc1_rpm: this.selectedSisterType?.has_tc2 ? 'T/C 1 RPM' : 'T/C RPM',
+                    tc2_rpm: 'T/C 2 RPM',
+                    scav_air_press: 'Scavenge Air Pressure',
+                    exh_me_temp_max: 'M/E Exhaust Temp Max',
                 };
                 return map[metric] || metric;
             },
@@ -1618,7 +1664,59 @@
                 if (metric === 'avg_me_per_hour') return 'L/hr';
                 if (metric === 'avg_ae_per_day') return 'L/day';
                 if (metric === 'avg_l_nm') return 'L/NM';
+                if (metric === 'tc1_rpm' || metric === 'tc2_rpm') return 'RPM';
+                if (metric === 'scav_air_press') return 'bar';
+                if (metric === 'exh_me_temp_max' || metric === 'exh_me_temp_min') return '°C';
                 return 'L';
+            },
+
+            formatEngineMetric(val, metric) {
+                if (val === null || val === undefined || val === '' || isNaN(val)) return '-';
+                const num = Number(val);
+                if (metric === 'scav_air_press') return _fmtDec2.format(num);
+                if (['tc1_rpm', 'tc2_rpm', 'exh_me_temp_min', 'exh_me_temp_max', 'exh_me_temp_spread'].includes(metric)) {
+                    return _fmtInt.format(Math.round(num));
+                }
+                return this.formatNumber(num);
+            },
+
+            formatExhaustRange(minVal, maxVal) {
+                const hasMin = minVal !== null && minVal !== undefined && !isNaN(minVal);
+                const hasMax = maxVal !== null && maxVal !== undefined && !isNaN(maxVal);
+                if (!hasMin && !hasMax) return '-';
+                if (hasMin && hasMax) {
+                    const minNum = Math.round(Number(minVal));
+                    const maxNum = Math.round(Number(maxVal));
+                    if (minNum === maxNum) return `${_fmtInt.format(maxNum)} °C`;
+                    return `${_fmtInt.format(minNum)}–${_fmtInt.format(maxNum)} °C`;
+                }
+                const val = hasMax ? Number(maxVal) : Number(minVal);
+                return `${_fmtInt.format(Math.round(val))} °C`;
+            },
+
+            formatSisterTcSummary(averages, hasTc2) {
+                if (!averages) return '-';
+                const tc1 = averages.tc1_rpm;
+                const tc2 = averages.tc2_rpm;
+                const has1 = tc1 !== null && tc1 !== undefined && !isNaN(tc1);
+                const has2 = hasTc2 && tc2 !== null && tc2 !== undefined && !isNaN(tc2);
+                if (has1 && has2) {
+                    return `${_fmtInt.format(Math.round(Number(tc1)))} / ${_fmtInt.format(Math.round(Number(tc2)))} RPM`;
+                }
+                if (has1) return `${_fmtInt.format(Math.round(Number(tc1)))} RPM`;
+                if (has2) return `${_fmtInt.format(Math.round(Number(tc2)))} RPM`;
+                return '-';
+            },
+
+            hasSisterEngineMetricData(kind) {
+                const vessels = this.selectedSisterType?.vessels || [];
+                if (kind === 'tc') {
+                    return vessels.some(v =>
+                        (v.metrics?.tc1_rpm !== null && v.metrics?.tc1_rpm !== undefined)
+                        || (v.metrics?.tc2_rpm !== null && v.metrics?.tc2_rpm !== undefined)
+                    );
+                }
+                return vessels.some(v => v.metrics?.[kind] !== null && v.metrics?.[kind] !== undefined);
             },
 
             formatDeviation(val) {
@@ -1628,11 +1726,14 @@
                 return `${sign}${num.toFixed(1)}%`;
             },
 
-            getDeviationBadgeClass(val) {
+            getDeviationBadgeClass(val, metric = null) {
                 if (val === null || val === undefined || isNaN(val)) {
                     return 'bg-gray-100 text-gray-500';
                 }
                 const num = Number(val);
+                if (metric && this.isNeutralDeviationMetric(metric)) {
+                    return 'bg-gray-100 text-gray-700 border border-gray-200';
+                }
                 if (num > 5) {
                     return 'bg-rose-100 text-rose-800 border border-rose-200';
                 }
@@ -1662,6 +1763,9 @@
 
             selectSisterType(typeId) {
                 this.selectedSisterTypeId = typeId;
+                if (this.sisterDetailMetric === 'tc2_rpm' && !this.selectedSisterType?.has_tc2) {
+                    this.sisterDetailMetric = 'tc1_rpm';
+                }
                 this.$nextTick(() => {
                     this.renderSisterDetailCharts();
                 });
@@ -1691,6 +1795,9 @@
                     this.renderSisterTypeTrendChart();
                     this.renderSisterTypeVesselBarChart();
                     this.renderSisterPropDoughnutCharts();
+                    this.renderSisterTypeTcRpmChart();
+                    this.renderSisterTypeScavPressChart();
+                    this.renderSisterTypeExhaustTempChart();
                 });
             },
 
@@ -1977,6 +2084,7 @@
 
                 const labels = this.sisterData?.ytd_labels || [];
                 const metric = this.sisterDetailMetric;
+                const isTelemetry = this.isTelemetryMetric(metric);
                 const vessels = sType.vessels || [];
 
                 const datasets = vessels.map((v, idx) => {
@@ -1988,6 +2096,7 @@
                         borderColor: color,
                         backgroundColor: color,
                         fill: false,
+                        spanGaps: false,
                         tension: 0.3,
                         borderWidth: 2.25,
                         pointRadius: 3.5,
@@ -2007,6 +2116,7 @@
                         backgroundColor: '#334155',
                         borderDash: [6, 4],
                         fill: false,
+                        spanGaps: false,
                         tension: 0.25,
                         borderWidth: 2,
                         pointRadius: 2.5,
@@ -2017,12 +2127,18 @@
                 if (_charts.sisterTypeTrend) {
                     _charts.sisterTypeTrend.data.labels = labels;
                     _charts.sisterTypeTrend.data.datasets = datasets;
+                    _charts.sisterTypeTrend.options.scales.y.beginAtZero = !isTelemetry;
                     _charts.sisterTypeTrend.update();
                     return;
                 }
 
                 const ctx = canvas.getContext('2d');
                 if (!ctx) return;
+
+                const yAxis = _buildValueAxis({
+                    unitResolver: () => this.getMetricUnit(this.sisterDetailMetric),
+                });
+                yAxis.beginAtZero = !isTelemetry;
 
                 _charts.sisterTypeTrend = new Chart(ctx, {
                     type: 'line',
@@ -2046,17 +2162,22 @@
                                 ..._tooltipTheme,
                                 callbacks: {
                                     label: (ctx) => {
-                                        const u = this.getMetricUnit(this.sisterDetailMetric);
-                                        return ` ${ctx.dataset.label}: ${this.formatNumber(ctx.raw)} ${u}`;
+                                        const m = this.sisterDetailMetric;
+                                        if (ctx.raw === null || ctx.raw === undefined) {
+                                            return ` ${ctx.dataset.label}: Tidak ada data`;
+                                        }
+                                        const u = this.getMetricUnit(m);
+                                        const formatted = this.isTelemetryMetric(m)
+                                            ? this.formatEngineMetric(ctx.raw, m)
+                                            : this.formatNumber(ctx.raw);
+                                        return ` ${ctx.dataset.label}: ${formatted} ${u}`;
                                     }
                                 }
                             }
                         },
                         scales: {
                             x: _buildCategoryAxis(),
-                            y: _buildValueAxis({
-                                unitResolver: () => this.getMetricUnit(this.sisterDetailMetric),
-                            }),
+                            y: yAxis,
                         }
                     }
                 });
@@ -2069,16 +2190,30 @@
 
                 const metric = this.sisterDetailMetric;
                 const snapKey = this.resolveSnapshotMetricKey(metric);
+                const isTelemetry = this.isTelemetryMetric(metric);
+                const isNeutral = this.isNeutralDeviationMetric(metric);
                 const vessels = sType.vessels || [];
-                const groupAvg = Number(sType.averages?.[snapKey] || 0);
+                const rawGroupAvg = sType.averages?.[snapKey];
+                const groupAvg = (rawGroupAvg !== null && rawGroupAvg !== undefined && !isNaN(rawGroupAvg))
+                    ? Number(rawGroupAvg)
+                    : null;
 
                 const labels = vessels.map(v => v.vessel_id);
-                const barValues = vessels.map(v => Number(v.metrics?.[snapKey] || 0));
+                const barValues = vessels.map(v => {
+                    const raw = v.metrics?.[snapKey];
+                    if (isTelemetry) {
+                        return (raw !== null && raw !== undefined && !isNaN(raw)) ? Number(raw) : null;
+                    }
+                    return Number(raw || 0);
+                });
                 const benchmarkLine = vessels.map(() => groupAvg);
 
                 const barColors = barValues.map(val => {
-                    if (val <= 0) return '#E2E8F0';
-                    if (groupAvg > 0 && val > groupAvg * 1.02) {
+                    if (val === null || val === undefined || val <= 0) return '#E2E8F0';
+                    if (isNeutral) {
+                        return 'rgba(2, 132, 199, 0.82)';
+                    }
+                    if (groupAvg !== null && groupAvg > 0 && val > groupAvg * 1.02) {
                         return 'rgba(225, 29, 72, 0.85)';
                     }
                     return 'rgba(16, 185, 129, 0.85)';
@@ -2094,7 +2229,10 @@
                         maxBarThickness: 38,
                         order: 2,
                     },
-                    {
+                ];
+
+                if (groupAvg !== null && groupAvg > 0) {
+                    datasets.push({
                         type: 'line',
                         label: `Benchmark Rata-rata ${sType.name}`,
                         data: benchmarkLine,
@@ -2104,8 +2242,8 @@
                         pointRadius: 0,
                         fill: false,
                         order: 1,
-                    }
-                ];
+                    });
+                }
 
                 if (_charts.sisterTypeVesselBar) {
                     _charts.sisterTypeVesselBar.data.labels = labels;
@@ -2131,8 +2269,15 @@
                                 ..._tooltipTheme,
                                 callbacks: {
                                     label: (ctx) => {
-                                        const u = this.getMetricUnit(this.sisterDetailMetric);
-                                        return ` ${ctx.dataset.label}: ${this.formatNumber(ctx.raw)} ${u}`;
+                                        const m = this.sisterDetailMetric;
+                                        if (ctx.raw === null || ctx.raw === undefined) {
+                                            return ` ${ctx.dataset.label}: Tidak ada data`;
+                                        }
+                                        const u = this.getMetricUnit(m);
+                                        const formatted = this.isTelemetryMetric(m)
+                                            ? this.formatEngineMetric(ctx.raw, m)
+                                            : this.formatNumber(ctx.raw);
+                                        return ` ${ctx.dataset.label}: ${formatted} ${u}`;
                                     }
                                 }
                             }
@@ -2145,6 +2290,314 @@
                         }
                     }
                 });
+            },
+
+            renderSisterTypeTcRpmChart() {
+                const canvas = document.getElementById('sisterTypeTcRpmChart');
+                const sType = this.selectedSisterType;
+                if (!canvas || !sType || !this.hasSisterEngineMetricData('tc')) {
+                    if (_charts.sisterTypeTcRpm) {
+                        _charts.sisterTypeTcRpm.destroy();
+                        _charts.sisterTypeTcRpm = null;
+                    }
+                    return;
+                }
+
+                const vessels = sType.vessels || [];
+                const labels = vessels.map(v => v.vessel_id);
+                const hasTc2 = Boolean(sType.has_tc2);
+
+                const tc1Data = vessels.map(v => (v.metrics?.tc1_rpm !== null && v.metrics?.tc1_rpm !== undefined) ? Number(v.metrics.tc1_rpm) : null);
+                const datasets = [
+                    {
+                        type: 'bar',
+                        label: hasTc2 ? 'T/C 1 RPM' : 'T/C RPM',
+                        data: tc1Data,
+                        backgroundColor: 'rgba(2, 132, 199, 0.82)',
+                        borderRadius: 4,
+                        maxBarThickness: 28,
+                        order: 2,
+                    },
+                ];
+
+                if (hasTc2) {
+                    const tc2Data = vessels.map(v => (v.metrics?.tc2_rpm !== null && v.metrics?.tc2_rpm !== undefined) ? Number(v.metrics.tc2_rpm) : null);
+                    datasets.push({
+                        type: 'bar',
+                        label: 'T/C 2 RPM',
+                        data: tc2Data,
+                        backgroundColor: 'rgba(148, 163, 184, 0.88)',
+                        borderRadius: 4,
+                        maxBarThickness: 28,
+                        order: 2,
+                    });
+                }
+
+                const avgTc1 = sType.averages?.tc1_rpm;
+                if (avgTc1 !== null && avgTc1 !== undefined && Number(avgTc1) > 0) {
+                    datasets.push({
+                        type: 'line',
+                        label: hasTc2 ? 'Rata-rata T/C 1 Grup' : 'Rata-rata T/C Grup',
+                        data: vessels.map(() => Number(avgTc1)),
+                        borderColor: '#334155',
+                        borderDash: [5, 5],
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        fill: false,
+                        order: 1,
+                    });
+                }
+
+                if (_charts.sisterTypeTcRpm) {
+                    _charts.sisterTypeTcRpm.data.labels = labels;
+                    _charts.sisterTypeTcRpm.data.datasets = datasets;
+                    _charts.sisterTypeTcRpm.update();
+                    return;
+                }
+
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return;
+
+                _charts.sisterTypeTcRpm = new Chart(ctx, {
+                    type: 'bar',
+                    plugins: [_crosshairPlugin],
+                    data: { labels, datasets },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { intersect: false, mode: 'index' },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                ..._tooltipTheme,
+                                callbacks: {
+                                    label: (ctx) => {
+                                        if (ctx.raw === null || ctx.raw === undefined) {
+                                            return ` ${ctx.dataset.label}: Tidak ada data`;
+                                        }
+                                        return ` ${ctx.dataset.label}: ${_fmtInt.format(Math.round(Number(ctx.raw)))} RPM`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: _buildCategoryAxis({ fontSize: 11, fontWeight: '600' }),
+                            y: _buildValueAxis({ unit: 'RPM' }),
+                        }
+                    }
+                });
+            },
+
+            renderSisterTypeScavPressChart() {
+                const canvas = document.getElementById('sisterTypeScavPressChart');
+                const sType = this.selectedSisterType;
+                if (!canvas || !sType || !this.hasSisterEngineMetricData('scav_air_press')) {
+                    if (_charts.sisterTypeScavPress) {
+                        _charts.sisterTypeScavPress.destroy();
+                        _charts.sisterTypeScavPress = null;
+                    }
+                    return;
+                }
+
+                const vessels = sType.vessels || [];
+                const labels = vessels.map(v => v.vessel_id);
+                const scavData = vessels.map(v => (v.metrics?.scav_air_press !== null && v.metrics?.scav_air_press !== undefined) ? Number(v.metrics.scav_air_press) : null);
+
+                const datasets = [
+                    {
+                        type: 'bar',
+                        label: 'Scav. Air Press',
+                        data: scavData,
+                        backgroundColor: 'rgba(2, 132, 199, 0.82)',
+                        borderRadius: 4,
+                        maxBarThickness: 32,
+                        order: 2,
+                    },
+                ];
+
+                const avgScav = sType.averages?.scav_air_press;
+                if (avgScav !== null && avgScav !== undefined && Number(avgScav) > 0) {
+                    datasets.push({
+                        type: 'line',
+                        label: 'Rata-rata Grup',
+                        data: vessels.map(() => Number(avgScav)),
+                        borderColor: '#334155',
+                        borderDash: [5, 5],
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        fill: false,
+                        order: 1,
+                    });
+                }
+
+                if (_charts.sisterTypeScavPress) {
+                    _charts.sisterTypeScavPress.data.labels = labels;
+                    _charts.sisterTypeScavPress.data.datasets = datasets;
+                    _charts.sisterTypeScavPress.update();
+                    return;
+                }
+
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return;
+
+                _charts.sisterTypeScavPress = new Chart(ctx, {
+                    type: 'bar',
+                    plugins: [_crosshairPlugin],
+                    data: { labels, datasets },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { intersect: false, mode: 'index' },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                ..._tooltipTheme,
+                                callbacks: {
+                                    label: (ctx) => {
+                                        if (ctx.raw === null || ctx.raw === undefined) {
+                                            return ` ${ctx.dataset.label}: Tidak ada data`;
+                                        }
+                                        return ` ${ctx.dataset.label}: ${_fmtDec2.format(Number(ctx.raw))} bar`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: _buildCategoryAxis({ fontSize: 11, fontWeight: '600' }),
+                            y: _buildValueAxis({ unit: 'bar' }),
+                        }
+                    }
+                });
+            },
+
+            renderSisterTypeExhaustTempChart() {
+                const canvas = document.getElementById('sisterTypeExhaustTempChart');
+                const sType = this.selectedSisterType;
+                if (!canvas || !sType || !this.hasSisterEngineMetricData('exh_me_temp_max')) {
+                    if (_charts.sisterTypeExhaustTemp) {
+                        _charts.sisterTypeExhaustTemp.destroy();
+                        _charts.sisterTypeExhaustTemp = null;
+                    }
+                    return;
+                }
+
+                const vessels = sType.vessels || [];
+                const labels = vessels.map(v => v.vessel_id);
+                const avgMaxRaw = sType.averages?.exh_me_temp_max;
+                const avgMax = (avgMaxRaw !== null && avgMaxRaw !== undefined && !isNaN(avgMaxRaw)) ? Number(avgMaxRaw) : null;
+
+                let minAll = Infinity;
+                let maxAll = -Infinity;
+
+                const metaRows = vessels.map(v => {
+                    const mn = v.metrics?.exh_me_temp_min;
+                    const mx = v.metrics?.exh_me_temp_max;
+                    const sp = v.metrics?.exh_me_temp_spread;
+                    if (mn === null || mn === undefined || mx === null || mx === undefined) {
+                        return null;
+                    }
+                    const minNum = Number(mn);
+                    const maxNum = Number(mx);
+                    if (minNum < minAll) minAll = minNum;
+                    if (maxNum > maxAll) maxAll = maxNum;
+                    return { min: minNum, max: maxNum, spread: sp !== null && sp !== undefined ? Number(sp) : (maxNum - minNum) };
+                });
+
+                const rangeData = metaRows.map(m => {
+                    if (!m) return null;
+                    return m.max > m.min ? [m.min, m.max] : [Math.max(0, m.max - 4), m.max];
+                });
+
+                const barColors = metaRows.map(m => {
+                    if (!m) return '#E2E8F0';
+                    if (avgMax !== null && avgMax > 0 && m.max > avgMax * 1.02) {
+                        return 'rgba(225, 29, 72, 0.85)';
+                    }
+                    return 'rgba(71, 85, 105, 0.78)';
+                });
+
+                const datasets = [
+                    {
+                        type: 'bar',
+                        label: 'M/E Exh. Temp (Min–Max)',
+                        data: rangeData,
+                        backgroundColor: barColors,
+                        borderRadius: 4,
+                        borderSkipped: false,
+                        maxBarThickness: 32,
+                        order: 2,
+                    },
+                ];
+
+                if (avgMax !== null && avgMax > 0) {
+                    if (avgMax > maxAll) maxAll = avgMax;
+                    datasets.push({
+                        type: 'line',
+                        label: 'Rata-rata Max Grup',
+                        data: vessels.map(() => avgMax),
+                        borderColor: '#334155',
+                        borderDash: [5, 5],
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        fill: false,
+                        order: 1,
+                    });
+                }
+
+                const suggestedMin = isFinite(minAll) ? Math.max(0, Math.floor((minAll - 30) / 10) * 10) : 0;
+                const suggestedMax = isFinite(maxAll) ? Math.ceil((maxAll + 20) / 10) * 10 : undefined;
+
+                if (_charts.sisterTypeExhaustTemp) {
+                    _charts.sisterTypeExhaustTemp._exhMeta = metaRows;
+                    _charts.sisterTypeExhaustTemp.data.labels = labels;
+                    _charts.sisterTypeExhaustTemp.data.datasets = datasets;
+                    _charts.sisterTypeExhaustTemp.options.scales.y.suggestedMin = suggestedMin;
+                    _charts.sisterTypeExhaustTemp.options.scales.y.suggestedMax = suggestedMax;
+                    _charts.sisterTypeExhaustTemp.update();
+                    return;
+                }
+
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return;
+
+                const yAxis = _buildValueAxis({ unit: '°C', suggestedMax });
+                yAxis.beginAtZero = false;
+                yAxis.suggestedMin = suggestedMin;
+
+                _charts.sisterTypeExhaustTemp = new Chart(ctx, {
+                    type: 'bar',
+                    plugins: [_crosshairPlugin],
+                    data: { labels, datasets },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { intersect: false, mode: 'index' },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                ..._tooltipTheme,
+                                callbacks: {
+                                    label: (ctx) => {
+                                        if (ctx.dataset.type === 'line') {
+                                            return ` ${ctx.dataset.label}: ${_fmtInt.format(Math.round(Number(ctx.raw)))} °C`;
+                                        }
+                                        const meta = ctx.chart._exhMeta?.[ctx.dataIndex];
+                                        if (!meta) return ` ${ctx.dataset.label}: Tidak ada data`;
+                                        if (meta.min === meta.max) {
+                                            return ` M/E Exh. Temp: ${_fmtInt.format(Math.round(meta.max))} °C`;
+                                        }
+                                        return ` M/E Exh. Temp: ${_fmtInt.format(Math.round(meta.min))}–${_fmtInt.format(Math.round(meta.max))} °C (Spread ${_fmtInt.format(Math.round(meta.spread))} °C)`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: _buildCategoryAxis({ fontSize: 11, fontWeight: '600' }),
+                            y: yAxis,
+                        }
+                    }
+                });
+                _charts.sisterTypeExhaustTemp._exhMeta = metaRows;
             }
         };
     }

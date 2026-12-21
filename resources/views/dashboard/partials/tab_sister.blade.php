@@ -7,65 +7,65 @@
                 <div x-show="sisterData?.types && sisterData.types.length > 0" class="space-y-6">
                     <!-- 1. KPI Summary Cards Sister Ship -->
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                        <div class="rounded-lg border border-gray-200 border-l-4 border-l-slate-700 bg-slate-50/70 p-4">
-                            <p class="text-xs font-medium text-slate-600">Kelompok Sister Ship Aktif</p>
+                        <div class="rounded-lg border border-gray-200 border-l-4 border-l-slate-700 bg-white p-4">
+                            <p class="text-xs font-medium text-gray-500">Kelompok Sister Ship Aktif</p>
                             <div class="mt-1 flex items-baseline gap-2">
-                                <span class="text-2xl font-bold text-slate-900 tabular-nums"
+                                <span class="text-2xl font-bold text-gray-900 tabular-nums"
                                       x-text="(sisterData.kpi?.active_sister_types || 0) + ' / ' + (sisterData.kpi?.total_sister_types || 0)"></span>
-                                <span class="text-xs font-medium text-slate-500">tipe</span>
+                                <span class="text-xs font-medium text-gray-500">tipe</span>
                             </div>
-                            <p class="mt-1 text-xs text-slate-500 tabular-nums">
-                                <span class="font-semibold text-slate-700" x-text="sisterData.kpi?.active_sister_vessels || 0"></span> dari
-                                <span class="font-semibold text-slate-700" x-text="sisterData.kpi?.total_sister_vessels || 0"></span> kapal tercatat
+                            <p class="mt-1 text-xs text-gray-500 tabular-nums">
+                                <span class="font-semibold text-gray-700" x-text="sisterData.kpi?.active_sister_vessels || 0"></span> dari
+                                <span class="font-semibold text-gray-700" x-text="sisterData.kpi?.total_sister_vessels || 0"></span> kapal tercatat
                             </p>
                         </div>
 
-                        <div class="rounded-lg border border-gray-200 border-l-4 border-l-amber-500 bg-amber-50/40 p-4">
-                            <p class="text-xs font-medium text-amber-800">Total MFO Sister Ship</p>
-                            <p class="mt-1 text-2xl font-bold tabular-nums text-slate-900">
+                        <div class="rounded-lg border border-gray-200 border-l-4 border-l-amber-500 bg-white p-4">
+                            <p class="text-xs font-medium text-gray-500">Total MFO Sister Ship</p>
+                            <p class="mt-1 text-2xl font-bold tabular-nums text-gray-900">
                                 <span x-text="formatNumber(sisterData.kpi?.sister_total_mfo || 0)"></span>
-                                <span class="text-sm font-semibold text-slate-500">L</span>
+                                <span class="text-sm font-semibold text-gray-500">L</span>
                             </p>
-                            <p class="mt-1 text-xs text-slate-500 truncate tabular-nums">
-                                Non-sister: <span class="font-semibold text-slate-700" x-text="formatNumber(sisterData.kpi?.non_sister_total_mfo || 0)"></span> L
+                            <p class="mt-1 text-xs text-gray-500 truncate tabular-nums">
+                                Non-sister: <span class="font-semibold text-gray-700" x-text="formatNumber(sisterData.kpi?.non_sister_total_mfo || 0)"></span> L
                             </p>
                         </div>
 
-                        <div class="rounded-lg border border-gray-200 border-l-4 border-l-sky-600 bg-sky-50/40 p-4">
-                            <p class="text-xs font-medium text-sky-800">Total HSD Sister Ship</p>
-                            <p class="mt-1 text-2xl font-bold tabular-nums text-slate-900">
+                        <div class="rounded-lg border border-gray-200 border-l-4 border-l-sky-600 bg-white p-4">
+                            <p class="text-xs font-medium text-gray-500">Total HSD Sister Ship</p>
+                            <p class="mt-1 text-2xl font-bold tabular-nums text-gray-900">
                                 <span x-text="formatNumber(sisterData.kpi?.sister_total_hsd || 0)"></span>
-                                <span class="text-sm font-semibold text-slate-500">L</span>
+                                <span class="text-sm font-semibold text-gray-500">L</span>
                             </p>
-                            <p class="mt-1 text-xs text-slate-500 truncate tabular-nums">
-                                Non-sister: <span class="font-semibold text-slate-700" x-text="formatNumber(sisterData.kpi?.non_sister_total_hsd || 0)"></span> L
+                            <p class="mt-1 text-xs text-gray-500 truncate tabular-nums">
+                                Non-sister: <span class="font-semibold text-gray-700" x-text="formatNumber(sisterData.kpi?.non_sister_total_hsd || 0)"></span> L
                             </p>
                         </div>
 
-                        <div class="rounded-lg border border-gray-200 border-l-4 border-l-emerald-600 bg-emerald-50/40 p-4 flex flex-col justify-between">
+                        <div class="rounded-lg border border-gray-200 border-l-4 border-l-slate-400 bg-white p-4 flex flex-col justify-between">
                             <div>
-                                <p class="text-xs font-medium text-emerald-800">Sorotan Tipe Sister</p>
+                                <p class="text-xs font-medium text-gray-500">Sorotan Tipe Sister</p>
                                 <template x-if="sisterData.kpi?.best_lnm_type">
                                     <div class="mt-1 flex items-center justify-between gap-2">
-                                        <span class="text-xs text-slate-600">L/NM Terbaik:</span>
+                                        <span class="text-xs text-gray-500">L/NM Terbaik:</span>
                                         <button type="button"
                                                 @click="selectSisterType(sisterData.kpi.best_lnm_type.id)"
-                                                class="text-xs font-semibold text-emerald-700 hover:underline tabular-nums">
+                                                class="text-xs font-semibold text-gray-900 hover:text-brand-700 hover:underline tabular-nums">
                                             <span x-text="sisterData.kpi.best_lnm_type.name"></span>
                                             (<span x-text="formatNumber(sisterData.kpi.best_lnm_type.avg_l_nm)"></span> L/NM)
                                         </button>
                                     </div>
                                 </template>
                                 <template x-if="!sisterData.kpi?.best_lnm_type">
-                                    <p class="mt-1 text-xs text-slate-500">Belum ada data L/NM bulan ini</p>
+                                    <p class="mt-1 text-xs text-gray-500">Belum ada data L/NM bulan ini</p>
                                 </template>
                             </div>
                             <template x-if="sisterData.kpi?.highest_mfo_type">
-                                <div class="mt-2 pt-2 border-t border-emerald-200/70 flex items-center justify-between gap-2">
-                                    <span class="text-xs text-slate-600">Avg MFO Tertinggi:</span>
+                                <div class="mt-2 pt-2 border-t border-gray-100 flex items-center justify-between gap-2">
+                                    <span class="text-xs text-gray-500">Avg MFO Tertinggi:</span>
                                     <button type="button"
                                             @click="selectSisterType(sisterData.kpi.highest_mfo_type.id)"
-                                            class="text-xs font-semibold text-amber-700 hover:underline tabular-nums">
+                                            class="text-xs font-semibold text-gray-900 hover:text-brand-700 hover:underline tabular-nums">
                                         <span x-text="sisterData.kpi.highest_mfo_type.name"></span>
                                         (<span x-text="formatNumber(sisterData.kpi.highest_mfo_type.avg_mfo)"></span> L/kapal)
                                     </button>
@@ -90,7 +90,7 @@
                                 <template x-if="selectedSisterType">
                                     <div class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs"
                                          :class="selectedSisterType.is_non_sister
-                                             ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                             ? 'border-gray-300 bg-gray-100 text-gray-800'
                                              : 'border-brand-200 bg-brand-50 text-brand-800'">
                                         <span class="font-semibold" x-text="selectedSisterType.name"></span>
                                         <span class="text-[11px] opacity-80" x-text="'(' + selectedSisterType.vessel_count + ' kapal)'"></span>
@@ -165,29 +165,24 @@
                                 <template x-for="sType in getFilteredSisterCards()" :key="sType.id">
                                     <div @click="selectSisterType(sType.id)"
                                          :class="selectedSisterTypeId === sType.id
-                                             ? (sType.is_non_sister
-                                                 ? 'border-amber-500 ring-1 ring-amber-200 bg-amber-50/30'
-                                                 : 'border-brand-600 ring-1 ring-brand-200 bg-brand-50/30')
-                                             : (sType.is_non_sister
-                                                 ? 'border-amber-200 hover:border-amber-400'
-                                                 : 'border-gray-200 hover:border-brand-300')"
+                                             ? 'border-brand-600 ring-1 ring-brand-200 bg-brand-50/20'
+                                             : 'border-gray-200 hover:border-gray-300'"
                                          class="flex flex-col rounded-md bg-white border transition-all duration-150 overflow-hidden cursor-pointer select-none">
                                         <!-- Compact Card Header -->
                                         <div class="px-2 py-1.5 border-b flex items-center justify-between gap-1.5"
-                                             :class="sType.is_non_sister
-                                                 ? (selectedSisterTypeId === sType.id ? 'bg-amber-100/80 border-amber-300' : 'bg-amber-50/70 border-amber-200')
-                                                 : (selectedSisterTypeId === sType.id ? 'bg-brand-50 border-brand-200' : 'bg-gray-50 border-gray-200')">
+                                             :class="selectedSisterTypeId === sType.id
+                                                 ? 'bg-brand-50 border-brand-200'
+                                                 : (sType.is_non_sister ? 'bg-gray-100 border-gray-200' : 'bg-gray-50 border-gray-200')">
                                             <div class="flex items-center gap-1.5 min-w-0">
                                                 <h4 class="font-semibold text-xs truncate"
-                                                    :class="sType.is_non_sister ? 'text-amber-900' : (selectedSisterTypeId === sType.id ? 'text-brand-900' : 'text-gray-800')"
+                                                    :class="selectedSisterTypeId === sType.id ? 'text-brand-900' : 'text-gray-800'"
                                                     x-text="sType.name"></h4>
                                                 <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold leading-4"
-                                                      :class="sType.is_non_sister ? 'bg-amber-200/70 text-amber-900' : 'bg-brand-100 text-brand-700'"
+                                                      :class="selectedSisterTypeId === sType.id ? 'bg-brand-100 text-brand-700' : 'bg-gray-200/80 text-gray-700'"
                                                       x-text="sType.vessel_count"></span>
                                             </div>
                                             <i x-show="selectedSisterTypeId === sType.id"
-                                               class="fas fa-check-circle text-xs shrink-0"
-                                               :class="sType.is_non_sister ? 'text-amber-600' : 'text-brand-600'"></i>
+                                               class="fas fa-check-circle text-xs shrink-0 text-brand-600"></i>
                                         </div>
 
                                         <!-- Compact Card Body: Hanya Kode Kapal dalam Kotak Biasa -->
@@ -226,62 +221,89 @@
                         <template x-if="selectedSisterType">
                             <div class="space-y-6">
                                 <!-- Info Bar Tipe Terpilih -->
-                                <div class="flex flex-col gap-4 rounded-lg bg-slate-50 border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
-                                    <div>
-                                        <div class="flex flex-wrap items-center gap-2">
-                                            <h4 class="text-base font-semibold text-slate-900" x-text="selectedSisterType.name"></h4>
-                                            <span x-show="selectedSisterType.is_non_sister"
-                                                  class="rounded bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200">
-                                                Kelompok Non-Sister
-                                            </span>
-                                            <span x-show="!selectedSisterType.is_non_sister"
-                                                  class="rounded bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-800 border border-brand-200">
-                                                Kelompok Sister Ship
-                                            </span>
-                                            <span class="text-xs text-slate-500">
-                                                &bull; <span class="font-semibold text-slate-700" x-text="selectedSisterType.active_vessel_count"></span> aktif dari
-                                                <span class="font-semibold text-slate-700" x-text="selectedSisterType.vessel_count"></span> kapal ({{ $reportMonthLabel }})
-                                            </span>
+                                <div class="rounded-lg bg-slate-50 border border-slate-200 p-4 space-y-3">
+                                    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                                        <div>
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <h4 class="text-base font-semibold text-slate-900" x-text="selectedSisterType.name"></h4>
+                                                <span x-show="selectedSisterType.is_non_sister"
+                                                      class="rounded bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-700 border border-gray-200">
+                                                    Kelompok Non-Sister
+                                                </span>
+                                                <span x-show="!selectedSisterType.is_non_sister"
+                                                      class="rounded bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-800 border border-brand-200">
+                                                    Kelompok Sister Ship
+                                                </span>
+                                                <span class="text-xs text-slate-500">
+                                                    &bull; <span class="font-semibold text-slate-700" x-text="selectedSisterType.active_vessel_count"></span> aktif dari
+                                                    <span class="font-semibold text-slate-700" x-text="selectedSisterType.vessel_count"></span> kapal ({{ $reportMonthLabel }})
+                                                </span>
+                                            </div>
+                                            <div class="mt-2 flex flex-wrap items-center gap-2">
+                                                <span class="text-xs font-medium text-slate-500">Anggota Kapal:</span>
+                                                <template x-for="v in selectedSisterType.vessels" :key="v.vessel_id">
+                                                    <div :class="v.has_data ? 'bg-white text-slate-800 border-slate-300' : 'bg-gray-100 text-gray-400 border-gray-200'"
+                                                         class="inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-semibold"
+                                                         :title="v.vessel_name + (v.has_data ? ' (Aktif)' : ' (Belum ada laporan bulan ini)')">
+                                                        <span class="h-1.5 w-1.5 rounded-full" :class="v.has_data ? 'bg-emerald-500' : 'bg-gray-300'"></span>
+                                                        <span x-text="v.vessel_id"></span>
+                                                        <span class="text-[11px] font-normal text-slate-500 hidden sm:inline" x-text="'(' + v.vessel_name + ')'"></span>
+                                                    </div>
+                                                </template>
+                                            </div>
                                         </div>
-                                        <div class="mt-2 flex flex-wrap items-center gap-2">
-                                            <span class="text-xs font-medium text-slate-500">Anggota Kapal:</span>
-                                            <template x-for="v in selectedSisterType.vessels" :key="v.vessel_id">
-                                                <div :class="v.has_data ? 'bg-white text-slate-800 border-slate-300' : 'bg-gray-100 text-gray-400 border-gray-200'"
-                                                     class="inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-semibold"
-                                                     :title="v.vessel_name + (v.has_data ? ' (Aktif)' : ' (Belum ada laporan bulan ini)')">
-                                                    <span class="h-1.5 w-1.5 rounded-full" :class="v.has_data ? 'bg-emerald-500' : 'bg-gray-300'"></span>
-                                                    <span x-text="v.vessel_id"></span>
-                                                    <span class="text-[11px] font-normal text-slate-500 hidden sm:inline" x-text="'(' + v.vessel_name + ')'"></span>
-                                                </div>
-                                            </template>
+
+                                        <!-- 4 Mini Benchmark Cards BBM Tipe Terpilih -->
+                                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
+                                            <div class="rounded-md bg-white border border-gray-200 px-3 py-2 text-right">
+                                                <p class="text-[11px] font-medium text-gray-500">Avg ME / hr</p>
+                                                <p class="text-xs font-bold text-gray-900 tabular-nums mt-0.5">
+                                                    <span x-text="formatNumber(selectedSisterType.averages?.avg_me_per_hour || 0)"></span> L/hr
+                                                </p>
+                                            </div>
+                                            <div class="rounded-md bg-white border border-gray-200 px-3 py-2 text-right">
+                                                <p class="text-[11px] font-medium text-gray-500">Avg ME / day</p>
+                                                <p class="text-xs font-bold text-gray-900 tabular-nums mt-0.5">
+                                                    <span x-text="formatNumber(selectedSisterType.averages?.avg_me_per_day || 0)"></span> L/day
+                                                </p>
+                                            </div>
+                                            <div class="rounded-md bg-white border border-gray-200 px-3 py-2 text-right">
+                                                <p class="text-[11px] font-medium text-gray-500">Avg AE / day</p>
+                                                <p class="text-xs font-bold text-gray-900 tabular-nums mt-0.5">
+                                                    <span x-text="formatNumber(selectedSisterType.averages?.avg_ae_per_day || 0)"></span> L/day
+                                                </p>
+                                            </div>
+                                            <div class="rounded-md bg-white border border-gray-200 px-3 py-2 text-right">
+                                                <p class="text-[11px] font-medium text-gray-500">Avg L/NM</p>
+                                                <p class="text-xs font-bold text-gray-900 tabular-nums mt-0.5">
+                                                    <span x-text="formatNumber(selectedSisterType.averages?.avg_l_nm || 0)"></span> L/NM
+                                                </p>
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <!-- 4 Mini Benchmark Cards Tipe Terpilih -->
-                                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
-                                        <div class="rounded-md bg-white border border-slate-200 px-3 py-2 text-right">
-                                            <p class="text-[11px] font-medium text-slate-500">Avg ME / hr</p>
-                                            <p class="text-xs font-bold text-blue-700 tabular-nums mt-0.5">
-                                                <span x-text="formatNumber(selectedSisterType.averages?.avg_me_per_hour || 0)"></span> L/hr
-                                            </p>
-                                        </div>
-                                        <div class="rounded-md bg-white border border-slate-200 px-3 py-2 text-right">
-                                            <p class="text-[11px] font-medium text-slate-500">Avg ME / day</p>
-                                            <p class="text-xs font-bold text-slate-800 tabular-nums mt-0.5">
-                                                <span x-text="formatNumber(selectedSisterType.averages?.avg_me_per_day || 0)"></span> L/day
-                                            </p>
-                                        </div>
-                                        <div class="rounded-md bg-white border border-slate-200 px-3 py-2 text-right">
-                                            <p class="text-[11px] font-medium text-slate-500">Avg AE / day</p>
-                                            <p class="text-xs font-bold text-emerald-700 tabular-nums mt-0.5">
-                                                <span x-text="formatNumber(selectedSisterType.averages?.avg_ae_per_day || 0)"></span> L/day
-                                            </p>
-                                        </div>
-                                        <div class="rounded-md bg-white border border-slate-200 px-3 py-2 text-right">
-                                            <p class="text-[11px] font-medium text-slate-500">Avg L/NM</p>
-                                            <p class="text-xs font-bold text-sky-700 tabular-nums mt-0.5">
-                                                <span x-text="formatNumber(selectedSisterType.averages?.avg_l_nm || 0)"></span> L/NM
-                                            </p>
+                                    <!-- 3 Mini Benchmark Cards Performa Mesin (Median At Sea) -->
+                                    <div class="flex flex-col gap-2 border-t border-gray-200 pt-3 sm:flex-row sm:items-center sm:justify-between">
+                                        <span class="text-[11px] font-medium text-gray-500">
+                                            Benchmark Performa Mesin (Rata-rata Median At Sea):
+                                        </span>
+                                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3 shrink-0">
+                                            <div class="rounded-md bg-white border border-gray-200 px-3 py-1.5 flex items-center justify-between gap-3">
+                                                <span class="text-[11px] font-medium text-gray-500"
+                                                      x-text="selectedSisterType.has_tc2 ? 'T/C 1 / 2 RPM' : 'T/C RPM'"></span>
+                                                <span class="text-xs font-bold text-gray-900 tabular-nums"
+                                                      x-text="formatSisterTcSummary(selectedSisterType.averages, selectedSisterType.has_tc2)"></span>
+                                            </div>
+                                            <div class="rounded-md bg-white border border-gray-200 px-3 py-1.5 flex items-center justify-between gap-3">
+                                                <span class="text-[11px] font-medium text-gray-500">Scav. Air Press</span>
+                                                <span class="text-xs font-bold text-gray-900 tabular-nums"
+                                                      x-text="selectedSisterType.averages?.scav_air_press !== null && selectedSisterType.averages?.scav_air_press !== undefined ? formatEngineMetric(selectedSisterType.averages.scav_air_press, 'scav_air_press') + ' bar' : '-'"></span>
+                                            </div>
+                                            <div class="rounded-md bg-white border border-gray-200 px-3 py-1.5 flex items-center justify-between gap-3">
+                                                <span class="text-[11px] font-medium text-gray-500">M/E Exh. Temp</span>
+                                                <span class="text-xs font-bold text-gray-900 tabular-nums"
+                                                      x-text="formatExhaustRange(selectedSisterType.averages?.exh_me_temp_min, selectedSisterType.averages?.exh_me_temp_max)"></span>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -292,29 +314,29 @@
                                     <div class="lg:col-span-5 flex flex-col gap-4">
                                         <!-- KPI Cards Total MFO & Total HSD per Tipe di Atas Bar Chart -->
                                         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                            <div class="rounded-lg border border-gray-200 border-l-4 border-l-amber-500 bg-amber-50/40 p-4">
-                                                <p class="text-xs font-medium text-amber-800">
+                                            <div class="rounded-lg border border-gray-200 border-l-4 border-l-amber-500 bg-white p-4">
+                                                <p class="text-xs font-medium text-gray-500">
                                                     Total MFO <span x-text="selectedSisterType.name"></span>
                                                 </p>
-                                                <p class="mt-1 text-xl font-bold tabular-nums text-slate-900">
+                                                <p class="mt-1 text-xl font-bold tabular-nums text-gray-900">
                                                     <span x-text="formatNumber(selectedSisterType.totals?.total_mfo || 0)"></span>
-                                                    <span class="text-sm font-semibold text-slate-500">L</span>
+                                                    <span class="text-sm font-semibold text-gray-500">L</span>
                                                 </p>
-                                                <p class="text-xs text-slate-500 mt-1 tabular-nums">
-                                                    Rata-rata/kapal: <span class="font-semibold text-slate-700" x-text="formatNumber(selectedSisterType.averages?.total_mfo || 0)"></span> L
+                                                <p class="text-xs text-gray-500 mt-1 tabular-nums">
+                                                    Rata-rata/kapal: <span class="font-semibold text-gray-700" x-text="formatNumber(selectedSisterType.averages?.total_mfo || 0)"></span> L
                                                 </p>
                                             </div>
 
-                                            <div class="rounded-lg border border-gray-200 border-l-4 border-l-sky-600 bg-sky-50/40 p-4">
-                                                <p class="text-xs font-medium text-sky-800">
+                                            <div class="rounded-lg border border-gray-200 border-l-4 border-l-sky-600 bg-white p-4">
+                                                <p class="text-xs font-medium text-gray-500">
                                                     Total HSD <span x-text="selectedSisterType.name"></span>
                                                 </p>
-                                                <p class="mt-1 text-xl font-bold tabular-nums text-slate-900">
+                                                <p class="mt-1 text-xl font-bold tabular-nums text-gray-900">
                                                     <span x-text="formatNumber(selectedSisterType.totals?.total_hsd || 0)"></span>
-                                                    <span class="text-sm font-semibold text-slate-500">L</span>
+                                                    <span class="text-sm font-semibold text-gray-500">L</span>
                                                 </p>
-                                                <p class="text-xs text-slate-500 mt-1 tabular-nums">
-                                                    Rata-rata/kapal: <span class="font-semibold text-slate-700" x-text="formatNumber(selectedSisterType.averages?.total_hsd || 0)"></span> L
+                                                <p class="text-xs text-gray-500 mt-1 tabular-nums">
+                                                    Rata-rata/kapal: <span class="font-semibold text-gray-700" x-text="formatNumber(selectedSisterType.averages?.total_hsd || 0)"></span> L
                                                 </p>
                                             </div>
                                         </div>
@@ -463,6 +485,33 @@
                                                         </template>
                                                     </div>
                                                 </div>
+
+                                                <!-- Dropdown Performa Mesin -->
+                                                <div class="relative">
+                                                    <button type="button"
+                                                            @click="sisterOpenMenu = (sisterOpenMenu === 'engine' ? null : 'engine')"
+                                                            :class="isSisterEngineActive()
+                                                                ? 'border-brand-600 bg-brand-600 text-white font-semibold'
+                                                                : 'border-gray-200 bg-white text-slate-700 hover:bg-gray-50 font-medium'"
+                                                            class="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors">
+                                                        <span x-text="isSisterEngineActive() ? getMetricLabel(sisterDetailMetric) : 'Performa Mesin'"></span>
+                                                        <i class="fas fa-chevron-down text-[10px] opacity-75"></i>
+                                                    </button>
+
+                                                    <div x-show="sisterOpenMenu === 'engine'" x-cloak x-transition.duration.100ms
+                                                         class="absolute right-0 z-30 mt-1 w-52 rounded-md border border-gray-200 bg-white py-1 shadow-sm">
+                                                        <div class="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Telemetri At Sea (Median)</div>
+                                                        <template x-for="opt in getAvailableSisterEngineMetrics()" :key="opt.key">
+                                                            <button type="button"
+                                                                    @click="setSisterDetailMetric(opt.key); sisterOpenMenu = null"
+                                                                    :class="sisterDetailMetric === opt.key ? 'bg-brand-50 text-brand-700 font-semibold' : 'text-slate-700 hover:bg-gray-50'"
+                                                                    class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors">
+                                                                <span x-text="opt.label"></span>
+                                                                <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: opt.color }"></span>
+                                                            </button>
+                                                        </template>
+                                                    </div>
+                                                </div>
                                             </div>
                                         </div>
 
@@ -495,12 +544,20 @@
                                                         Perbandingan <span class="font-medium text-brand-700" x-text="getMetricLabel(sisterDetailMetric)"></span> terhadap rata-rata grup sister
                                                     </p>
                                                 </div>
-                                                <div class="flex items-center gap-3 text-xs">
+                                                <div x-show="!isNeutralDeviationMetric(sisterDetailMetric)" class="flex items-center gap-3 text-xs">
                                                     <span class="inline-flex items-center gap-1.5 text-gray-600">
                                                         <span class="h-2.5 w-2.5 rounded-sm bg-emerald-500"></span> &le; Rata-rata Grup
                                                     </span>
                                                     <span class="inline-flex items-center gap-1.5 text-gray-600">
                                                         <span class="h-2.5 w-2.5 rounded-sm bg-rose-500"></span> &gt; Rata-rata Grup
+                                                    </span>
+                                                </div>
+                                                <div x-show="isNeutralDeviationMetric(sisterDetailMetric)" x-cloak class="flex items-center gap-3 text-xs">
+                                                    <span class="inline-flex items-center gap-1.5 text-gray-600">
+                                                        <span class="h-2.5 w-2.5 rounded-sm bg-sky-600"></span> Median At Sea
+                                                    </span>
+                                                    <span class="inline-flex items-center gap-1.5 text-gray-600">
+                                                        <span class="w-4 border-t-2 border-dashed border-slate-700"></span> Rata-rata Grup
                                                     </span>
                                                 </div>
                                             </div>
@@ -542,7 +599,7 @@
                                                         </thead>
                                                         <tbody class="divide-y divide-gray-50 text-gray-700">
                                                             <tr @click="selectSisterMfoProp('boiler_mfo')"
-                                                                :class="sisterSelectedMfoProp === 'boiler_mfo' ? 'bg-amber-50 font-semibold' : 'hover:bg-gray-50'"
+                                                                :class="sisterSelectedMfoProp === 'boiler_mfo' ? 'bg-gray-100 font-semibold' : 'hover:bg-gray-50'"
                                                                 class="cursor-pointer transition-colors">
                                                                 <td class="py-1.5 px-1.5 flex items-center gap-1.5">
                                                                     <span class="h-2.5 w-2.5 rounded-full bg-[#F59E0B] shrink-0"></span>
@@ -551,11 +608,11 @@
                                                                 <td class="py-1.5 px-1.5 text-right font-semibold tabular-nums">
                                                                     <span x-text="formatNumber(selectedSisterType.mfo_breakdown?.boiler || 0)"></span> L
                                                                 </td>
-                                                                <td class="py-1.5 px-1.5 text-right font-bold text-amber-600 tabular-nums"
+                                                                <td class="py-1.5 px-1.5 text-right font-semibold text-gray-700 tabular-nums"
                                                                     x-text="getPercentage(selectedSisterType.mfo_breakdown?.boiler || 0, selectedSisterType.totals?.total_mfo || 0)"></td>
                                                             </tr>
                                                             <tr @click="selectSisterMfoProp('me_mfo')"
-                                                                :class="sisterSelectedMfoProp === 'me_mfo' ? 'bg-blue-50 font-semibold' : 'hover:bg-gray-50'"
+                                                                :class="sisterSelectedMfoProp === 'me_mfo' ? 'bg-gray-100 font-semibold' : 'hover:bg-gray-50'"
                                                                 class="cursor-pointer transition-colors">
                                                                 <td class="py-1.5 px-1.5 flex items-center gap-1.5">
                                                                     <span class="h-2.5 w-2.5 rounded-full bg-[#2563EB] shrink-0"></span>
@@ -564,11 +621,11 @@
                                                                 <td class="py-1.5 px-1.5 text-right font-semibold tabular-nums">
                                                                     <span x-text="formatNumber(selectedSisterType.mfo_breakdown?.me || 0)"></span> L
                                                                 </td>
-                                                                <td class="py-1.5 px-1.5 text-right font-bold text-amber-600 tabular-nums"
+                                                                <td class="py-1.5 px-1.5 text-right font-semibold text-gray-700 tabular-nums"
                                                                     x-text="getPercentage(selectedSisterType.mfo_breakdown?.me || 0, selectedSisterType.totals?.total_mfo || 0)"></td>
                                                             </tr>
                                                             <tr @click="selectSisterMfoProp('ae_mfo')"
-                                                                :class="sisterSelectedMfoProp === 'ae_mfo' ? 'bg-emerald-50 font-semibold' : 'hover:bg-gray-50'"
+                                                                :class="sisterSelectedMfoProp === 'ae_mfo' ? 'bg-gray-100 font-semibold' : 'hover:bg-gray-50'"
                                                                 class="cursor-pointer transition-colors">
                                                                 <td class="py-1.5 px-1.5 flex items-center gap-1.5">
                                                                     <span class="h-2.5 w-2.5 rounded-full bg-[#10B981] shrink-0"></span>
@@ -577,7 +634,7 @@
                                                                 <td class="py-1.5 px-1.5 text-right font-semibold tabular-nums">
                                                                     <span x-text="formatNumber(selectedSisterType.mfo_breakdown?.ae || 0)"></span> L
                                                                 </td>
-                                                                <td class="py-1.5 px-1.5 text-right font-bold text-amber-600 tabular-nums"
+                                                                <td class="py-1.5 px-1.5 text-right font-semibold text-gray-700 tabular-nums"
                                                                     x-text="getPercentage(selectedSisterType.mfo_breakdown?.ae || 0, selectedSisterType.totals?.total_mfo || 0)"></td>
                                                             </tr>
                                                         </tbody>
@@ -617,7 +674,7 @@
                                                     </thead>
                                                     <tbody class="divide-y divide-gray-50 text-gray-700">
                                                         <template x-for="v in selectedSisterType.vessels" :key="'mfo-prop-' + v.vessel_id">
-                                                            <tr class="hover:bg-amber-50/20 transition-colors">
+                                                            <tr class="hover:bg-gray-50 transition-colors">
                                                                 <td class="py-1.5 flex items-center gap-1.5 whitespace-nowrap">
                                                                     <span class="h-2 w-2 rounded-full shrink-0"
                                                                           :style="'background-color: ' + getPropComponentConfig(sisterSelectedMfoProp).color"></span>
@@ -627,7 +684,7 @@
                                                                 <td class="py-1.5 text-right font-semibold text-gray-900 tabular-nums whitespace-nowrap">
                                                                     <span x-text="formatNumber(v.metrics?.[sisterSelectedMfoProp] || 0)"></span> L
                                                                 </td>
-                                                                <td class="py-1.5 text-right font-bold text-amber-600 tabular-nums whitespace-nowrap"
+                                                                <td class="py-1.5 text-right font-semibold text-gray-700 tabular-nums whitespace-nowrap"
                                                                     x-text="getPercentage(v.metrics?.[sisterSelectedMfoProp] || 0, getSisterPropTotal(sisterSelectedMfoProp))"></td>
                                                             </tr>
                                                         </template>
@@ -664,7 +721,7 @@
                                                         </thead>
                                                         <tbody class="divide-y divide-gray-50 text-gray-700">
                                                             <tr @click="selectSisterHsdProp('boiler_hsd')"
-                                                                :class="sisterSelectedHsdProp === 'boiler_hsd' ? 'bg-orange-50 font-semibold' : 'hover:bg-gray-50'"
+                                                                :class="sisterSelectedHsdProp === 'boiler_hsd' ? 'bg-gray-100 font-semibold' : 'hover:bg-gray-50'"
                                                                 class="cursor-pointer transition-colors">
                                                                 <td class="py-1.5 px-1.5 flex items-center gap-1.5">
                                                                     <span class="h-2.5 w-2.5 rounded-full bg-[#EA580C] shrink-0"></span>
@@ -673,11 +730,11 @@
                                                                 <td class="py-1.5 px-1.5 text-right font-semibold tabular-nums">
                                                                     <span x-text="formatNumber(selectedSisterType.hsd_breakdown?.boiler || 0)"></span> L
                                                                 </td>
-                                                                <td class="py-1.5 px-1.5 text-right font-bold text-sky-700 tabular-nums"
+                                                                <td class="py-1.5 px-1.5 text-right font-semibold text-gray-700 tabular-nums"
                                                                     x-text="getPercentage(selectedSisterType.hsd_breakdown?.boiler || 0, selectedSisterType.totals?.total_hsd || 0)"></td>
                                                             </tr>
                                                             <tr @click="selectSisterHsdProp('me_hsd')"
-                                                                :class="sisterSelectedHsdProp === 'me_hsd' ? 'bg-sky-50 font-semibold' : 'hover:bg-gray-50'"
+                                                                :class="sisterSelectedHsdProp === 'me_hsd' ? 'bg-gray-100 font-semibold' : 'hover:bg-gray-50'"
                                                                 class="cursor-pointer transition-colors">
                                                                 <td class="py-1.5 px-1.5 flex items-center gap-1.5">
                                                                     <span class="h-2.5 w-2.5 rounded-full bg-[#2563EB] shrink-0"></span>
@@ -686,11 +743,11 @@
                                                                 <td class="py-1.5 px-1.5 text-right font-semibold tabular-nums">
                                                                     <span x-text="formatNumber(selectedSisterType.hsd_breakdown?.me || 0)"></span> L
                                                                 </td>
-                                                                <td class="py-1.5 px-1.5 text-right font-bold text-sky-700 tabular-nums"
+                                                                <td class="py-1.5 px-1.5 text-right font-semibold text-gray-700 tabular-nums"
                                                                     x-text="getPercentage(selectedSisterType.hsd_breakdown?.me || 0, selectedSisterType.totals?.total_hsd || 0)"></td>
                                                             </tr>
                                                             <tr @click="selectSisterHsdProp('ae_hsd')"
-                                                                :class="sisterSelectedHsdProp === 'ae_hsd' ? 'bg-emerald-50 font-semibold' : 'hover:bg-gray-50'"
+                                                                :class="sisterSelectedHsdProp === 'ae_hsd' ? 'bg-gray-100 font-semibold' : 'hover:bg-gray-50'"
                                                                 class="cursor-pointer transition-colors">
                                                                 <td class="py-1.5 px-1.5 flex items-center gap-1.5">
                                                                     <span class="h-2.5 w-2.5 rounded-full bg-[#10B981] shrink-0"></span>
@@ -699,11 +756,11 @@
                                                                 <td class="py-1.5 px-1.5 text-right font-semibold tabular-nums">
                                                                     <span x-text="formatNumber(selectedSisterType.hsd_breakdown?.ae || 0)"></span> L
                                                                 </td>
-                                                                <td class="py-1.5 px-1.5 text-right font-bold text-sky-700 tabular-nums"
+                                                                <td class="py-1.5 px-1.5 text-right font-semibold text-gray-700 tabular-nums"
                                                                     x-text="getPercentage(selectedSisterType.hsd_breakdown?.ae || 0, selectedSisterType.totals?.total_hsd || 0)"></td>
                                                             </tr>
                                                             <tr @click="selectSisterHsdProp('genset_consum_hsd')"
-                                                                :class="sisterSelectedHsdProp === 'genset_consum_hsd' ? 'bg-purple-50 font-semibold' : 'hover:bg-gray-50'"
+                                                                :class="sisterSelectedHsdProp === 'genset_consum_hsd' ? 'bg-gray-100 font-semibold' : 'hover:bg-gray-50'"
                                                                 class="cursor-pointer transition-colors">
                                                                 <td class="py-1.5 px-1.5 flex items-center gap-1.5">
                                                                     <span class="h-2.5 w-2.5 rounded-full bg-[#7C3AED] shrink-0"></span>
@@ -712,7 +769,7 @@
                                                                 <td class="py-1.5 px-1.5 text-right font-semibold tabular-nums">
                                                                     <span x-text="formatNumber(selectedSisterType.hsd_breakdown?.genset || 0)"></span> L
                                                                 </td>
-                                                                <td class="py-1.5 px-1.5 text-right font-bold text-sky-700 tabular-nums"
+                                                                <td class="py-1.5 px-1.5 text-right font-semibold text-gray-700 tabular-nums"
                                                                     x-text="getPercentage(selectedSisterType.hsd_breakdown?.genset || 0, selectedSisterType.totals?.total_hsd || 0)"></td>
                                                             </tr>
                                                         </tbody>
@@ -752,7 +809,7 @@
                                                     </thead>
                                                     <tbody class="divide-y divide-gray-50 text-gray-700">
                                                         <template x-for="v in selectedSisterType.vessels" :key="'hsd-prop-' + v.vessel_id">
-                                                            <tr class="hover:bg-sky-50/30 transition-colors">
+                                                            <tr class="hover:bg-gray-50 transition-colors">
                                                                 <td class="py-1.5 flex items-center gap-1.5 whitespace-nowrap">
                                                                     <span class="h-2 w-2 rounded-full shrink-0"
                                                                           :style="'background-color: ' + getPropComponentConfig(sisterSelectedHsdProp).color"></span>
@@ -762,7 +819,7 @@
                                                                 <td class="py-1.5 text-right font-semibold text-gray-900 tabular-nums whitespace-nowrap">
                                                                     <span x-text="formatNumber(v.metrics?.[sisterSelectedHsdProp] || 0)"></span> L
                                                                 </td>
-                                                                <td class="py-1.5 text-right font-bold text-sky-700 tabular-nums whitespace-nowrap"
+                                                                <td class="py-1.5 text-right font-semibold text-gray-700 tabular-nums whitespace-nowrap"
                                                                     x-text="getPercentage(v.metrics?.[sisterSelectedHsdProp] || 0, getSisterPropTotal(sisterSelectedHsdProp))"></td>
                                                             </tr>
                                                         </template>
@@ -773,11 +830,82 @@
                                     </div>
                                 </div>
 
+                                <!-- 3C. PERFORMA MESIN UTAMA & TURBOCHARGER (T/C RPM, SCAVENGE AIR PRESSURE, M/E EXHAUST TEMP) -->
+                                <div class="space-y-3 pt-1">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <h4 class="text-sm font-semibold text-gray-900">
+                                                Performa Mesin Utama &amp; Turbocharger — <span x-text="selectedSisterType.name"></span> ({{ $reportMonthLabel }})
+                                            </h4>
+                                            <p class="mt-0.5 text-xs text-gray-500">
+                                                Komparasi median laporan harian At Sea antar-kapal terhadap rata-rata grup sister (garis putus-putus).
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                                        <!-- Card 1: T/C RPM -->
+                                        <div class="flex flex-col justify-between rounded-lg border border-gray-200 bg-white p-4">
+                                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2">
+                                                <h5 class="text-sm font-semibold text-gray-900">T/C RPM</h5>
+                                                <div class="flex items-center gap-2.5 text-[11px] text-gray-500">
+                                                    <span class="inline-flex items-center gap-1">
+                                                        <span class="h-2 w-2 rounded-full bg-[#0284C7]"></span>
+                                                        <span x-text="selectedSisterType.has_tc2 ? 'T/C 1' : 'T/C RPM'"></span>
+                                                    </span>
+                                                    <span x-show="selectedSisterType.has_tc2" x-cloak class="inline-flex items-center gap-1">
+                                                        <span class="h-2 w-2 rounded-full bg-[#94A3B8]"></span> T/C 2
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div class="relative mt-3 h-48 w-full" x-show="hasSisterEngineMetricData('tc')">
+                                                <canvas id="sisterTypeTcRpmChart"></canvas>
+                                            </div>
+                                            <div x-show="!hasSisterEngineMetricData('tc')" x-cloak
+                                                 class="mt-3 flex h-48 items-center justify-center rounded-md border border-dashed border-gray-200 bg-gray-50/70 px-4 text-center text-xs text-gray-500">
+                                                Belum ada data T/C RPM pada laporan At Sea bulan ini.
+                                            </div>
+                                        </div>
+
+                                        <!-- Card 2: Scavenge Air Pressure -->
+                                        <div class="flex flex-col justify-between rounded-lg border border-gray-200 bg-white p-4">
+                                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2">
+                                                <h5 class="text-sm font-semibold text-gray-900">Scavenge Air Pressure</h5>
+                                                <span class="text-[11px] font-medium text-gray-500 tabular-nums"
+                                                      x-text="selectedSisterType.averages?.scav_air_press !== null && selectedSisterType.averages?.scav_air_press !== undefined ? 'Avg ' + formatEngineMetric(selectedSisterType.averages.scav_air_press, 'scav_air_press') + ' bar' : 'bar'"></span>
+                                            </div>
+                                            <div class="relative mt-3 h-48 w-full" x-show="hasSisterEngineMetricData('scav_air_press')">
+                                                <canvas id="sisterTypeScavPressChart"></canvas>
+                                            </div>
+                                            <div x-show="!hasSisterEngineMetricData('scav_air_press')" x-cloak
+                                                 class="mt-3 flex h-48 items-center justify-center rounded-md border border-dashed border-gray-200 bg-gray-50/70 px-4 text-center text-xs text-gray-500">
+                                                Belum ada data Scavenge Air Pressure pada laporan At Sea bulan ini.
+                                            </div>
+                                        </div>
+
+                                        <!-- Card 3: M/E Exhaust Temp (Min-Max) -->
+                                        <div class="flex flex-col justify-between rounded-lg border border-gray-200 bg-white p-4">
+                                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2">
+                                                <h5 class="text-sm font-semibold text-gray-900">M/E Exhaust Temp</h5>
+                                                <span class="text-[11px] font-medium text-gray-500 tabular-nums"
+                                                      x-text="selectedSisterType.averages?.exh_me_temp_max !== null && selectedSisterType.averages?.exh_me_temp_max !== undefined ? 'Avg Max ' + formatEngineMetric(selectedSisterType.averages.exh_me_temp_max, 'exh_me_temp_max') + ' °C' : 'Min–Max °C'"></span>
+                                            </div>
+                                            <div class="relative mt-3 h-48 w-full" x-show="hasSisterEngineMetricData('exh_me_temp_max')">
+                                                <canvas id="sisterTypeExhaustTempChart"></canvas>
+                                            </div>
+                                            <div x-show="!hasSisterEngineMetricData('exh_me_temp_max')" x-cloak
+                                                 class="mt-3 flex h-48 items-center justify-center rounded-md border border-dashed border-gray-200 bg-gray-50/70 px-4 text-center text-xs text-gray-500">
+                                                Belum ada data M/E Exhaust Temp pada laporan At Sea bulan ini.
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <!-- 4. TABEL KOMPARASI METRIK & DEVIASI ANTAR-KAPAL DALAM TIPE SISTER -->
                                 <div class="pt-2">
                                     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                                         <div>
-                                            <h4 class="text-sm font-semibold text-gray-900">
+                                            <h4 id="sister-comparison-table-heading" class="text-sm font-semibold text-gray-900">
                                                 Tabel Komparasi Metrik &amp; Indikator Deviasi — <span x-text="selectedSisterType.name"></span> ({{ $reportMonthLabel }})
                                             </h4>
                                             <p class="mt-1 text-xs text-gray-500">
@@ -786,31 +914,42 @@
                                         </div>
                                     </div>
 
-                                    <div class="overflow-x-auto rounded-lg border border-gray-200">
+                                    <div tabindex="0"
+                                         role="region"
+                                         aria-labelledby="sister-comparison-table-heading"
+                                         class="overflow-x-auto rounded-lg border border-gray-200">
                                         <table class="min-w-full divide-y divide-gray-200 text-xs">
                                             <thead class="bg-gray-50 text-[11px] font-semibold uppercase tracking-wider text-gray-600">
                                                 <tr>
-                                                    <th scope="col" class="px-3 py-3 text-left whitespace-nowrap">Kapal</th>
+                                                    <th scope="col" class="sticky left-0 z-10 bg-gray-50 px-3 py-3 text-left whitespace-nowrap border-r border-gray-200">Kapal</th>
                                                     <th scope="col" class="px-3 py-3 text-right whitespace-nowrap">Hari Aktif</th>
-                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap bg-slate-100/70 text-slate-800">Eff. Steam (Jam)</th>
-                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap bg-slate-100/70 text-slate-800">Jarak (NM)</th>
-                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap bg-amber-50/70 text-amber-900">Total MFO (L)</th>
-                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap bg-sky-50/70 text-sky-900">Total HSD (L)</th>
+                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap">Eff. Steam (Jam)</th>
+                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap">Jarak (NM)</th>
+                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap">Total MFO (L)</th>
+                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap">Total HSD (L)</th>
                                                     <th scope="col" class="px-3 py-3 text-right whitespace-nowrap">ME MFO</th>
                                                     <th scope="col" class="px-3 py-3 text-right whitespace-nowrap">ME HSD</th>
                                                     <th scope="col" class="px-3 py-3 text-right whitespace-nowrap">AE MFO</th>
                                                     <th scope="col" class="px-3 py-3 text-right whitespace-nowrap">AE HSD</th>
-                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap bg-slate-100/70 text-slate-800">Avg ME (L/Jam)</th>
-                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap bg-emerald-50/70 text-emerald-900">Avg AE (L/Hari)</th>
-                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap bg-sky-50/70 text-sky-900">Avg L/NM</th>
+                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap">Avg ME (L/Jam)</th>
+                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap">Avg AE (L/Hari)</th>
+                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap">Avg L/NM</th>
+                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap"
+                                                        x-text="selectedSisterType.has_tc2 ? 'T/C 1 (RPM)' : 'T/C RPM'"></th>
+                                                    <th scope="col" x-show="selectedSisterType.has_tc2" x-cloak
+                                                        class="px-3 py-3 text-right whitespace-nowrap">T/C 2 (RPM)</th>
+                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap">Scav. Press (bar)</th>
+                                                    <th scope="col" class="px-3 py-3 text-right whitespace-nowrap">M/E Exh. Temp (°C)</th>
                                                 </tr>
                                             </thead>
                                             <tbody class="divide-y divide-gray-200 bg-white text-gray-700">
                                                 <template x-for="vessel in selectedSisterType.vessels" :key="vessel.vessel_id">
-                                                    <tr class="hover:bg-brand-50/40 transition-colors cursor-pointer"
+                                                    <tr class="group hover:bg-gray-50 transition-colors cursor-pointer"
                                                         :class="!vessel.has_data ? 'opacity-60 bg-gray-50/50' : ''"
                                                         @click="openDailyModal(vessel.vessel_id)">
-                                                        <td class="px-3 py-2.5 whitespace-nowrap">
+                                                        <th scope="row"
+                                                            class="sticky left-0 z-10 px-3 py-2.5 text-left font-normal whitespace-nowrap border-r border-gray-200 transition-colors"
+                                                            :class="!vessel.has_data ? 'bg-gray-50 group-hover:bg-gray-100' : 'bg-white group-hover:bg-gray-50'">
                                                             <div class="flex items-center gap-2">
                                                                 <span class="h-2 w-2 rounded-full shrink-0"
                                                                       :class="vessel.has_data ? 'bg-emerald-500' : 'bg-gray-300'"></span>
@@ -819,18 +958,18 @@
                                                                     <div class="text-[11px] text-gray-500" x-text="vessel.vessel_name"></div>
                                                                 </div>
                                                             </div>
-                                                        </td>
+                                                        </th>
                                                         <td class="px-3 py-2.5 text-right whitespace-nowrap font-medium tabular-nums">
                                                             <span x-text="vessel.metrics.total_days"></span> hr
                                                         </td>
-                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap font-medium tabular-nums bg-slate-50/50">
+                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap font-medium tabular-nums">
                                                             <span x-text="formatNumber(vessel.metrics.total_steam_time)"></span>
                                                         </td>
-                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap font-medium tabular-nums bg-slate-50/50">
+                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap font-medium tabular-nums">
                                                             <span x-text="formatNumber(vessel.metrics.total_steam_dist)"></span>
                                                         </td>
                                                         <!-- Total MFO + Deviasi -->
-                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap bg-amber-50/20">
+                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap">
                                                             <div class="font-bold text-gray-900 tabular-nums" x-text="formatNumber(vessel.metrics.total_mfo)"></div>
                                                             <template x-if="vessel.deviations?.total_mfo !== null && vessel.deviations?.total_mfo !== undefined">
                                                                 <span class="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
@@ -839,7 +978,7 @@
                                                             </template>
                                                         </td>
                                                         <!-- Total HSD + Deviasi -->
-                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap bg-sky-50/20">
+                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap">
                                                             <div class="font-bold text-gray-900 tabular-nums" x-text="formatNumber(vessel.metrics.total_hsd)"></div>
                                                             <template x-if="vessel.deviations?.total_hsd !== null && vessel.deviations?.total_hsd !== undefined">
                                                                 <span class="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
@@ -852,8 +991,8 @@
                                                         <td class="px-3 py-2.5 text-right whitespace-nowrap tabular-nums" x-text="formatNumber(vessel.metrics.ae_mfo)"></td>
                                                         <td class="px-3 py-2.5 text-right whitespace-nowrap tabular-nums" x-text="formatNumber(vessel.metrics.ae_hsd)"></td>
                                                         <!-- Avg ME L/Jam + Deviasi -->
-                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap bg-slate-50/50">
-                                                            <div class="font-bold text-slate-900 tabular-nums" x-text="formatNumber(vessel.metrics.avg_me_per_hour)"></div>
+                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                                                            <div class="font-bold text-gray-900 tabular-nums" x-text="formatNumber(vessel.metrics.avg_me_per_hour)"></div>
                                                             <template x-if="vessel.deviations?.avg_me_per_hour !== null && vessel.deviations?.avg_me_per_hour !== undefined">
                                                                 <span class="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
                                                                       :class="getDeviationBadgeClass(vessel.deviations.avg_me_per_hour)"
@@ -861,8 +1000,8 @@
                                                             </template>
                                                         </td>
                                                         <!-- Avg AE L/Hari + Deviasi -->
-                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap bg-emerald-50/20">
-                                                            <div class="font-bold text-emerald-950 tabular-nums" x-text="formatNumber(vessel.metrics.avg_ae_per_day)"></div>
+                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                                                            <div class="font-bold text-gray-900 tabular-nums" x-text="formatNumber(vessel.metrics.avg_ae_per_day)"></div>
                                                             <template x-if="vessel.deviations?.avg_ae_per_day !== null && vessel.deviations?.avg_ae_per_day !== undefined">
                                                                 <span class="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
                                                                       :class="getDeviationBadgeClass(vessel.deviations.avg_ae_per_day)"
@@ -870,12 +1009,50 @@
                                                             </template>
                                                         </td>
                                                         <!-- Avg L/NM + Deviasi -->
-                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap bg-sky-50/20">
-                                                            <div class="font-bold text-sky-950 tabular-nums" x-text="formatNumber(vessel.metrics.avg_l_nm)"></div>
+                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                                                            <div class="font-bold text-gray-900 tabular-nums" x-text="formatNumber(vessel.metrics.avg_l_nm)"></div>
                                                             <template x-if="vessel.deviations?.avg_l_nm !== null && vessel.deviations?.avg_l_nm !== undefined">
                                                                 <span class="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
                                                                       :class="getDeviationBadgeClass(vessel.deviations.avg_l_nm)"
                                                                       x-text="formatDeviation(vessel.deviations.avg_l_nm)"></span>
+                                                            </template>
+                                                        </td>
+                                                        <!-- T/C 1 RPM + Deviasi (Netral) -->
+                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                                                            <div class="font-bold text-gray-900 tabular-nums" x-text="formatEngineMetric(vessel.metrics.tc1_rpm, 'tc1_rpm')"></div>
+                                                            <template x-if="vessel.deviations?.tc1_rpm !== null && vessel.deviations?.tc1_rpm !== undefined">
+                                                                <span class="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
+                                                                      :class="getDeviationBadgeClass(vessel.deviations.tc1_rpm, 'tc1_rpm')"
+                                                                      x-text="formatDeviation(vessel.deviations.tc1_rpm)"></span>
+                                                            </template>
+                                                        </td>
+                                                        <!-- T/C 2 RPM (Kondisional) + Deviasi (Netral) -->
+                                                        <td x-show="selectedSisterType.has_tc2" x-cloak
+                                                            class="px-3 py-2.5 text-right whitespace-nowrap">
+                                                            <div class="font-bold text-gray-900 tabular-nums" x-text="formatEngineMetric(vessel.metrics.tc2_rpm, 'tc2_rpm')"></div>
+                                                            <template x-if="vessel.deviations?.tc2_rpm !== null && vessel.deviations?.tc2_rpm !== undefined">
+                                                                <span class="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
+                                                                      :class="getDeviationBadgeClass(vessel.deviations.tc2_rpm, 'tc2_rpm')"
+                                                                      x-text="formatDeviation(vessel.deviations.tc2_rpm)"></span>
+                                                            </template>
+                                                        </td>
+                                                        <!-- Scavenge Air Pressure + Deviasi (Netral) -->
+                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                                                            <div class="font-bold text-gray-900 tabular-nums" x-text="formatEngineMetric(vessel.metrics.scav_air_press, 'scav_air_press')"></div>
+                                                            <template x-if="vessel.deviations?.scav_air_press !== null && vessel.deviations?.scav_air_press !== undefined">
+                                                                <span class="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
+                                                                      :class="getDeviationBadgeClass(vessel.deviations.scav_air_press, 'scav_air_press')"
+                                                                      x-text="formatDeviation(vessel.deviations.scav_air_press)"></span>
+                                                            </template>
+                                                        </td>
+                                                        <!-- M/E Exhaust Temp (Max + Rentang Min-Max) + Deviasi -->
+                                                        <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                                                            <div class="font-bold text-gray-900 tabular-nums"
+                                                                 x-text="formatExhaustRange(vessel.metrics.exh_me_temp_min, vessel.metrics.exh_me_temp_max)"></div>
+                                                            <template x-if="vessel.deviations?.exh_me_temp_max !== null && vessel.deviations?.exh_me_temp_max !== undefined">
+                                                                <span class="inline-block rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums"
+                                                                      :class="getDeviationBadgeClass(vessel.deviations.exh_me_temp_max, 'exh_me_temp_max')"
+                                                                      x-text="formatDeviation(vessel.deviations.exh_me_temp_max)"></span>
                                                             </template>
                                                         </td>
                                                     </tr>
@@ -883,14 +1060,14 @@
                                             </tbody>
                                             <tfoot class="border-t-2 border-gray-200 text-xs">
                                                 <tr class="bg-gray-100 font-semibold text-gray-800">
-                                                    <th scope="row" class="px-3 py-2.5 text-left whitespace-nowrap">
+                                                    <th scope="row" class="sticky left-0 z-10 bg-gray-100 px-3 py-2.5 text-left whitespace-nowrap border-r border-gray-200">
                                                         Total Kelompok (<span x-text="selectedSisterType.name"></span>)
                                                     </th>
                                                     <td class="px-3 py-2.5 text-right tabular-nums" x-text="(selectedSisterType.totals?.total_days || 0) + ' hr'"></td>
                                                     <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.totals?.total_steam_time || 0)"></td>
                                                     <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.totals?.total_steam_dist || 0)"></td>
-                                                    <td class="px-3 py-2.5 text-right tabular-nums text-amber-900" x-text="formatNumber(selectedSisterType.totals?.total_mfo || 0)"></td>
-                                                    <td class="px-3 py-2.5 text-right tabular-nums text-sky-900" x-text="formatNumber(selectedSisterType.totals?.total_hsd || 0)"></td>
+                                                    <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.totals?.total_mfo || 0)"></td>
+                                                    <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.totals?.total_hsd || 0)"></td>
                                                     <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.totals?.me_mfo || 0)"></td>
                                                     <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.totals?.me_hsd || 0)"></td>
                                                     <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.totals?.ae_mfo || 0)"></td>
@@ -898,23 +1075,36 @@
                                                     <td class="px-3 py-2.5 text-right text-gray-400">-</td>
                                                     <td class="px-3 py-2.5 text-right text-gray-400">-</td>
                                                     <td class="px-3 py-2.5 text-right text-gray-400">-</td>
+                                                    <td class="px-3 py-2.5 text-right text-gray-400">-</td>
+                                                    <td x-show="selectedSisterType.has_tc2" x-cloak class="px-3 py-2.5 text-right text-gray-400">-</td>
+                                                    <td class="px-3 py-2.5 text-right text-gray-400">-</td>
+                                                    <td class="px-3 py-2.5 text-right text-gray-400">-</td>
                                                 </tr>
-                                                <tr class="bg-brand-50/60 font-bold text-slate-900">
-                                                    <th scope="row" class="px-3 py-2.5 text-left whitespace-nowrap">
+                                                <tr class="bg-brand-50/70 font-bold text-gray-900">
+                                                    <th scope="row" class="sticky left-0 z-10 bg-brand-50 px-3 py-2.5 text-left whitespace-nowrap border-r border-gray-200">
                                                         Rata-rata Benchmark Grup (per Kapal Aktif)
                                                     </th>
                                                     <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.averages?.total_days || 0) + ' hr'"></td>
                                                     <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.averages?.total_steam_time || 0)"></td>
                                                     <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.averages?.total_steam_dist || 0)"></td>
-                                                    <td class="px-3 py-2.5 text-right tabular-nums text-amber-800" x-text="formatNumber(selectedSisterType.averages?.total_mfo || 0)"></td>
-                                                    <td class="px-3 py-2.5 text-right tabular-nums text-sky-800" x-text="formatNumber(selectedSisterType.averages?.total_hsd || 0)"></td>
+                                                    <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.averages?.total_mfo || 0)"></td>
+                                                    <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.averages?.total_hsd || 0)"></td>
                                                     <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.averages?.me_mfo || 0)"></td>
                                                     <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.averages?.me_hsd || 0)"></td>
                                                     <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.averages?.ae_mfo || 0)"></td>
                                                     <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.averages?.ae_hsd || 0)"></td>
-                                                    <td class="px-3 py-2.5 text-right tabular-nums text-slate-900" x-text="formatNumber(selectedSisterType.averages?.avg_me_per_hour || 0) + ' L/hr'"></td>
-                                                    <td class="px-3 py-2.5 text-right tabular-nums text-emerald-900" x-text="formatNumber(selectedSisterType.averages?.avg_ae_per_day || 0) + ' L/day'"></td>
-                                                    <td class="px-3 py-2.5 text-right tabular-nums text-sky-900" x-text="formatNumber(selectedSisterType.averages?.avg_l_nm || 0) + ' L/NM'"></td>
+                                                    <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.averages?.avg_me_per_hour || 0) + ' L/hr'"></td>
+                                                    <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.averages?.avg_ae_per_day || 0) + ' L/day'"></td>
+                                                    <td class="px-3 py-2.5 text-right tabular-nums" x-text="formatNumber(selectedSisterType.averages?.avg_l_nm || 0) + ' L/NM'"></td>
+                                                    <td class="px-3 py-2.5 text-right tabular-nums"
+                                                        x-text="selectedSisterType.averages?.tc1_rpm !== null && selectedSisterType.averages?.tc1_rpm !== undefined ? formatEngineMetric(selectedSisterType.averages.tc1_rpm, 'tc1_rpm') + ' RPM' : '-'"></td>
+                                                    <td x-show="selectedSisterType.has_tc2" x-cloak
+                                                        class="px-3 py-2.5 text-right tabular-nums"
+                                                        x-text="selectedSisterType.averages?.tc2_rpm !== null && selectedSisterType.averages?.tc2_rpm !== undefined ? formatEngineMetric(selectedSisterType.averages.tc2_rpm, 'tc2_rpm') + ' RPM' : '-'"></td>
+                                                    <td class="px-3 py-2.5 text-right tabular-nums"
+                                                        x-text="selectedSisterType.averages?.scav_air_press !== null && selectedSisterType.averages?.scav_air_press !== undefined ? formatEngineMetric(selectedSisterType.averages.scav_air_press, 'scav_air_press') + ' bar' : '-'"></td>
+                                                    <td class="px-3 py-2.5 text-right tabular-nums"
+                                                        x-text="formatExhaustRange(selectedSisterType.averages?.exh_me_temp_min, selectedSisterType.averages?.exh_me_temp_max)"></td>
                                                 </tr>
                                             </tfoot>
                                         </table>

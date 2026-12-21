@@ -298,4 +298,185 @@ class DashboardSisterAnalysisTest extends TestCase
             0.01
         );
     }
+
+    public function test_sister_analysis_calculates_engine_telemetry_medians_outliers_deviations_and_ytd_series(): void
+    {
+        // Tipe 1 (Single-TC): AKA July 2026 (for YTD trend verification)
+        VesselConsumptionDaily::create([
+            'report_date' => '2026-07-15',
+            'vessel_id' => 'AKA',
+            'session_type' => 'sea',
+            'me_mfo' => 5000,
+            'steam_time' => 20,
+            'steam_dist' => 200,
+            'me_tc_rpm' => 12000,
+            'scav_air_press' => 1.20,
+            'exh_me_temp_unit_min_max' => '370/400',
+        ]);
+
+        // Tipe 1: AKA August 2026 (3 sea days incl. outliers + 1 port day that must be ignored)
+        VesselConsumptionDaily::create([
+            'report_date' => '2026-08-05',
+            'vessel_id' => 'AKA',
+            'session_type' => 'sea',
+            'me_mfo' => 5000,
+            'steam_time' => 20,
+            'steam_dist' => 200,
+            'me_tc_rpm' => 11800,
+            'scav_air_press' => 1.40,
+            'exh_me_temp_unit_min_max' => '380/410',
+        ]);
+
+        VesselConsumptionDaily::create([
+            'report_date' => '2026-08-06',
+            'vessel_id' => 'AKA',
+            'session_type' => 'sea',
+            'me_mfo' => 5000,
+            'steam_time' => 20,
+            'steam_dist' => 200,
+            'me_tc_rpm' => 12200,
+            'scav_air_press' => 1.60,
+            'exh_me_temp_unit_min_max' => '390-430',
+        ]);
+
+        VesselConsumptionDaily::create([
+            'report_date' => '2026-08-07',
+            'vessel_id' => 'AKA',
+            'session_type' => 'sea',
+            'me_mfo' => 5000,
+            'steam_time' => 20,
+            'steam_dist' => 200,
+            'me_tc_rpm' => 16104396,
+            'scav_air_press' => 14000,
+            'exh_me_temp_unit_min_max' => '400/450',
+        ]);
+
+        VesselConsumptionDaily::create([
+            'report_date' => '2026-08-08',
+            'vessel_id' => 'AKA',
+            'session_type' => 'port',
+            'ae_hsd' => 300,
+            'me_tc_rpm' => 9999,
+            'scav_air_press' => 5.00,
+            'exh_me_temp_unit_min_max' => '500/600',
+        ]);
+
+        // Tipe 1: DER August 2026 (single numeric exhaust temp)
+        VesselConsumptionDaily::create([
+            'report_date' => '2026-08-05',
+            'vessel_id' => 'DER',
+            'session_type' => 'sea',
+            'me_mfo' => 4000,
+            'steam_time' => 20,
+            'steam_dist' => 200,
+            'me_tc_rpm' => 10200,
+            'scav_air_press' => 1.00,
+            'exh_me_temp_unit_min_max' => '390',
+        ]);
+
+        // Tipe 2 (Twin-TC): ASN & ASR August 2026
+        VesselConsumptionDaily::create([
+            'report_date' => '2026-08-10',
+            'vessel_id' => 'ASN',
+            'session_type' => 'sea',
+            'me_mfo' => 5000,
+            'steam_time' => 20,
+            'steam_dist' => 200,
+            'me_tc_rpm' => 11600,
+            'me_tc_no2_rpm' => 11800,
+            'scav_air_press' => 0.50,
+            'exh_me_temp_unit_min_max' => '360/390',
+        ]);
+
+        VesselConsumptionDaily::create([
+            'report_date' => '2026-08-10',
+            'vessel_id' => 'ASR',
+            'session_type' => 'sea',
+            'me_mfo' => 5500,
+            'steam_time' => 20,
+            'steam_dist' => 200,
+            'me_tc_rpm' => 15800,
+            'me_tc_no2_rpm' => 15200,
+            'scav_air_press' => 0.60,
+            'exh_me_temp_unit_min_max' => '370/410',
+        ]);
+
+        $response = $this->actingAs($this->regularUser())
+            ->get(route('dashboard', [
+                'report_month' => '2026-08',
+                'tab' => 'sister',
+            ]));
+
+        $response->assertOk()
+            ->assertSee('Performa Mesin Utama &amp; Turbocharger', false)
+            ->assertSee('T/C RPM')
+            ->assertSee('Scavenge Air Pressure')
+            ->assertSee('M/E Exhaust Temp')
+            ->assertSee('id="sisterTypeTcRpmChart"', false)
+            ->assertSee('id="sisterTypeScavPressChart"', false)
+            ->assertSee('id="sisterTypeExhaustTempChart"', false);
+
+        $sisterData = $response->viewData('sisterAnalysisData');
+        $typesByName = collect($sisterData['types'])->keyBy('name');
+
+        // Verify Tipe 1 (Single-TC)
+        $tipe1 = $typesByName->get('Tipe 1');
+        $this->assertNotNull($tipe1);
+        $this->assertFalse($tipe1['has_tc2']);
+        $this->assertTrue($tipe1['has_engine_telemetry']);
+
+        $this->assertEqualsWithDelta(11200.0, $tipe1['averages']['tc1_rpm'], 0.01);
+        $this->assertNull($tipe1['averages']['tc2_rpm']);
+        $this->assertEqualsWithDelta(1.25, $tipe1['averages']['scav_air_press'], 0.001);
+        $this->assertEqualsWithDelta(390.0, $tipe1['averages']['exh_me_temp_min'], 0.01);
+        $this->assertEqualsWithDelta(410.0, $tipe1['averages']['exh_me_temp_max'], 0.01);
+
+        $tipe1Vessels = collect($tipe1['vessels'])->keyBy('vessel_id');
+
+        // AKA medians (resistant to 16M RPM typo, >10 bar typo, and port session)
+        $this->assertEqualsWithDelta(12200.0, $tipe1Vessels['AKA']['metrics']['tc1_rpm'], 0.01);
+        $this->assertNull($tipe1Vessels['AKA']['metrics']['tc2_rpm']);
+        $this->assertEqualsWithDelta(1.50, $tipe1Vessels['AKA']['metrics']['scav_air_press'], 0.001);
+        $this->assertEqualsWithDelta(390.0, $tipe1Vessels['AKA']['metrics']['exh_me_temp_min'], 0.01);
+        $this->assertEqualsWithDelta(430.0, $tipe1Vessels['AKA']['metrics']['exh_me_temp_max'], 0.01);
+        $this->assertEqualsWithDelta(40.0, $tipe1Vessels['AKA']['metrics']['exh_me_temp_spread'], 0.01);
+
+        // AKA deviations vs Tipe 1 benchmark
+        $this->assertEqualsWithDelta(8.9, $tipe1Vessels['AKA']['deviations']['tc1_rpm'], 0.1);
+        $this->assertEqualsWithDelta(20.0, $tipe1Vessels['AKA']['deviations']['scav_air_press'], 0.1);
+        $this->assertEqualsWithDelta(4.9, $tipe1Vessels['AKA']['deviations']['exh_me_temp_max'], 0.1);
+
+        // DER single-number exhaust temp
+        $this->assertEqualsWithDelta(10200.0, $tipe1Vessels['DER']['metrics']['tc1_rpm'], 0.01);
+        $this->assertEqualsWithDelta(390.0, $tipe1Vessels['DER']['metrics']['exh_me_temp_min'], 0.01);
+        $this->assertEqualsWithDelta(390.0, $tipe1Vessels['DER']['metrics']['exh_me_temp_max'], 0.01);
+        $this->assertEqualsWithDelta(0.0, $tipe1Vessels['DER']['metrics']['exh_me_temp_spread'], 0.01);
+
+        // FOR without telemetry -> nulls
+        $this->assertNull($tipe1Vessels['FOR']['metrics']['tc1_rpm']);
+        $this->assertNull($tipe1Vessels['FOR']['metrics']['scav_air_press']);
+        $this->assertNull($tipe1Vessels['FOR']['metrics']['exh_me_temp_max']);
+        $this->assertNull($tipe1Vessels['FOR']['deviations']['tc1_rpm']);
+
+        // YTD series preserves null for months without telemetry (no artificial zero dip)
+        $this->assertNull($tipe1Vessels['AKA']['ytd']['tc1_rpm'][0]);
+        $this->assertEqualsWithDelta(12000.0, $tipe1Vessels['AKA']['ytd']['tc1_rpm'][6], 0.01);
+        $this->assertEqualsWithDelta(12200.0, $tipe1Vessels['AKA']['ytd']['tc1_rpm'][7], 0.01);
+        $this->assertNull($tipe1['ytd_group']['avg']['tc1_rpm'][0]);
+        $this->assertEqualsWithDelta(12000.0, $tipe1['ytd_group']['avg']['tc1_rpm'][6], 0.01);
+        $this->assertEqualsWithDelta(11200.0, $tipe1['ytd_group']['avg']['tc1_rpm'][7], 0.01);
+        $this->assertNull($tipe1['ytd_group']['total']['tc1_rpm'][7]);
+
+        // Verify Tipe 2 (Twin-TC)
+        $tipe2 = $typesByName->get('Tipe 2');
+        $this->assertNotNull($tipe2);
+        $this->assertTrue($tipe2['has_tc2']);
+        $this->assertTrue($tipe2['has_engine_telemetry']);
+        $this->assertEqualsWithDelta(13700.0, $tipe2['averages']['tc1_rpm'], 0.01);
+        $this->assertEqualsWithDelta(13500.0, $tipe2['averages']['tc2_rpm'], 0.01);
+
+        $tipe2Vessels = collect($tipe2['vessels'])->keyBy('vessel_id');
+        $this->assertEqualsWithDelta(-12.6, $tipe2Vessels['ASN']['deviations']['tc2_rpm'], 0.1);
+        $this->assertEqualsWithDelta(12.6, $tipe2Vessels['ASR']['deviations']['tc2_rpm'], 0.1);
+    }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Vessel;
 use App\Models\VesselConsumptionDaily;
 use App\Models\VesselSisterType;
+use App\Services\AtSeaAssessment;
 use App\Services\BunkerAnalysisService;
 use App\Services\ReportCoverage;
 use App\Services\UnifiedReportSync;
@@ -1078,6 +1079,12 @@ class SummaryController extends Controller
             "avg_me_per_day" => 0.0,
             "avg_ae_per_day" => 0.0,
             "avg_l_nm" => 0.0,
+            "tc1_rpm" => null,
+            "tc2_rpm" => null,
+            "scav_air_press" => null,
+            "exh_me_temp_min" => null,
+            "exh_me_temp_max" => null,
+            "exh_me_temp_spread" => null,
             "has_data" => false,
         ];
 
@@ -1129,8 +1136,82 @@ class SummaryController extends Controller
                 "avg_me_per_day" => $avgMePerDay,
                 "avg_ae_per_day" => $avgAePerDay,
                 "avg_l_nm" => $avgLNm,
+                "tc1_rpm" => null,
+                "tc2_rpm" => null,
+                "scav_air_press" => null,
+                "exh_me_temp_min" => null,
+                "exh_me_temp_max" => null,
+                "exh_me_temp_spread" => null,
                 "has_data" => ($totalDays > 0 || $totalMfo > 0 || $totalHsd > 0),
             ];
+        }
+
+        $rawTelemetry = VesselConsumptionDaily::query()
+            ->select("vessel_id", "me_tc_rpm", "me_tc_no2_rpm", "scav_air_press", "exh_me_temp_unit_min_max")
+            ->selectRaw('DATE_FORMAT(report_date, "%Y-%m") as ym')
+            ->whereRaw("LOWER(session_type) = 'sea'")
+            ->whereBetween("report_date", [
+                $yearStart->toDateString(),
+                $monthEnd->toDateString(),
+            ])
+            ->whereNotIn("vessel_id", self::EXCLUDED_VESSEL_IDS)
+            ->where(function ($query) {
+                $query->where("me_tc_rpm", ">", 0)
+                    ->orWhere("me_tc_no2_rpm", ">", 0)
+                    ->orWhere("scav_air_press", ">", 0)
+                    ->orWhere(function ($q) {
+                        $q->whereNotNull("exh_me_temp_unit_min_max")
+                            ->whereRaw("TRIM(exh_me_temp_unit_min_max) != ''");
+                    });
+            })
+            ->get();
+
+        $telemetrySamples = [];
+        foreach ($rawTelemetry as $tRow) {
+            $vid = strtoupper(trim((string) $tRow->vessel_id));
+            $ym = (string) $tRow->ym;
+
+            if (is_numeric($tRow->me_tc_rpm) && (float) $tRow->me_tc_rpm > 0.0) {
+                $telemetrySamples[$vid][$ym]["tc1_rpm"][] = (float) $tRow->me_tc_rpm;
+            }
+            if (is_numeric($tRow->me_tc_no2_rpm) && (float) $tRow->me_tc_no2_rpm > 0.0) {
+                $telemetrySamples[$vid][$ym]["tc2_rpm"][] = (float) $tRow->me_tc_no2_rpm;
+            }
+            if (is_numeric($tRow->scav_air_press)) {
+                $scav = (float) $tRow->scav_air_press;
+                if ($scav > 0.0 && $scav <= 10.0) {
+                    $telemetrySamples[$vid][$ym]["scav_air_press"][] = $scav;
+                }
+            }
+            if ($tRow->exh_me_temp_unit_min_max !== null && trim((string) $tRow->exh_me_temp_unit_min_max) !== "") {
+                [$exhMin, $exhMax] = AtSeaAssessment::parseMinMax($tRow->exh_me_temp_unit_min_max);
+                if ($exhMin !== null && $exhMax !== null) {
+                    $telemetrySamples[$vid][$ym]["exh_me_temp_min"][] = $exhMin;
+                    $telemetrySamples[$vid][$ym]["exh_me_temp_max"][] = $exhMax;
+                    $telemetrySamples[$vid][$ym]["exh_me_temp_spread"][] = $exhMax - $exhMin;
+                }
+            }
+        }
+
+        $telemetryPrecision = [
+            "tc1_rpm" => 0,
+            "tc2_rpm" => 0,
+            "scav_air_press" => 2,
+            "exh_me_temp_min" => 0,
+            "exh_me_temp_max" => 0,
+            "exh_me_temp_spread" => 0,
+        ];
+
+        foreach ($telemetrySamples as $vid => $monthsData) {
+            foreach ($monthsData as $ym => $samples) {
+                if (!isset($vesselMonthMap[$vid][$ym])) {
+                    $vesselMonthMap[$vid][$ym] = $emptyMetrics;
+                }
+                foreach ($telemetryPrecision as $tKey => $decimals) {
+                    $median = $this->computeMedian($samples[$tKey] ?? []);
+                    $vesselMonthMap[$vid][$ym][$tKey] = $median !== null ? round($median, $decimals) : null;
+                }
+            }
         }
 
         $volumeKeys = [
@@ -1156,6 +1237,14 @@ class SummaryController extends Controller
             "avg_l_nm",
         ];
 
+        $telemetryKeys = array_keys($telemetryPrecision);
+        $telemetryDeviationKeys = [
+            "tc1_rpm",
+            "tc2_rpm",
+            "scav_air_press",
+            "exh_me_temp_max",
+        ];
+
         $ytdMetricMap = [
             "mfo" => "total_mfo",
             "hsd" => "total_hsd",
@@ -1166,6 +1255,10 @@ class SummaryController extends Controller
             "avg_me_per_hour" => "avg_me_per_hour",
             "avg_ae_per_day" => "avg_ae_per_day",
             "avg_l_nm" => "avg_l_nm",
+            "tc1_rpm" => "tc1_rpm",
+            "tc2_rpm" => "tc2_rpm",
+            "scav_air_press" => "scav_air_press",
+            "exh_me_temp_max" => "exh_me_temp_max",
         ];
 
         $typesPayload = [];
@@ -1188,6 +1281,9 @@ class SummaryController extends Controller
             $groupTotals["total_days"] = 0;
 
             $rateBuckets = array_fill_keys($rateKeys, []);
+            $telemetryBuckets = array_fill_keys($telemetryKeys, []);
+            $hasTc2 = false;
+            $hasEngineTelemetry = false;
 
             $vesselsPayload = [];
 
@@ -1210,12 +1306,36 @@ class SummaryController extends Controller
                     }
                 }
 
+                foreach ($telemetryKeys as $tk) {
+                    if ($currentMetrics[$tk] !== null) {
+                        $telemetryBuckets[$tk][] = (float) $currentMetrics[$tk];
+                    }
+                }
+
+                if (
+                    $currentMetrics["tc1_rpm"] !== null
+                    || $currentMetrics["tc2_rpm"] !== null
+                    || $currentMetrics["scav_air_press"] !== null
+                    || $currentMetrics["exh_me_temp_max"] !== null
+                ) {
+                    $hasEngineTelemetry = true;
+                }
+
                 $vesselYtd = [];
                 foreach ($ytdMetricMap as $ytdKey => $sourceKey) {
+                    $isTelemetry = in_array($sourceKey, $telemetryKeys, true);
                     $series = [];
                     foreach ($ytdMonths as $ym) {
                         $mData = $vesselMonthMap[$vid][$ym] ?? $emptyMetrics;
-                        $series[] = (float) $mData[$sourceKey];
+                        if ($isTelemetry) {
+                            $val = $mData[$sourceKey] !== null ? (float) $mData[$sourceKey] : null;
+                            if ($sourceKey === "tc2_rpm" && $val !== null) {
+                                $hasTc2 = true;
+                            }
+                            $series[] = $val;
+                        } else {
+                            $series[] = (float) $mData[$sourceKey];
+                        }
                     }
                     $vesselYtd[$ytdKey] = $series;
                 }
@@ -1248,6 +1368,13 @@ class SummaryController extends Controller
                     : 0.0;
             }
 
+            foreach ($telemetryKeys as $tk) {
+                $vals = $telemetryBuckets[$tk];
+                $groupAverages[$tk] = count($vals) > 0
+                    ? round(array_sum($vals) / count($vals), $telemetryPrecision[$tk])
+                    : null;
+            }
+
             $deviationKeys = array_merge($volumeKeys, $rateKeys);
             foreach ($vesselsPayload as &$vItem) {
                 $devs = [];
@@ -1256,6 +1383,15 @@ class SummaryController extends Controller
                     $gAvg = (float) ($groupAverages[$dk] ?? 0);
                     if ($vItem["has_data"] && $vVal > 0 && $gAvg > 0) {
                         $devs[$dk] = round((($vVal - $gAvg) / $gAvg) * 100.0, 1);
+                    } else {
+                        $devs[$dk] = null;
+                    }
+                }
+                foreach ($telemetryDeviationKeys as $dk) {
+                    $vVal = $vItem["metrics"][$dk] ?? null;
+                    $gAvg = $groupAverages[$dk] ?? null;
+                    if ($vVal !== null && $gAvg !== null && (float) $gAvg > 0.0) {
+                        $devs[$dk] = round((((float) $vVal - (float) $gAvg) / (float) $gAvg) * 100.0, 1);
                     } else {
                         $devs[$dk] = null;
                     }
@@ -1271,6 +1407,7 @@ class SummaryController extends Controller
                 $totalSeries = [];
                 $avgSeries = [];
                 $isRate = in_array($sourceKey, $rateKeys, true);
+                $isTelemetry = in_array($sourceKey, $telemetryKeys, true);
 
                 foreach ($ytdMonths as $mIdx => $ym) {
                     $mSum = 0.0;
@@ -1278,20 +1415,34 @@ class SummaryController extends Controller
                     foreach ($vessels as $vessel) {
                         $vid = strtoupper(trim((string) $vessel->vessel_id));
                         $mData = $vesselMonthMap[$vid][$ym] ?? $emptyMetrics;
-                        $val = (float) $mData[$sourceKey];
-                        $mSum += $val;
-                        if ($isRate) {
-                            if ($val > 0) {
+                        if ($isTelemetry) {
+                            $val = $mData[$sourceKey];
+                            if ($val !== null) {
+                                $mSum += (float) $val;
                                 $mCount++;
                             }
                         } else {
-                            if ($mData["has_data"]) {
-                                $mCount++;
+                            $val = (float) $mData[$sourceKey];
+                            $mSum += $val;
+                            if ($isRate) {
+                                if ($val > 0) {
+                                    $mCount++;
+                                }
+                            } else {
+                                if ($mData["has_data"]) {
+                                    $mCount++;
+                                }
                             }
                         }
                     }
-                    $totalSeries[] = round($mSum, 2);
-                    $avgSeries[] = $mCount > 0 ? round($mSum / $mCount, 2) : 0.0;
+
+                    if ($isTelemetry) {
+                        $totalSeries[] = null;
+                        $avgSeries[] = $mCount > 0 ? round($mSum / $mCount, $telemetryPrecision[$sourceKey]) : null;
+                    } else {
+                        $totalSeries[] = round($mSum, 2);
+                        $avgSeries[] = $mCount > 0 ? round($mSum / $mCount, 2) : 0.0;
+                    }
                 }
 
                 $ytdGroupTotal[$ytdKey] = $totalSeries;
@@ -1317,6 +1468,8 @@ class SummaryController extends Controller
                 "name" => $sisterType->name,
                 "description" => $sisterType->description,
                 "is_non_sister" => $isNonSister,
+                "has_tc2" => $hasTc2,
+                "has_engine_telemetry" => $hasEngineTelemetry,
                 "vessel_count" => $vesselCount,
                 "active_vessel_count" => $activeVesselCount,
                 "totals" => $groupTotals,
@@ -1394,6 +1547,26 @@ class SummaryController extends Controller
             ],
             "types" => $typesPayload,
         ];
+    }
+
+    /**
+     * @param  list<float>  $values
+     */
+    private function computeMedian(array $values): ?float
+    {
+        $count = count($values);
+        if ($count === 0) {
+            return null;
+        }
+
+        sort($values, SORT_NUMERIC);
+        $middle = intdiv($count, 2);
+
+        if ($count % 2 === 1) {
+            return (float) $values[$middle];
+        }
+
+        return ((float) $values[$middle - 1] + (float) $values[$middle]) / 2.0;
     }
 
     public function exportMonthly(Request $request)
