@@ -300,6 +300,7 @@ main[aria-busy="true"] {
 
 #maritime-analysis [data-view-toggle][aria-pressed="true"],
 #maritime-analysis [data-slip-toggle][aria-pressed="true"],
+#maritime-analysis [data-route-compare-toggle][aria-pressed="true"],
 #maritime-analysis [data-engine-toggle][aria-pressed="true"],
 #maritime-analysis [data-cmp-view-toggle][aria-pressed="true"] {
   background: #ffffff;
@@ -533,6 +534,10 @@ main[aria-busy="true"] #maritime-analysis [data-loading-note] {
     background-color: #fff7ed !important;
   }
 
+  #maritime-analysis[data-print-vessel="1"] .bg-brand-50\/50 {
+    background-color: #fef2f2 !important;
+  }
+
   #maritime-analysis[data-print-vessel="1"] .bg-white\/95,
   #maritime-analysis[data-print-vessel="1"] .bg-white\/90 {
     background-color: #ffffff !important;
@@ -624,6 +629,7 @@ main[aria-busy="true"] #maritime-analysis [data-loading-note] {
   #maritime-analysis[data-print-vessel="1"] [data-fuel-card],
   #maritime-analysis[data-print-vessel="1"] [data-reefer],
   #maritime-analysis[data-print-vessel="1"] [data-speed-share],
+  #maritime-analysis[data-print-vessel="1"] [data-peer-comparison],
   #maritime-analysis[data-print-vessel="1"] [data-engine-chart],
   #maritime-analysis[data-print-vessel="1"] #rute {
     break-before: page;
@@ -1029,7 +1035,59 @@ main[aria-busy="true"] #maritime-analysis [data-loading-note] {
     font-size: 1rem !important;
   }
 
-  /* Page 5+ — Engine Performance (T/C RPM & Exhaust Temp): each unit stays 100% whole on 1 page */
+  /* Page 5 — Perbandingan Kapal Spesifikasi Serupa: starts on its own A4 Portrait page without clipping */
+  #maritime-analysis[data-print-vessel="1"] [data-peer-comparison] {
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-peer-comparison] > div:first-child {
+    padding: 0.5rem 0.875rem !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-peer-comparison] > div:last-child {
+    padding: 0.625rem 0.875rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-peer-comparison] dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.5rem !important;
+    padding-bottom: 0.625rem !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-peer-comparison] dl > div {
+    padding: 0.45rem 0.625rem !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-peer-table] {
+    min-width: 0 !important;
+    width: 100% !important;
+    font-size: 10.5px !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-peer-table] thead {
+    display: table-header-group !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-peer-table] tfoot {
+    display: table-row-group !important;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-peer-table] tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #maritime-analysis[data-print-vessel="1"] [data-peer-table] th,
+  #maritime-analysis[data-print-vessel="1"] [data-peer-table] td {
+    padding: 0.35rem 0.5rem !important;
+  }
+
+  /* Page 6+ — Engine Performance (T/C RPM & Exhaust Temp): each unit stays 100% whole on 1 page */
   #maritime-analysis[data-print-vessel="1"] [data-engine-chart] > div:first-child {
     padding: 0.5rem 0.875rem !important;
   }
@@ -1112,7 +1170,8 @@ main[aria-busy="true"] #maritime-analysis [data-loading-note] {
     column-gap: 0.75rem !important;
   }
 
-  #maritime-analysis[data-print-vessel="1"] #rute [data-route-row] {
+  #maritime-analysis[data-print-vessel="1"] #rute [data-route-row],
+  #maritime-analysis[data-print-vessel="1"] #rute [data-route-peer-row] {
     height: 32px !important;
   }
 
@@ -1136,7 +1195,8 @@ main[aria-busy="true"] #maritime-analysis [data-loading-note] {
   #maritime-analysis[data-print-vessel="1"] .maritime-trip-wrap,
   #maritime-analysis[data-print-vessel="1"] .maritime-scatter-wrap,
   #maritime-analysis[data-print-vessel="1"] .maritime-daily-wrap,
-  #maritime-analysis[data-print-vessel="1"] #rute figure > div > div {
+  #maritime-analysis[data-print-vessel="1"] #rute figure > div > div,
+  #maritime-analysis[data-print-vessel="1"] #rute [data-route-compare-panel] .min-w-\[640px\] {
     min-width: 0 !important;
     width: 100% !important;
     max-width: 100% !important;

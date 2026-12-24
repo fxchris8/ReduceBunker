@@ -144,12 +144,13 @@
         const tiles = root.querySelectorAll('[data-tile]');
         const toggles = root.querySelectorAll('[data-view-toggle]');
         const slipToggles = root.querySelectorAll('[data-slip-toggle]');
+        const routeCompareToggles = root.querySelectorAll('[data-route-compare-toggle]');
         const engineCharts = root.querySelectorAll('[data-engine-chart]');
         const cmpMetrics = root.querySelectorAll('[data-cmp-metric]');
         const cmpToggles = root.querySelectorAll('[data-cmp-view-toggle]');
         const cmpShowAll = root.querySelector('[data-cmp-show-all]');
         const more = root.querySelector('[data-more-routes]');
-        if (!tiles.length && !toggles.length && !slipToggles.length && !engineCharts.length && !cmpMetrics.length && !cmpToggles.length && !cmpShowAll && !more) {
+        if (!tiles.length && !toggles.length && !slipToggles.length && !routeCompareToggles.length && !engineCharts.length && !cmpMetrics.length && !cmpToggles.length && !cmpShowAll && !more) {
             return;
         }
 
@@ -185,6 +186,18 @@
                 });
                 root.querySelectorAll('[data-slip-view]').forEach((part) => {
                     part.hidden = part.dataset.slipView !== view;
+                });
+            });
+        });
+
+        routeCompareToggles.forEach((button) => {
+            button.addEventListener('click', () => {
+                const mode = button.dataset.routeCompareToggle;
+                routeCompareToggles.forEach((other) => {
+                    other.setAttribute('aria-pressed', other.dataset.routeCompareToggle === mode ? 'true' : 'false');
+                });
+                root.querySelectorAll('[data-route-compare-panel]').forEach((panel) => {
+                    panel.hidden = panel.dataset.routeComparePanel !== mode;
                 });
             });
         });
@@ -291,6 +304,10 @@
         if (savedSlipView) {
             savedSlipView.click();
         }
+        const savedRouteCompare = saved.routeCompare && root.querySelector(`[data-route-compare-toggle="${saved.routeCompare}"]`);
+        if (savedRouteCompare) {
+            savedRouteCompare.click();
+        }
         if (saved.engineViews && typeof saved.engineViews === 'object') {
             Object.entries(saved.engineViews).forEach(([chartKey, view]) => {
                 const btn = root.querySelector(`[data-engine-chart="${chartKey}"] [data-engine-toggle="${view}"]`);
@@ -324,6 +341,7 @@
             const tile = document.querySelector('[data-tile][aria-pressed="true"]');
             const view = document.querySelector('[data-view-toggle][aria-pressed="true"]');
             const slipView = document.querySelector('[data-slip-toggle][aria-pressed="true"]');
+            const routeCompare = document.querySelector('[data-route-compare-toggle][aria-pressed="true"]');
             const engineViews = {};
             document.querySelectorAll('[data-engine-chart]').forEach((chart) => {
                 const active = chart.querySelector('[data-engine-toggle][aria-pressed="true"]');
@@ -340,6 +358,7 @@
                     tile: tile?.dataset.tile,
                     view: view?.dataset.viewToggle,
                     slipView: slipView?.dataset.slipToggle,
+                    routeCompare: routeCompare?.dataset.routeCompareToggle,
                     engineViews,
                     cmpMetric: cmpMetric?.dataset.cmpMetric,
                     cmpShowAll: Boolean(cmpShowAllNow) && cmpShowAllNow.getAttribute('aria-pressed') === 'true',

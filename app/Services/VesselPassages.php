@@ -150,21 +150,23 @@ class VesselPassages
             ),
             'both_days' => $bothDays,
         ];
+        // Fokus At Sea: rute hanya dari laporan di laut; perjalanan tanpa laporan siang dicatat terpisah.
+        $routes = $this->routes(
+            $items->where('source_type', 'sea')->values()->all(),
+        );
         $peerComparison = $this->peerComparison(
             $vesselId,
             $fleetCode,
             $headline['rates'],
             $vesselPropSlip,
+            $routes,
             $start,
             $end,
         );
 
         return [
             'headline' => $headline,
-            // Fokus At Sea: rute hanya dari laporan di laut; perjalanan tanpa laporan siang dicatat terpisah.
-            'routes' => $this->routes(
-                $items->where('source_type', 'sea')->values()->all(),
-            ),
+            'routes' => $routes,
             'short_trips' => $items
                 ->where('source_type', 'arrival_only')
                 ->values()
@@ -182,6 +184,7 @@ class VesselPassages
                 'me_fuel' => $peerComparison['me_fuel'],
                 'matched_spec_peers' => $peerComparison['matched_spec_peers'],
                 'benchmark' => $peerComparison['benchmark'],
+                'route_benchmarks' => $peerComparison['route_benchmarks'],
             ],
             // Baris dalam periode untuk simulasi kecepatan.
             'sea_rows' => $seaRows,
@@ -197,6 +200,7 @@ class VesselPassages
      *
      * @param  array<string, mixed>  $rates
      * @param  ?array<string, mixed>  $vesselPropSlip
+     * @param  list<array<string, mixed>>  $selfRoutes
      * @return array<string, mixed>
      */
     private function peerComparison(
@@ -204,6 +208,7 @@ class VesselPassages
         ?string $fleetCode,
         array $rates,
         ?array $vesselPropSlip,
+        array $selfRoutes,
         Carbon $start,
         Carbon $end,
     ): array {
@@ -221,6 +226,7 @@ class VesselPassages
             'me_fuel' => FuelRates::meFuel($rates),
             'matched_spec_peers' => [],
             'benchmark' => null,
+            'route_benchmarks' => [],
             'fleet_prop_slip' => null,
         ];
 
@@ -283,6 +289,29 @@ class VesselPassages
             'prop_slip' => $vesselPropSlip,
         ]];
 
+        $selfRouteMap = [];
+        foreach ($selfRoutes as $route) {
+            $routeKey = ($route['origin'] ?? '').'|'.($route['destination'] ?? '');
+            $selfRouteMap[$routeKey] = [
+                'origin' => (string) ($route['origin'] ?? ''),
+                'destination' => (string) ($route['destination'] ?? ''),
+                'me_nm' => isset($route['rates']['per_nm']['me']) ? (float) $route['rates']['per_nm']['me'] : null,
+                'me_reports' => (int) ($route['rates']['per_nm']['me_reports'] ?? 0),
+                'passages' => (int) ($route['passages'] ?? 0),
+                'speed_median' => isset($route['speed_median']) && $route['speed_median'] !== null ? (float) $route['speed_median'] : null,
+            ];
+        }
+        $selfRouteEntry = [
+            'id' => $vesselId,
+            'name' => $names[$vesselId] ?? $vesselId,
+            'fleet' => $fleetCode,
+            'power_kw' => $targetSpec['power_kw'],
+            'dwt' => $targetSpec['dwt'],
+            'me_fuel' => FuelRates::meFuel($rates),
+            'routes' => $selfRouteMap,
+        ];
+        $peerRouteEntries = [];
+
         foreach ($activePeerIds as $peerId) {
             $peerAssessment = $this->assessment->forPeriod($start, $end, $peerId);
             $peerRows = FuelRates::markSwitched($peerAssessment['rows_by_id']);
@@ -295,13 +324,24 @@ class VesselPassages
                 continue;
             }
 
+            $peerRates = FuelRates::of($peerInPeriod);
             $peerMonths = $this->months($peerInPeriod);
+            $peerSpec = $specs[strtoupper(trim($peerId))] ?? ['power_kw' => null, 'dwt' => null];
             $entries[] = [
                 'id' => $peerId,
                 'name' => $names[$peerId] ?? $peerId,
                 'fleet' => $fleets[$peerId] ?? null,
-                'rates' => FuelRates::of($peerInPeriod),
+                'rates' => $peerRates,
                 'prop_slip' => VesselEvidence::propSlip($peerInPeriod, $peerMonths),
+            ];
+            $peerRouteEntries[] = [
+                'id' => $peerId,
+                'name' => $names[$peerId] ?? $peerId,
+                'fleet' => $fleets[$peerId] ?? null,
+                'power_kw' => $peerSpec['power_kw'],
+                'dwt' => $peerSpec['dwt'],
+                'me_fuel' => FuelRates::meFuel($peerRates),
+                'routes' => $this->routeRatesByKey($peerRows),
             ];
         }
 
@@ -314,6 +354,7 @@ class VesselPassages
         $benchmarks = VesselEvidence::fleetBenchmarks($entries, $specs);
         $benchmark = $benchmarks[$vesselId] ?? null;
         $result['benchmark'] = $benchmark;
+        $result['route_benchmarks'] = VesselEvidence::routePeerBenchmarks($selfRouteEntry, $peerRouteEntries);
 
         if (
             $benchmark !== null &&
@@ -328,6 +369,63 @@ class VesselPassages
                 'peer_ids' => $benchmark['slip_peer_ids'] ?? [],
                 'power_kw' => (float) $targetSpec['power_kw'],
                 'dwt' => (float) $targetSpec['dwt'],
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Mengelompokkan baris At Sea kapal pembanding per rute (origin|destination) memakai aturan segmen yang sama dengan passages().
+     *
+     * @param  array<int|string, array<string, mixed>>  $rowsById
+     * @return array<string, array{origin: string, destination: string, me_nm: ?float, me_reports: int, passages: int, speed_median: ?float}>
+     */
+    private function routeRatesByKey(array $rowsById): array
+    {
+        $groupedRows = [];
+        $groupedPassages = [];
+        $groupedSpeeds = [];
+
+        foreach (collect($rowsById)->groupBy('segment_id') as $segment) {
+            $routeCounts = $segment->countBy('route_key');
+            $first = $segment->first(fn ($row) => $routeCounts[$row['route_key']] === $routeCounts->max());
+            $inPeriod = $segment->where('in_period', true)->values();
+            if ($inPeriod->isEmpty() || $first === null) {
+                continue;
+            }
+
+            $origin = (string) ($first['departure'] ?? '');
+            $destination = (string) ($first['destination'] ?? '');
+            $routeKey = $origin.'|'.$destination;
+
+            if (! isset($groupedRows[$routeKey])) {
+                $groupedRows[$routeKey] = ['origin' => $origin, 'destination' => $destination, 'rows' => []];
+                $groupedPassages[$routeKey] = 0;
+                $groupedSpeeds[$routeKey] = [];
+            }
+
+            $groupedPassages[$routeKey]++;
+            foreach ($inPeriod as $row) {
+                $groupedRows[$routeKey]['rows'][] = $row;
+            }
+
+            $segSpeeds = $inPeriod->pluck('speed_used')->filter(fn ($value) => $value !== null);
+            if ($segSpeeds->isNotEmpty()) {
+                $groupedSpeeds[$routeKey][] = round((float) $segSpeeds->avg(), 2);
+            }
+        }
+
+        $result = [];
+        foreach ($groupedRows as $routeKey => $data) {
+            $routeRates = FuelRates::of($data['rows']);
+            $result[$routeKey] = [
+                'origin' => $data['origin'],
+                'destination' => $data['destination'],
+                'me_nm' => isset($routeRates['per_nm']['me']) ? (float) $routeRates['per_nm']['me'] : null,
+                'me_reports' => (int) ($routeRates['per_nm']['me_reports'] ?? 0),
+                'passages' => $groupedPassages[$routeKey],
+                'speed_median' => $this->median(collect($groupedSpeeds[$routeKey])),
             ];
         }
 

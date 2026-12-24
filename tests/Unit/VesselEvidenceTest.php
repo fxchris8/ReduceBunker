@@ -912,6 +912,93 @@ class VesselEvidenceTest extends TestCase
         $this->assertFalse($perf['exhaust_temp']['has_tc2']);
     }
 
+    public function test_route_peer_benchmarks_compare_same_route_among_similar_spec_vessels(): void
+    {
+        $route = fn (string $orig, string $dest, float $meNm, int $reports, int $passages = 2) => [
+            'origin' => $orig,
+            'destination' => $dest,
+            'me_nm' => $meNm,
+            'me_reports' => $reports,
+            'passages' => $passages,
+            'speed_median' => 11.0,
+        ];
+
+        $self = [
+            'id' => 'FIX',
+            'name' => 'SPIL FIX',
+            'fleet' => 'G',
+            'power_kw' => 2000.0,
+            'dwt' => 8000.0,
+            'me_fuel' => 'mfo',
+            'routes' => [
+                'JAKARTA|SURABAYA' => $route('JAKARTA', 'SURABAYA', 30.0, 4),
+                'SURABAYA|MAKASSAR' => $route('SURABAYA', 'MAKASSAR', 25.0, 4),
+            ],
+        ];
+
+        $peers = [
+            [
+                'id' => 'FIA',
+                'name' => 'SPIL SATU',
+                'fleet' => 'G',
+                'power_kw' => 2000.0,
+                'dwt' => 8000.0,
+                'me_fuel' => 'mfo',
+                'routes' => ['JAKARTA|SURABAYA' => $route('JAKARTA', 'SURABAYA', 20.0, 4)],
+            ],
+            [
+                'id' => 'FIB',
+                'name' => 'SPIL DUA',
+                'fleet' => 'A',
+                'power_kw' => 2100.0,
+                'dwt' => 8200.0,
+                'me_fuel' => 'mfo',
+                'routes' => ['JAKARTA|SURABAYA' => $route('JAKARTA', 'SURABAYA', 20.0, 3)],
+            ],
+            [
+                'id' => 'HSD',
+                'name' => 'KAPAL HSD',
+                'fleet' => 'B',
+                'power_kw' => 2000.0,
+                'dwt' => 8000.0,
+                'me_fuel' => 'hsd',
+                'routes' => ['JAKARTA|SURABAYA' => $route('JAKARTA', 'SURABAYA', 15.0, 4)],
+            ],
+            [
+                'id' => 'ONE',
+                'name' => 'SATU LAPORAN',
+                'fleet' => 'C',
+                'power_kw' => 2000.0,
+                'dwt' => 8000.0,
+                'me_fuel' => 'mfo',
+                'routes' => ['JAKARTA|SURABAYA' => $route('JAKARTA', 'SURABAYA', 10.0, 1, 1)],
+            ],
+        ];
+
+        $benchmarks = VesselEvidence::routePeerBenchmarks($self, $peers);
+
+        // SURABAYA|MAKASSAR tidak dilayari kapal serupa lain -> tidak ada di benchmark.
+        $this->assertArrayNotHasKey('SURABAYA|MAKASSAR', $benchmarks);
+        $this->assertArrayHasKey('JAKARTA|SURABAYA', $benchmarks);
+
+        $jktSby = $benchmarks['JAKARTA|SURABAYA'];
+        // Eligible: FIX (30), FIA (20), FIB (20) -> median = 20.0; diff FIX = +50%.
+        $this->assertEqualsWithDelta(20.0, $jktSby['peer_median'], 1e-9);
+        $this->assertEqualsWithDelta(50.0, $jktSby['diff_pct'], 1e-9);
+        $this->assertTrue($jktSby['is_high']);
+        $this->assertSame(3, $jktSby['peer_count']);
+        $this->assertSame(['FIA', 'FIB'], $jktSby['peer_ids']);
+
+        // Semua 5 kapal tampil di tabel vessels, dengan HSD dan ONE ditandai in_benchmark = false.
+        $byId = collect($jktSby['vessels'])->keyBy('id');
+        $this->assertCount(5, $byId);
+        $this->assertTrue($jktSby['vessels'][0]['is_self']);
+        $this->assertTrue($byId['FIA']['in_benchmark']);
+        $this->assertTrue($byId['FIB']['in_benchmark']);
+        $this->assertFalse($byId['HSD']['in_benchmark']);
+        $this->assertFalse($byId['ONE']['in_benchmark']);
+    }
+
     /** Tujuh bulan (Jan–Jul 2026), lima hari penuh per bulan pada 9–11 knot, BBM M/E = L/NM × jarak. */
     private function months(float $perNm, array $changes = []): array
     {

@@ -54,6 +54,9 @@ final class VesselEvidence
     /** Jumlah laporan sah minimal agar kapal masuk perbandingan antar-kapal dalam satu fleet. */
     public const MIN_FLEET_BENCHMARK_REPORTS = 3;
 
+    /** Jumlah laporan sah minimal pada satu rute agar kapal masuk perbandingan antar kapal spesifikasi serupa di rute tersebut. */
+    public const MIN_PEER_ROUTE_REPORTS = 2;
+
     /** Toleransi kesamaan spesifikasi kW dan DWT (±10%) untuk perbandingan kapal spesifikasi serupa lintas fleet. */
     public const PEER_SPEC_TOLERANCE = 0.10;
 
@@ -1676,6 +1679,156 @@ final class VesselEvidence
         }
 
         return $results;
+    }
+
+    /**
+     * Perbandingan BBM M/E per NM per rute antar kapal spesifikasi serupa (kW & DWT ±10%) pada rute yang sama.
+     * Setiap kapal dalam $peerVessels diasumsikan sudah terfilter sebagai rekan spesifikasi serupa.
+     *
+     * @param  array{
+     *     id: string,
+     *     name: string,
+     *     fleet: ?string,
+     *     power_kw: ?float,
+     *     dwt: ?float,
+     *     me_fuel: string,
+     *     routes: array<string, array{origin: string, destination: string, me_nm: ?float, me_reports: int, passages: int, speed_median: ?float}>
+     * }  $selfVessel
+     * @param  list<array{
+     *     id: string,
+     *     name: string,
+     *     fleet: ?string,
+     *     power_kw: ?float,
+     *     dwt: ?float,
+     *     me_fuel: string,
+     *     routes: array<string, array{origin: string, destination: string, me_nm: ?float, me_reports: int, passages: int, speed_median: ?float}>
+     * }>  $peerVessels
+     * @return array<string, array<string, mixed>>
+     */
+    public static function routePeerBenchmarks(array $selfVessel, array $peerVessels): array
+    {
+        $selfRoutes = $selfVessel['routes'] ?? [];
+        if ($selfRoutes === [] || $peerVessels === []) {
+            return [];
+        }
+
+        $selfFuel = (string) ($selfVessel['me_fuel'] ?? 'mfo');
+        $benchmarks = [];
+
+        foreach ($selfRoutes as $routeKey => $selfRoute) {
+            $matchedPeers = [];
+            foreach ($peerVessels as $peer) {
+                if (($peer['id'] ?? '') === ($selfVessel['id'] ?? '')) {
+                    continue;
+                }
+                if (isset($peer['routes'][$routeKey])) {
+                    $matchedPeers[] = $peer;
+                }
+            }
+
+            if ($matchedPeers === []) {
+                continue;
+            }
+
+            $allEntries = array_merge([$selfVessel], $matchedPeers);
+            $eligibleValues = [];
+            $eligibleIds = [];
+            $selfMeNm = isset($selfRoute['me_nm']) && (float) $selfRoute['me_nm'] > 0
+                ? (float) $selfRoute['me_nm']
+                : null;
+            $selfReports = (int) ($selfRoute['me_reports'] ?? 0);
+            $selfEligible = $selfMeNm !== null && $selfReports >= self::MIN_PEER_ROUTE_REPORTS;
+
+            $vesselRows = [];
+            foreach ($allEntries as $entry) {
+                $isSelf = ($entry['id'] ?? '') === ($selfVessel['id'] ?? '');
+                $r = $entry['routes'][$routeKey];
+                $meNm = isset($r['me_nm']) && (float) $r['me_nm'] > 0 ? (float) $r['me_nm'] : null;
+                $meReports = (int) ($r['me_reports'] ?? 0);
+                $meFuel = (string) ($entry['me_fuel'] ?? 'mfo');
+                $eligible = $selfEligible
+                    && $meFuel === $selfFuel
+                    && $meNm !== null
+                    && $meReports >= self::MIN_PEER_ROUTE_REPORTS;
+
+                if ($eligible) {
+                    $eligibleValues[] = $meNm;
+                    $eligibleIds[$entry['id']] = true;
+                }
+
+                $vesselRows[] = [
+                    'id' => (string) $entry['id'],
+                    'name' => (string) ($entry['name'] ?? $entry['id']),
+                    'fleet' => $entry['fleet'] ?? null,
+                    'is_self' => $isSelf,
+                    'power_kw' => isset($entry['power_kw']) ? (float) $entry['power_kw'] : null,
+                    'dwt' => isset($entry['dwt']) ? (float) $entry['dwt'] : null,
+                    'me_fuel' => $meFuel,
+                    'me_nm' => $meNm,
+                    'me_reports' => $meReports,
+                    'passages' => (int) ($r['passages'] ?? 0),
+                    'speed_median' => isset($r['speed_median']) && $r['speed_median'] !== null ? (float) $r['speed_median'] : null,
+                    'in_benchmark' => false,
+                    'diff_pct' => null,
+                ];
+            }
+
+            $peerMedian = count($eligibleValues) >= 2 ? self::median($eligibleValues) : null;
+            $peerCount = $peerMedian !== null ? count($eligibleValues) : 0;
+
+            foreach ($vesselRows as &$vr) {
+                $vr['in_benchmark'] = $peerMedian !== null && isset($eligibleIds[$vr['id']]);
+                if ($peerMedian !== null && $peerMedian > 0 && $vr['me_nm'] !== null) {
+                    $vr['diff_pct'] = 100.0 * ($vr['me_nm'] / $peerMedian - 1.0);
+                }
+            }
+            unset($vr);
+
+            usort($vesselRows, static function (array $a, array $b): int {
+                $aSelf = $a['is_self'] ? 0 : 1;
+                $bSelf = $b['is_self'] ? 0 : 1;
+                if ($aSelf !== $bSelf) {
+                    return $aSelf <=> $bSelf;
+                }
+                $aHas = $a['me_nm'] !== null ? 0 : 1;
+                $bHas = $b['me_nm'] !== null ? 0 : 1;
+                if ($aHas !== $bHas) {
+                    return $aHas <=> $bHas;
+                }
+                if ($a['me_nm'] !== null && $b['me_nm'] !== null && abs($a['me_nm'] - $b['me_nm']) > 1e-9) {
+                    return $a['me_nm'] <=> $b['me_nm'];
+                }
+
+                return $a['id'] <=> $b['id'];
+            });
+
+            $peerIds = array_values(array_map(
+                static fn (array $vr): string => $vr['id'],
+                array_filter($vesselRows, static fn (array $vr): bool => ! $vr['is_self'] && $vr['in_benchmark']),
+            ));
+            sort($peerIds);
+
+            $diffPct = $peerMedian !== null && $peerMedian > 0 && $selfMeNm !== null
+                ? 100.0 * ($selfMeNm / $peerMedian - 1.0)
+                : null;
+            $origin = (string) ($selfRoute['origin'] ?? '');
+            $destination = (string) ($selfRoute['destination'] ?? '');
+
+            $benchmarks[$routeKey] = [
+                'route_key' => $routeKey,
+                'route_name' => ($origin !== '' ? $origin : 'asal tidak tertulis').' → '.($destination !== '' ? $destination : 'tujuan tidak tertulis'),
+                'self_me_nm' => $selfMeNm,
+                'self_reports' => $selfReports,
+                'peer_median' => $peerMedian,
+                'diff_pct' => $diffPct,
+                'is_high' => $diffPct !== null && $diffPct >= self::FLEET_SEA_MARGIN_PCT,
+                'peer_count' => $peerCount,
+                'peer_ids' => $peerIds,
+                'vessels' => $vesselRows,
+            ];
+        }
+
+        return $benchmarks;
     }
 
     /** Kuantil dengan interpolasi linear (sama dengan bawaan numpy). */

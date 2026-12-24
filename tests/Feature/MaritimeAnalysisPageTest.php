@@ -215,6 +215,70 @@ class MaritimeAnalysisPageTest extends TestCase
         }
     }
 
+    public function test_vessel_routes_compare_me_per_nm_against_similar_spec_vessels_on_same_route(): void
+    {
+        DB::table('maritime_vessel_fleets')->insert([
+            ['vessel_id' => 'FIA', 'fleet' => 'G'],
+            ['vessel_id' => 'FIB', 'fleet' => 'A'],
+            ['vessel_id' => 'FIX', 'fleet' => 'G'],
+            ['vessel_id' => 'FID', 'fleet' => 'G'],
+        ]);
+        $this->fixtureVessel('FIA', 'SPIL SATU', 2000);
+        $this->fixtureVessel('FIB', 'SPIL DUA', 2150);
+        $this->fixtureVessel('FIX', 'SPIL TIGA', 2000);
+        $this->fixtureVessel('FID', 'SPIL EMPAT', 2000);
+
+        $tempExcel = tempnam(sys_get_temp_dir(), 'maritime_route_dwt_').'.xlsx';
+        $spreadsheet = new Spreadsheet;
+        $spreadsheet->getActiveSheet()->fromArray([
+            ['VESSEL ID', 'DWT', 'KW'],
+            ['FIA', 8000, 2000],
+            ['FIB', 8400, 2150],
+            ['FIX', 8000, 2000],
+            ['FID', 11000, 2000],
+        ]);
+        (new Xlsx($spreadsheet))->save($tempExcel);
+        config(['maritime.power_dwt_excel_path' => $tempExcel]);
+
+        try {
+            // FIX melayari 2 rute (masing-masing 2 pelayaran ≥ 6 jam) agar mode vs Rata-rata kapal dan vs Kapal serupa sama-sama muncul.
+            // JAKARTA -> SURABAYA: FIA 2.400/240 = 10,0 L/NM, FIB 2.400/240 = 10,0 L/NM, FIX 3.360/240 = 14,0 L/NM (+40% dari median 10,0).
+            foreach (['2026-06-01', '2026-06-05'] as $date) {
+                $this->day('FIA', $date, ['departure' => 'JAKARTA', 'destination' => 'SURABAYA', 'me_mfo' => 2400]);
+                $this->day('FIB', $date, ['departure' => 'JAKARTA', 'destination' => 'SURABAYA', 'me_mfo' => 2400]);
+                $this->day('FIX', $date, ['departure' => 'JAKARTA', 'destination' => 'SURABAYA', 'me_mfo' => 3360]);
+                // FID beda kelas DWT (+37,5%) -> tidak boleh ikut pembanding rute JAKARTA -> SURABAYA.
+                $this->day('FID', $date, ['departure' => 'JAKARTA', 'destination' => 'SURABAYA', 'me_mfo' => 9600]);
+            }
+            // Rute kedua FIX (SURABAYA -> MAKASSAR) tidak dilayari kapal serupa lain.
+            foreach (['2026-06-03', '2026-06-07'] as $date) {
+                $this->day('FIX', $date, ['departure' => 'SURABAYA', 'destination' => 'MAKASSAR', 'me_mfo' => 2400]);
+            }
+
+            $response = $this->actingAs($this->user())->get('/report-analysis?vessel_id=FIX&'.self::PERIOD)->assertOk();
+
+            $response
+                ->assertSee('data-route-compare-toggle="self"', false)
+                ->assertSee('data-route-compare-toggle="peer"', false)
+                ->assertSee('data-route-compare-panel="self"', false)
+                ->assertSee('data-route-compare-panel="peer"', false)
+                ->assertSee('data-route-peer-row="JAKARTA → SURABAYA"', false)
+                ->assertDontSee('data-route-peer-row="SURABAYA → MAKASSAR"', false)
+                ->assertSee('FIA, FIB')
+                ->assertSee('+40,0%')
+                ->assertSee('data-route-peer-badge', false)
+                ->assertSee('Serupa 10,0 (+40%)')
+                ->assertSee('data-route-peer-table="JAKARTA|SURABAYA"', false)
+                ->assertSee('data-route-peer-vessel="FIX"', false)
+                ->assertSee('data-route-peer-vessel="FIA"', false)
+                ->assertSee('data-route-peer-vessel="FIB"', false)
+                ->assertDontSee('data-route-peer-vessel="FID"', false);
+        } finally {
+            config(['maritime.power_dwt_excel_path' => null]);
+            @unlink($tempExcel);
+        }
+    }
+
     public function test_fleet_names_vessels_with_low_valid_data(): void
     {
         DB::table('maritime_vessel_fleets')->insert(['vessel_id' => 'FIX', 'fleet' => 'G']);
@@ -1911,6 +1975,17 @@ class MaritimeAnalysisPageTest extends TestCase
         // Pastikan tabel cetak semantic memiliki thead dan tepat 10 baris tbody (Top 10 rute saja).
         $this->assertSame(1, preg_match('#<table data-routes-print-table[^>]*>.*?<thead[^>]*>.*?</thead>.*?<tbody[^>]*>(.*?)</tbody>.*?</table>#s', $html, $tableMatch));
         $this->assertSame(10, preg_match_all('#<tr\b#', $tableMatch[1]));
+    }
+
+    public function test_print_stylesheet_starts_peer_comparison_on_new_page_without_clipping(): void
+    {
+        $css = file_get_contents(public_path('css/tailwind.css'));
+
+        $this->assertIsString($css);
+        $this->assertStringContainsString('[data-peer-comparison]', $css);
+        $this->assertMatchesRegularExpression('/\[data-peer-comparison\][^{]*\{[^}]*break-before:\s*page/', $css);
+        $this->assertMatchesRegularExpression('/\[data-peer-table\][^{]*\{[^}]*min-width:\s*0\s*!important/', $css);
+        $this->assertMatchesRegularExpression('/\[data-peer-table\]\s+tr[^{]*\{[^}]*break-inside:\s*avoid/', $css);
     }
 
     public function test_vessel_page_renders_subtabs_and_opens_period_comparison_on_komparasi_tab(): void

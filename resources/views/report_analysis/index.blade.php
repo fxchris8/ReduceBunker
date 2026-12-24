@@ -237,6 +237,7 @@
                 :start="$start"
                 :end="$end"
                 :period="$period"
+                :fleet-filter="$fleetFilter"
                 :hsd-sources="$hsdSources" />
 
             @can('admin-access')
