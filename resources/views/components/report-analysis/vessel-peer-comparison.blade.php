@@ -31,23 +31,25 @@
 @if($pc !== null && $status !== 'excluded')
     <section id="perbandingan-kapal-serupa" aria-labelledby="peer-comparison-title" class="rounded-lg border border-gray-200 bg-white" data-peer-comparison>
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-t-lg border-b border-gray-200 bg-gray-50/70 px-5 py-3.5">
-            <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <h2 id="peer-comparison-title" class="text-sm font-semibold text-gray-900">Perbandingan Kapal Spesifikasi Serupa</h2>
-                <span class="text-xs text-gray-500">
-                    seluruh armada dengan kW &amp; DWT dalam rentang ±10%
-                    @if($powerKw !== null && $dwt !== null)
-                        · kapal ini <strong class="font-semibold text-gray-700 tabular-nums">{{ MVH::fmt($powerKw, 0) }} kW</strong> / <strong class="font-semibold text-gray-700 tabular-nums">{{ MVH::fmt($dwt, 0) }} DWT</strong>
-                    @endif
-                </span>
+                @if($powerKw !== null && $dwt !== null)
+                    <span class="rounded border border-gray-200 bg-white px-2 py-0.5 text-[11px] font-medium tabular-nums text-gray-600"
+                          title="Kriteria pembanding: kapal lintas fleet dengan daya mesin (kW) dan DWT dalam rentang ±10% dari kapal ini">
+                        {{ MVH::fmt($powerKw, 0) }} kW · {{ MVH::fmt($dwt, 0) }} DWT (±10%)
+                    </span>
+                @else
+                    <span class="text-xs text-gray-500">kW &amp; DWT ±10%</span>
+                @endif
             </div>
             <details class="relative print:hidden" data-calc="peer-comparison">
-                <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Info kriteria kapal spesifikasi serupa">
-                    {{ MVH::infoIcon() }}<span class="sr-only">Info kriteria kapal spesifikasi serupa</span>
+                <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Metodologi perbandingan kapal spesifikasi serupa">
+                    {{ MVH::infoIcon() }}<span class="sr-only">Metodologi perbandingan kapal spesifikasi serupa</span>
                 </summary>
-                <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-1.5 pl-6">
-                    <li>Kapal dikelompokkan sebagai pembanding bila daya mesin (<strong>kW</strong>) dan kapasitas angkut (<strong>DWT</strong>) keduanya berada dalam selisih <strong>±10%</strong> dari kapal ini (lintas fleet).</li>
-                    <li><strong>BBM M/E per NM:</strong> dibandingkan dengan nilai tengah (median) kapal serupa berbahan bakar utama sama ({{ $meFuel }}) yang memiliki minimal {{ VesselEvidence::MIN_FLEET_BENCHMARK_REPORTS }} laporan sah (peringatan bila ≥ +{{ (int) VesselEvidence::FLEET_SEA_MARGIN_PCT }}%).</li>
-                    <li><strong>Propeller Slip (%):</strong> dibandingkan dengan nilai tengah (median) kapal serupa yang memiliki minimal {{ VesselEvidence::MIN_FLEET_BENCHMARK_REPORTS }} laporan slip sah (peringatan bila &gt; {{ (int) VesselEvidence::FLEET_DESIGN_SLIP_MAX_PCT }}% dan ≥ +{{ (int) VesselEvidence::FLEET_LRM_SLIP_PT }} pt).</li>
+                <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-2 pl-6">
+                    <li><strong>Kriteria pembanding:</strong> Kapal dikelompokkan sebagai pembanding apabila daya mesin (<strong>kW</strong>) dan kapasitas angkut (<strong>DWT</strong>) keduanya berada dalam rentang <strong>±10%</strong> dari kapal ini, berlaku lintas fleet.</li>
+                    <li><strong>BBM M/E per NM:</strong> Dibandingkan terhadap median kapal serupa berbahan bakar utama sama ({{ $meFuel }}) dengan minimal {{ VesselEvidence::MIN_FLEET_BENCHMARK_REPORTS }} laporan sah. Ditandai peringatan bila lebih boros ≥ +{{ (int) VesselEvidence::FLEET_SEA_MARGIN_PCT }}%.</li>
+                    <li><strong>Propeller Slip (%):</strong> Dibandingkan terhadap median kapal serupa dengan minimal {{ VesselEvidence::MIN_FLEET_BENCHMARK_REPORTS }} laporan slip sah. Ditandai peringatan bila slip melebihi {{ (int) VesselEvidence::FLEET_DESIGN_SLIP_MAX_PCT }}% dan lebih tinggi ≥ +{{ (int) VesselEvidence::FLEET_LRM_SLIP_PT }} pt dari median.</li>
                 </ul>
             </details>
         </div>
@@ -155,7 +157,7 @@
                                             <span class="font-semibold {{ $peer['in_fuel_benchmark'] ? 'text-gray-900' : 'text-gray-400' }}">{{ MVH::fmt($peer['me_nm'], 1) }}</span>
                                             @if(!$peer['in_fuel_benchmark'])
                                                 <span class="block text-[11px] text-gray-400">
-                                                    {{ strtoupper($peer['me_fuel']) !== $meFuel ? 'beda bahan bakar' : ($peer['me_reports'] < VesselEvidence::MIN_FLEET_BENCHMARK_REPORTS ? $peer['me_reports'] . ' laporan (min. ' . VesselEvidence::MIN_FLEET_BENCHMARK_REPORTS . ')' : 'tidak ikut median') }}
+                                                    {{ strtoupper($peer['me_fuel']) !== $meFuel ? 'Bahan bakar berbeda' : ($peer['me_reports'] < VesselEvidence::MIN_FLEET_BENCHMARK_REPORTS ? 'Belum cukup data (' . $peer['me_reports'] . '/' . VesselEvidence::MIN_FLEET_BENCHMARK_REPORTS . ' laporan)' : 'Tidak masuk median') }}
                                                 </span>
                                             @else
                                                 <span class="block text-[11px] text-gray-500">{{ $peer['me_reports'] }} laporan</span>

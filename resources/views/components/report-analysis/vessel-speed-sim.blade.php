@@ -37,13 +37,13 @@
                 $ratio = $simOn ? '(' . MVH::fmt($typed) . ' ÷ ' . MVH::fmt($normal['speed']) . ')³' : '(kecepatan ÷ ' . MVH::fmt($normal['speed']) . ')³';
             @endphp
             <details class="relative print:hidden" data-calc="simulation">
-                <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Info rumus simulasi kecepatan">{{ MVH::infoIcon() }}<span class="sr-only">Info rumus simulasi kecepatan</span></summary>
-                <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-1.5 pl-6">
-                    <li><strong>Titik normal:</strong> {{ MVH::fmt($normal['speed']) }} knot dari {{ $normal['reports'] }} laporan berlayar 20–25 jam yang sah.</li>
-                    <li><strong>MFO M/E:</strong> {{ MVH::fmt($normal['me_mfo'], 1) }} L/jam × {{ $ratio }}@if($simOn) = {{ MVH::fmt($normal['me_mfo'] * $current['factor'], 1) }} L/jam @endif (hukum kubik baling-baling). MFO mesin bantu &amp; boiler tetap {{ MVH::fmt($normal['other_mfo'], 1) }} L/jam.</li>
-                    <li><strong>HSD mesin bantu:</strong> tetap {{ MVH::fmt($normal['other_hsd'], 1) }} L/jam.@if($normal['me_hsd'] > 0) HSD M/E {{ MVH::fmt($normal['me_hsd'], 1) }} L/jam ikut dikali {{ $ratio }}.@endif</li>
+                <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Metodologi simulasi kecepatan">{{ MVH::infoIcon() }}<span class="sr-only">Metodologi simulasi kecepatan</span></summary>
+                <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-2 pl-6">
+                    <li><strong>Acuan normal:</strong> {{ MVH::fmt($normal['speed']) }} knot dari {{ $normal['reports'] }} laporan berlayar 20–25 jam yang sah.</li>
+                    <li><strong>MFO mesin utama (M/E):</strong> {{ MVH::fmt($normal['me_mfo'], 1) }} L/jam × {{ $ratio }}@if($simOn) = {{ MVH::fmt($normal['me_mfo'] * $current['factor'], 1) }} L/jam @endif (hukum kubik baling-baling). Konsumsi MFO mesin bantu &amp; boiler tetap {{ MVH::fmt($normal['other_mfo'], 1) }} L/jam.</li>
+                    <li><strong>HSD mesin bantu:</strong> Tetap {{ MVH::fmt($normal['other_hsd'], 1) }} L/jam.@if($normal['me_hsd'] > 0) HSD M/E sebesar {{ MVH::fmt($normal['me_hsd'], 1) }} L/jam ikut dikalikan {{ $ratio }}.@endif</li>
                     @if($simRoute)
-                        <li><strong>Pelayaran {{ MVH::routeName($simRoute) }}:</strong> durasi normal {{ $simRoute['hours_median'] !== null ? 'nilai tengah pelayaran lengkap rute ini (' . MVH::fmt($simRoute['hours_median']) . ' jam)' : MVH::fmt($simRoute['distance_median'], 0) . ' NM ÷ ' . MVH::fmt($normal['speed']) . ' knot' }}. Hasil simulasi bersifat estimasi kisaran.</li>
+                        <li><strong>Estimasi durasi rute ({{ MVH::routeName($simRoute) }}):</strong> Acuan durasi normal dari {{ $simRoute['hours_median'] !== null ? 'nilai tengah pelayaran lengkap rute ini (' . MVH::fmt($simRoute['hours_median']) . ' jam)' : MVH::fmt($simRoute['distance_median'], 0) . ' NM ÷ ' . MVH::fmt($normal['speed']) . ' knot' }}. Hasil simulasi bersifat estimasi kisaran.</li>
                     @endif
                 </ul>
             </details>
@@ -221,7 +221,7 @@
                                 <span aria-hidden="true" class="absolute right-[calc(100%+8px)] -translate-y-1/2 whitespace-nowrap text-[11px] tabular-nums text-gray-500" style="top: {{ $sy($tick) }}%">{{ MVH::fmt($tick, 0) }}</span>
                             @endforeach
                             @foreach($drawn as $passage)
-                                <span data-passage-dot="{{ $passage['start'] }}" title="Berangkat {{ MVH::day($passage['start']) }} · {{ MVH::fmt($passage['knots']) }} knot: {{ MVH::fmt($passage['hours']) }} jam, {{ MVH::fmt($passage['fuel'], 0) }} L {{ $fuels[$chartFuel] }}"
+                                <span data-passage-dot="{{ $passage['start'] }}" title="Berangkat {{ MVH::day($passage['start']) }}&#10;Kecepatan: {{ MVH::fmt($passage['knots']) }} knot · Durasi: {{ MVH::fmt($passage['hours']) }} jam&#10;Konsumsi {{ $fuels[$chartFuel] }}: {{ MVH::fmt($passage['fuel'], 0) }} L"
                                       class="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gray-400/75" style="left: {{ $sx($passage['hours']) }}%; top: {{ $sy($passage['fuel']) }}%"></span>
                             @endforeach
                             <svg aria-hidden="true" viewBox="0 0 1000 1000" preserveAspectRatio="none" class="absolute inset-0 h-full w-full overflow-visible">
@@ -236,7 +236,7 @@
                                     $labelAlignY = $syVal < 14 ? 'translate-y-3' : '-translate-y-[calc(100%+9px)]';
                                 @endphp
                                 @continue($point['hours'] < $xLo || $point['hours'] > $xHi)
-                                <span data-trip-speed="{{ MVH::speedValue($speed) }}" title="{{ MVH::fmt($speed) }} knot: {{ MVH::fmt($point['hours']) }} jam, {{ MVH::fmt($point[$chartFuel], 0) }} L {{ $fuels[$chartFuel] }}"
+                                <span data-trip-speed="{{ MVH::speedValue($speed) }}" title="Estimasi pada {{ MVH::fmt($speed) }} knot&#10;Durasi: {{ MVH::fmt($point['hours']) }} jam · {{ $fuels[$chartFuel] }}: {{ MVH::fmt($point[$chartFuel], 0) }} L"
                                       class="absolute h-[11px] w-[11px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 {{ $isCurrent($speed) ? 'ring-gray-900 z-10' : 'ring-white' }} {{ $isNormal($speed) ? 'print:ring-gray-900 print:z-10' : 'print:ring-white print:z-0' }}" style="left: {{ $sxVal }}%; top: {{ $syVal }}%; background: {{ $colors[$chartFuel] }}"></span>
                                 <span aria-hidden="true" class="absolute {{ $labelAlignX }} {{ $labelAlignY }} whitespace-nowrap rounded bg-white/90 px-1 text-[11px] font-semibold tabular-nums text-gray-900" style="left: {{ $sxVal }}%; top: {{ $syVal }}%">{{ MVH::fmt($speed) }}{{ $isNormal($speed) ? ' normal' : '' }}</span>
                             @endforeach

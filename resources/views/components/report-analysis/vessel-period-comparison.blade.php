@@ -117,15 +117,15 @@
                 </div>
 
                 <details class="relative print:hidden" data-calc="comparison">
-                    <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Info perhitungan komparasi periode">
-                        {{ MVH::infoIcon() }}<span class="sr-only">Info perhitungan komparasi periode</span>
+                    <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Metodologi komparasi periode">
+                        {{ MVH::infoIcon() }}<span class="sr-only">Metodologi komparasi periode</span>
                     </summary>
-                    <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-1.5 pl-6">
-                        <li><strong>Independen dari filter periode utama:</strong> Komparasi ini membandingkan kapal terhadap dirinya sendiri tanpa terikat rentang 6 bulan di atas halaman.</li>
-                        <li><strong>1 Tahun (YoY):</strong> Grafik menampilkan 12 bulan (Jan–Des). Bila membandingkan tahun berjalan, kartu KPI memakai periode YTD setara agar perbandingan adil.</li>
+                    <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-2 pl-6">
+                        <li><strong>Cakupan independen:</strong> Komparasi membandingkan kinerja historis kapal ini sendiri secara terpisah dari filter periode utama.</li>
+                        <li><strong>1 Tahun (YoY):</strong> Grafik menampilkan tren 12 bulan (Jan–Des). Untuk tahun berjalan, kartu KPI menggunakan rentang <em>Year-to-Date</em> (YTD) yang setara.</li>
                         <li><strong>Bulan (MoM):</strong> Membandingkan bulan terpilih terhadap bulan sebelumnya per tanggal (1–31).</li>
-                        <li><strong>Hari (DoD):</strong> Membandingkan laporan At Sea hari terpilih terhadap hari sebelumnya (atau 2 hari At Sea terakhir bila kapal sedang di pelabuhan).</li>
-                        <li><strong>Warna selisih:</strong> Untuk BBM, Propeller Slip, dan Exhaust Temp Max, kenaikan ≥ 2% (≥ 1 pt untuk slip) ditandai amber dan penurunan ditandai hijau; Kecepatan, Scavenge Air Press, dan T/C RPM bersifat netral/kontekstual.</li>
+                        <li><strong>Hari (DoD):</strong> Membandingkan laporan At Sea tanggal terpilih terhadap hari sebelumnya (atau dua hari At Sea terakhir bila kapal sedang di pelabuhan).</li>
+                        <li><strong>Indikator warna:</strong> Untuk BBM, Propeller Slip, dan Exhaust Temp Max, kenaikan ≥ 2% (≥ 1 pt untuk slip) ditandai amber dan penurunan ditandai hijau; Kecepatan, Scavenge Air Press, dan T/C RPM bersifat kontekstual.</li>
                     </ul>
                 </details>
             </div>
@@ -251,7 +251,7 @@
 
                     <div class="flex items-center justify-between gap-2 text-[11px] text-gray-500 tabular-nums">
                         <span>vs {{ $prev['short_label'] }}: <strong class="font-semibold text-gray-700" data-cmp-previous="{{ $key }}">{{ $metric['previous'] === null ? '—' : MVH::fmt($metric['previous'], $metric['decimals']) . ' ' . $metric['unit'] }}</strong></span>
-                        <span>{{ $metric['current_reports'] }}/{{ $metric['previous_reports'] }} lap</span>
+                        <span>{{ $metric['current_reports'] }}/{{ $metric['previous_reports'] }} laporan</span>
                     </div>
                 @if($isInteractive)
                     </button>

@@ -45,13 +45,13 @@
                 <span class="font-medium text-gray-700">{{ $vessel['fleet'] ? 'Fleet ' . $vessel['fleet'] : 'Tanpa fleet' }}</span>
             </nav>
             <details class="relative" data-calc="vessel">
-                <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Info rumus ringkasan kapal">
-                    {{ MVH::infoIcon() }}<span class="sr-only">Info rumus ringkasan kapal</span>
+                <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Metodologi ringkasan performa kapal">
+                    {{ MVH::infoIcon() }}<span class="sr-only">Metodologi ringkasan performa kapal</span>
                 </summary>
-                <ul class="{{ MVH::POPOVER_PANEL_CLASS }} space-y-2">
-                    <li><strong>Pelayaran ({{ MVH::fmt($h['passages'], 0) }}):</strong> rangkaian laporan At Sea berurutan pada rute yang sama ({{ $h['complete_passages'] }} pelayaran lengkap).</li>
-                    <li><strong>Hari di laut ({{ MVH::fmt($h['sea_days'], 0) }}):</strong> jumlah laporan At Sea dalam periode terpilih (1 laporan = 1 hari).</li>
-                    <li><strong>Kecepatan:</strong> {{ $h['speed_values'] === [] ? 'belum tersedia (butuh laporan 20–25 jam yang sah).' : 'nilai tengah (median) ' . MVH::fmt($h['speed'], 2) . ' knot dari ' . count($h['speed_values']) . ' laporan berlayar 20–25 jam.' }}</li>
+                <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-2 pl-6">
+                    <li><strong>Pelayaran ({{ MVH::fmt($h['passages'], 0) }}):</strong> Rangkaian laporan At Sea berurutan pada rute yang sama ({{ $h['complete_passages'] }} pelayaran lengkap).</li>
+                    <li><strong>Hari di laut ({{ MVH::fmt($h['sea_days'], 0) }}):</strong> Jumlah laporan At Sea dalam periode terpilih (1 laporan mewakili 1 hari).</li>
+                    <li><strong>Kecepatan:</strong> {{ $h['speed_values'] === [] ? 'Belum tersedia — memerlukan laporan berlayar 20–25 jam yang sah.' : 'Nilai tengah (median) ' . MVH::fmt($h['speed'], 2) . ' knot dari ' . count($h['speed_values']) . ' laporan berlayar 20–25 jam.' }}</li>
                     <li data-pattern-check>
                         <strong>Angka BBM M/E tetap:</strong>
                         @if($pattern)
@@ -71,7 +71,7 @@
             <h2 id="vessel-title" class="text-xl font-bold tracking-tight text-gray-900">{{ $vessels[$vesselId] ?? $vesselId }}</h2>
             <span class="rounded-md border border-gray-300 bg-white px-2 py-0.5 font-mono text-xs font-semibold text-gray-700">{{ $vesselId }}</span>
             @if($hsdVessel)
-                <span data-hsd-vessel title="Kapal ini hanya memakai HSD pada periode ini." class="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Kapal HSD</span>
+                <span data-hsd-vessel title="Kapal ini hanya menggunakan bahan bakar HSD pada periode terpilih." class="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Kapal HSD</span>
             @endif
             <span class="text-xs text-gray-500" data-vessel-date-range>{{ MVH::day($start) }} – {{ MVH::day($vesselEndDate) }}</span>
         </div>
@@ -79,12 +79,12 @@
         <ul aria-label="Kualitas data" class="flex flex-wrap gap-2 text-xs">
             <li data-quality="valid"
                 class="inline-flex h-6 items-center gap-1.5 rounded-md px-2.5 {{ $lowData ? 'bg-amber-100 font-semibold text-amber-800' : 'bg-emerald-50 font-medium text-emerald-800 border border-emerald-200' }}"
-                title="Persentase laporan yang BBM dan jaraknya sah.">
+                title="Persentase laporan At Sea dengan data BBM dan jarak tempuh yang sah.">
                 @unless($lowData)<i class="fas fa-check text-[10px] text-emerald-600" aria-hidden="true"></i>@endunless
                 {{ $lowData ? 'Hanya ' . $validPct . '% laporan terpakai' : $validPct . '% laporan terpakai' }}
             </li>
             @if($h['incomplete'] > 0)
-                <li data-quality="incomplete" class="inline-flex h-6 items-center rounded-md border border-gray-200 bg-white px-2.5 text-gray-600" title="Pelayaran yang terpotong batas periode atau jeda laporan.">
+                <li data-quality="incomplete" class="inline-flex h-6 items-center rounded-md border border-gray-200 bg-white px-2.5 text-gray-600" title="Pelayaran yang terpotong batas periode atau jeda laporan harian.">
                     {{ MVH::fmt($h['incomplete'], 0) }} pelayaran tidak lengkap
                 </li>
             @endif
@@ -92,7 +92,7 @@
                 <li class="print:hidden">
                     <a data-quality="notes" href="{{ route('report.analysis.checks', ['vessel_id' => $vesselId] + $period) }}"
                        class="inline-flex h-6 items-center gap-1.5 rounded-md border border-brand-200 bg-brand-50 px-2.5 font-medium text-brand-700 hover:bg-brand-100 transition-colors"
-                       title="Lihat rincian laporan bercatatan di Pemeriksaan data">
+                       title="Buka rincian laporan yang memiliki catatan pada halaman Pemeriksaan Data">
                         {{ MVH::fmt($h['noted_rows'], 0) }} laporan bercatatan &rarr;
                     </a>
                 </li>
@@ -107,7 +107,7 @@
             <dd class="mt-0.5 text-xs text-slate-500">di {{ MVH::fmt($h['routes'], 0) }} rute{{ $h['complete_passages'] < $h['passages'] ? ' · ' . $h['complete_passages'] . ' lengkap' : '' }}</dd>
         </div>
 
-        <div class="rounded-lg border border-gray-200 border-l-4 border-l-sky-600 bg-sky-50/30 p-3.5" title="Jumlah laporan At Sea dan total jam berlayar (steam time).">
+        <div class="rounded-lg border border-gray-200 border-l-4 border-l-sky-600 bg-sky-50/30 p-3.5" title="Jumlah hari pelaporan At Sea beserta akumulasi jam berlayar (steam time).">
             <dt class="text-xs font-medium text-sky-800">Hari di laut</dt>
             <dd class="mt-1 text-2xl font-bold tabular-nums text-slate-900">{{ MVH::fmt($h['sea_days'], 0) }}</dd>
             <dd class="mt-0.5 text-xs text-slate-500">
@@ -154,11 +154,11 @@
                                 <span aria-hidden="true" class="h-2 w-2 rounded-sm" style="background: {{ $colors[$fuel] }}"></span>
                                 @if($report->{'rob_' . $fuel . '_odd'})
                                     {{ $label }} {{ MVH::fmt($report->{'rob_' . $fuel}) }}
-                                    <span class="rounded bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800" title="Angka jauh di luar kebiasaan sisa {{ strtoupper($fuel) }} kapal ini.">perlu dicek</span>
+                                    <span class="rounded bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800" title="Nilai berada jauh di luar pola sisa {{ strtoupper($fuel) }} normal kapal ini.">perlu dicek</span>
                                 @else
                                     {{ $label }} <strong class="tabular-nums">{{ MVH::fmt($report->{'rob_' . $fuel}, 0) }}</strong> L
                                     @if($report->{'rob_' . $fuel . '_thousands'})
-                                        <span class="rounded bg-brand-50 px-1 text-[11px] font-medium text-brand-700" title="Dikonversi dari satuan m³ ({{ MVH::fmt($report->{'rob_' . $fuel . '_written'}) }}).">×1.000</span>
+                                        <span class="rounded bg-brand-50 px-1 text-[11px] font-medium text-brand-700" title="Nilai asli ({{ MVH::fmt($report->{'rob_' . $fuel . '_written'}) }}) dikonversi dari satuan m³ ke liter (×1.000).">×1.000</span>
                                     @endif
                                 @endif
                             </span>

@@ -49,7 +49,7 @@
             'chart' => $evidence['months']['me_nm'],
             'value' => MVH::meNm($h['rates']),
             'split' => MVH::meSplit($h['rates']['per_nm'], $hsdVessel),
-            'help' => 'BBM mesin utama (MFO + HSD) dibagi jarak tempuh dari laporan sah.',
+            'help' => 'Konsumsi BBM mesin utama (MFO + HSD) dibagi jarak tempuh dari laporan sah.',
         ],
         'mfo_24h' => [
             'label' => 'MFO per 24 jam layar',
@@ -69,7 +69,7 @@
             'chart' => $evidence['months']['hsd_day'],
             'value' => MVH::rateNum($hsdSources === [] ? null : FuelRates::hsdDay($h['rates']['per_day'], $hsdSources), 'hsd-day'),
             'split' => $hsdSplit,
-            'help' => 'Rata-rata HSD mesin bantu (A/E, boiler, genset) per laporan harian.',
+            'help' => 'Rata-rata konsumsi HSD mesin bantu (A/E, boiler, genset) per hari pelaporan.',
         ],
     ];
     if ($hsdVessel) {
@@ -163,7 +163,7 @@
         <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <h2 id="bbm-title" class="text-sm font-semibold text-gray-900">Konsumsi BBM</h2>
             @if($h['rates']['total']['reports'] > 0)
-                <p class="flex flex-wrap items-baseline gap-x-3 text-xs text-gray-600" title="Jumlah BBM dari {{ $h['rates']['total']['reports'] }} laporan At Sea yang BBM-nya sah.">
+                <p class="flex flex-wrap items-baseline gap-x-3 text-xs text-gray-600" title="Akumulasi konsumsi BBM dari {{ $h['rates']['total']['reports'] }} laporan At Sea yang sah.">
                     Total di laut:
                     @foreach(($hsdVessel ? ['hsd' => 'HSD'] : ['mfo' => 'MFO', 'hsd' => 'HSD']) as $fuel => $fuelName)
                         <span class="inline-flex items-baseline gap-1">
@@ -180,7 +180,7 @@
                 @endphp
                 <span data-switched="{{ $h['rates']['total']['switched'] }}"
                       class="rounded border border-gray-200 bg-white px-2 py-0.5 text-xs font-medium text-gray-700"
-                      title="Pada {{ $switchDays }}, mesin utama terutama memakai {{ $otherFuel }}. BBM hari itu tetap masuk total di laut dan BBM M/E per NM.">
+                      title="Pada {{ $switchDays }}, mesin utama terutama memakai {{ $otherFuel }}. Konsumsi hari tersebut tetap masuk total di laut dan BBM M/E per NM.">
                     Mesin utama pakai {{ $otherFuel }} di {{ $h['rates']['total']['switched'] }} laporan
                 </span>
             @endif
@@ -198,12 +198,12 @@
                 </button>
             @endcan
             <details class="relative" data-calc="fuel">
-                <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Info rumus konsumsi BBM">
-                    {{ MVH::infoIcon() }}<span class="sr-only">Info rumus konsumsi BBM</span>
+                <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Metodologi perhitungan konsumsi BBM">
+                    {{ MVH::infoIcon() }}<span class="sr-only">Metodologi perhitungan konsumsi BBM</span>
                 </summary>
-                <ul class="{{ MVH::POPOVER_PANEL_CLASS }} space-y-2">
+                <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-2 pl-6">
                     <x-report-analysis.rate-calc :rates="$h['rates']" :me-type="$meType" :hsd-sources="$hsdSources" />
-                    <li><strong>Kisaran normal:</strong> pita variasi wajar bulanan kapal ini (tersedia bila ada minimal {{ VesselEvidence::MIN_MONTHS }} bulan laporan sah). Titik di luar pita dibandingkan dengan hari lain kapal ini pada kecepatan atau jumlah reefer yang setara.</li>
+                    <li><strong>Kisaran normal:</strong> Rentang variasi bulanan wajar kapal ini (memerlukan minimal {{ VesselEvidence::MIN_MONTHS }} bulan laporan sah). Bulan di luar kisaran dibandingkan dengan hari operasi lain pada kecepatan atau muatan reefer yang setara.</li>
                 </ul>
             </details>
         </div>
@@ -254,7 +254,7 @@
                         <span data-tile-status="none" class="text-xs leading-5 text-gray-500">Tidak ada MFO di laporan berlayar sah</span>
                     @elseif($key === 'hsd_day' && $hsdSources === [])
                     @elseif($chart === null)
-                        <span data-tile-status="few" class="text-xs leading-5 text-gray-500" title="Kisaran normal membutuhkan minimal {{ VesselEvidence::MIN_MONTHS }} bulan laporan sah.">Belum cukup bulan untuk dibandingkan</span>
+                        <span data-tile-status="few" class="text-xs leading-5 text-gray-500" title="Perhitungan kisaran normal memerlukan minimal {{ VesselEvidence::MIN_MONTHS }} bulan laporan sah.">Belum cukup bulan untuk dibandingkan</span>
                     @elseif($parts !== [])
                         <span data-tile-status="signal" data-meaning="{{ $parts[0]['kind'] }}" class="inline-flex items-center gap-1.5 rounded {{ $tone }} px-2 py-0.5 text-xs font-semibold print:hidden">
                             @if(in_array($parts[0]['kind'], ['boros', 'hemat', 'sedikit', 'geser'], true))

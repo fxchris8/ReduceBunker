@@ -33,20 +33,17 @@
     @endphp
     <section aria-labelledby="speed-share-title" class="rounded-lg border border-gray-200 bg-white" data-speed-share>
         <div class="flex items-center justify-between gap-3 rounded-t-lg border-b border-gray-200 bg-gray-50/70 px-5 py-3.5">
-            <div class="flex flex-wrap items-baseline gap-2">
-                <h2 id="speed-share-title" class="text-sm font-semibold text-gray-900">Kecepatan berlayar</h2>
-                <span class="text-xs text-gray-500">persen jam layar di tiap rentang kecepatan</span>
-            </div>
+            <h2 id="speed-share-title" class="text-sm font-semibold text-gray-900">Kecepatan berlayar</h2>
             <details class="relative print:hidden" data-calc="speed-share">
-                <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Info kecepatan berlayar">
-                    {{ MVH::infoIcon() }}<span class="sr-only">Info kecepatan berlayar</span>
+                <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Metodologi distribusi kecepatan berlayar">
+                    {{ MVH::infoIcon() }}<span class="sr-only">Metodologi distribusi kecepatan berlayar</span>
                 </summary>
-                <div class="{{ MVH::POPOVER_PANEL_CLASS }} space-y-2">
-                    <p>Menampilkan distribusi persentase jam layar ({{ MVH::fmt(array_sum(array_column($speedShare, 'hours'))) }} jam sah) yang dikelompokkan per knot terdekat.</p>
+                <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-2 pl-6">
+                    <li><strong>Distribusi jam layar:</strong> Proporsi jam berlayar ({{ MVH::fmt(array_sum(array_column($speedShare, 'hours'))) }} jam sah) yang dikelompokkan ke nilai knot terdekat.</li>
                     @if($normalAt !== null)
-                        <p data-speed-normal-calc>Garis hitam adalah kecepatan normal {{ MVH::fmt($normalSpeed, 2) }} knot, yaitu nilai tengah (median) speed dari {{ $simNormal['reports'] }} laporan berlayar 20–25 jam (rata-rata {{ MVH::fmt($simNormal['speed_mean'], 2) }} knot), jatuh di batang {{ $knotRange($speedShare[$normalColumn]) }}.</p>
+                        <li data-speed-normal-calc><strong>Kecepatan normal:</strong> Garis vertikal gelap ({{ MVH::fmt($normalSpeed, 2) }} knot) merupakan nilai tengah (median) speed dari {{ $simNormal['reports'] }} laporan berlayar 20–25 jam (rata-rata {{ MVH::fmt($simNormal['speed_mean'], 2) }} knot), jatuh di batang {{ $knotRange($speedShare[$normalColumn]) }}.</li>
                     @endif
-                </div>
+                </ul>
             </details>
         </div>
 
@@ -69,7 +66,7 @@
                         @foreach($speedShare as $bin)
                             @php $barHeight = round($bin['share'] / $topShare * 100, 2); @endphp
                             <div class="relative h-full flex-1" data-speed-bin="{{ $bin['label'] }}" data-share="{{ round($bin['share']) }}"
-                                 title="{{ $knotRange($bin) }} knot: {{ MVH::fmt($bin['hours']) }} jam layar ({{ $shareText($bin['share']) }})">
+                                 title="Rentang {{ $knotRange($bin) }} knot&#10;Durasi: {{ MVH::fmt($bin['hours']) }} jam layar ({{ $shareText($bin['share']) }} dari total)">
                                 <span aria-hidden="true" data-speed-bar class="absolute inset-x-0 bottom-0 rounded-t-sm border-x border-white" style="height: {{ $barHeight }}%; background: #0284c7; opacity: 0.85"></span>
                                 <span aria-hidden="true" class="absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-xs font-semibold tabular-nums text-gray-900" style="bottom: calc({{ $barHeight }}% + 4px)">{{ $shareText($bin['share']) }}</span>
                                 <span aria-hidden="true" class="absolute left-1/2 top-[calc(100%+6px)] -translate-x-1/2 whitespace-nowrap text-[11px] tabular-nums text-gray-600">{{ $knotRange($bin) }}</span>
@@ -106,23 +103,20 @@
     @endphp
     <section id="propeller-slip" aria-labelledby="prop-slip-title" class="rounded-lg border border-gray-200 bg-white" data-prop-slip>
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-t-lg border-b border-gray-200 bg-gray-50/70 px-5 py-3.5">
-            <div class="flex flex-wrap items-baseline gap-2">
-                <h2 id="prop-slip-title" class="text-sm font-semibold text-gray-900">Tren Propeller Slip</h2>
-                <span class="text-xs text-gray-500">nilai tengah propeller slip (%) tiap bulan dari laporan At Sea</span>
-            </div>
+            <h2 id="prop-slip-title" class="text-sm font-semibold text-gray-900">Tren Propeller Slip</h2>
             <div class="flex items-center gap-2 print:hidden">
                 <div role="group" aria-label="Tampilan propeller slip per bulan" class="inline-flex gap-0.5 rounded-md border border-gray-200 bg-gray-100 p-0.5">
                     <button type="button" data-slip-toggle="grafik" aria-pressed="true" class="min-h-[30px] rounded px-3 text-xs font-semibold text-gray-700 transition-colors">Grafik</button>
                     <button type="button" data-slip-toggle="tabel" aria-pressed="false" class="min-h-[30px] rounded px-3 text-xs font-semibold text-gray-700 transition-colors">Tabel</button>
                 </div>
                 <details class="relative" data-calc="prop-slip">
-                    <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Info perhitungan propeller slip">
-                        {{ MVH::infoIcon() }}<span class="sr-only">Info perhitungan propeller slip</span>
+                    <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Metodologi perhitungan propeller slip">
+                        {{ MVH::infoIcon() }}<span class="sr-only">Metodologi perhitungan propeller slip</span>
                     </summary>
-                    <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-1.5 pl-6">
-                        <li>Hanya menggunakan laporan At Sea yang speed (1–25 knot) dan jam layarnya sah (nilai ekstrem di luar −100% sampai 100% dikecualikan).</li>
-                        <li>Setiap titik menunjukkan nilai tengah (median) bulanan; garis tengah adalah median periode ({{ MVH::fmt($propSlip['median'], 1) }}% dari {{ MVH::fmt($propSlip['reports'], 0) }} laporan).</li>
-                        <li>Nilai positif menandakan hambatan arus/ombak atau <em>hull fouling</em>; nilai negatif dapat terjadi saat terdorong arus searah.</li>
+                    <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-2 pl-6">
+                        <li><strong>Kriteria data:</strong> Menggunakan laporan At Sea dengan kecepatan (1–25 knot) dan jam layar yang sah. Nilai ekstrem di luar −100% hingga 100% dikecualikan.</li>
+                        <li><strong>Perhitungan grafik:</strong> Setiap titik menunjukkan median bulanan; garis putus-putus menunjukkan median periode sebesar {{ MVH::fmt($propSlip['median'], 1) }}% dari {{ MVH::fmt($propSlip['reports'], 0) }} laporan.</li>
+                        <li><strong>Interpretasi:</strong> Nilai positif tinggi dapat menandakan hambatan cuaca/arus atau <em>hull fouling</em>; nilai negatif umumnya terjadi saat kapal terdorong arus searah.</li>
                     </ul>
                 </details>
             </div>
@@ -156,7 +150,7 @@
                 @endphp
                 <div data-slip-fleet-compare class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3.5 py-2 text-xs {{ $fleetSlipHigh ? 'border-orange-200 bg-orange-50/70 text-orange-900' : 'border-gray-200 bg-gray-50/60 text-gray-700' }}">
                     <span>
-                        Pembanding <strong>kapal spesifikasi serupa (kW &amp; DWT ±10%)</strong> ({{ $fleetSlip['vessels'] }} kapal @if($fleetSlipPeerIds !== [])· vs <span class="font-mono font-semibold">{{ implode(', ', $fleetSlipPeerIds) }}</span>@endif): nilai tengah kapal serupa <strong class="tabular-nums">{{ MVH::fmt($fleetSlip['median'], 1) }}%</strong>
+                        Acuan <strong>kapal spesifikasi serupa (kW &amp; DWT ±10%)</strong>@if($fleetSlipPeerIds !== []) · pembanding: <span class="font-mono font-semibold">{{ implode(', ', $fleetSlipPeerIds) }}</span>@endif — median serupa <strong class="tabular-nums">{{ MVH::fmt($fleetSlip['median'], 1) }}%</strong>
                     </span>
                     <span class="inline-flex flex-wrap items-center gap-2.5">
                         <span class="font-semibold tabular-nums {{ $fleetSlipHigh ? 'text-orange-800' : 'text-gray-900' }}">{{ $fleetSlipDiff }} pt dari median kapal serupa</span>
@@ -193,7 +187,7 @@
                                 @continue($point['value'] === null)
                                 @php $slipThin = $point['reports'] < 5; @endphp
                                 <span data-slip-point="{{ $point['month'] }}" data-value="{{ MVH::fmt($point['value'], 1) }}"@if($slipThin) data-thin @endif
-                                      title="{{ MVH::monthName($point['month']) }}: nilai tengah {{ MVH::fmt($point['value'], 1) }}% (rata-rata {{ MVH::fmt($point['mean'], 1) }}%, rentang {{ MVH::fmt($point['min'], 1) }}% – {{ MVH::fmt($point['max'], 1) }}%) · dari {{ $point['reports'] }} laporan"
+                                      title="{{ MVH::monthName($point['month']) }}&#10;Median: {{ MVH::fmt($point['value'], 1) }}% · Rata-rata: {{ MVH::fmt($point['mean'], 1) }}%&#10;Rentang: {{ MVH::fmt($point['min'], 1) }}% – {{ MVH::fmt($point['max'], 1) }}% ({{ $point['reports'] }} laporan)"
                                       style="left: {{ $slipLeft($i) }}%; top: {{ $slipTop($point['value']) }}%; {{ $slipThin ? 'background: #fff; box-shadow: inset 0 0 0 2px ' . $slipColor : 'background: ' . $slipColor }}"
                                       class="absolute h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white"></span>
                             @endforeach

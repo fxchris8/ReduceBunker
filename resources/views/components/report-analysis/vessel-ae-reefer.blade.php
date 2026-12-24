@@ -28,13 +28,13 @@
         <div class="flex items-center justify-between gap-3 rounded-t-lg border-b border-gray-200 bg-gray-50/70 px-5 py-3.5">
             <h2 id="reefer-title" class="text-sm font-semibold text-gray-900">A/E dan Reefer</h2>
             <details class="relative print:hidden" data-calc="reefer">
-                <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Info perhitungan A/E & Reefer">
-                    {{ MVH::infoIcon() }}<span class="sr-only">Info perhitungan A/E &amp; Reefer</span>
+                <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Metodologi analisis A/E dan Reefer">
+                    {{ MVH::infoIcon() }}<span class="sr-only">Metodologi analisis A/E dan Reefer</span>
                 </summary>
-                <div class="{{ MVH::POPOVER_PANEL_CLASS }} space-y-2">
-                    @if($reefer)<p><strong>Grafik sebar:</strong> menggunakan HSD A/E dari laporan berlayar 20–25 jam. Setiap titik mewakili satu laporan; garis gelap menunjukkan rata-rata tiap kelompok 5 reefer (0, 1–5, 6–10, dst.).</p>@endif
-                    @if($aeReefer)<p><strong>Perbandingan 1 A/E vs 2 A/E:</strong> menghitung rata-rata HSD A/E harian pada laporan 20–25 jam, serta membandingkan hari paralel ≥ {{ VesselEvidence::FULL_PARALLEL_HOURS }} jam dengan hari 1 A/E pada beban reefer yang setara.</p>@endif
-                </div>
+                <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-2 pl-6">
+                    @if($reefer)<li><strong>Grafik sebar (scatter):</strong> Menggunakan data HSD A/E dari laporan berlayar 20–25 jam. Setiap titik mewakili satu laporan harian; garis horizontal gelap menunjukkan rata-rata tiap kelompok 5 reefer (0, 1–5, 6–10, dst.).</li>@endif
+                    @if($aeReefer)<li><strong>Perbandingan 1 A/E vs 2 A/E:</strong> Membandingkan rata-rata konsumsi HSD A/E harian pada laporan 20–25 jam, termasuk operasi paralel (≥ {{ VesselEvidence::FULL_PARALLEL_HOURS }} jam) terhadap operasi 1 A/E pada beban reefer yang setara.</li>@endif
+                </ul>
             </details>
         </div>
 
@@ -124,9 +124,12 @@
                                     @php
                                         $jitter = ((($i * 7919) % 9) - 4) * 0.05;
                                         $px = max(0.5, min(99.5, $rx($point['x'] + $jitter)));
+                                        $reeferPointTip = MVH::day($point['date'])
+                                            . "\nMuatan reefer: " . $point['x'] . ' unit · HSD A/E: ' . MVH::fmt($point['y'], 0) . ' L/hari'
+                                            . ($point['ae'] !== null ? "\nOperasi A/E: " . $runningName($point['ae']) . ($point['ae'] >= 2 && $point['parallel'] !== null ? ' (' . MVH::fmt($point['parallel']) . ' jam)' : '') : '');
                                     @endphp
                                     <span data-reefer-point aria-hidden="true"
-                                          title="{{ MVH::day($point['date']) }}: {{ $point['x'] }} reefer, HSD A/E {{ MVH::fmt($point['y'], 0) }} L{{ $point['ae'] !== null ? ', ' . $runningName($point['ae']) . ($point['ae'] >= 2 && $point['parallel'] !== null ? ' ' . MVH::fmt($point['parallel']) . ' jam' : '') : '' }}"
+                                          title="{{ $reeferPointTip }}"
                                           class="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full"
                                           style="left: {{ $px }}%; top: {{ $ry($point['y']) }}%; {{ $point['ae'] === null ? 'border: 1.5px solid #9ca3af; background: #fff' : ($point['ae'] >= 2 ? 'background: ' . $hsdColor . '; opacity: .75' : 'border: 1.5px solid ' . $hsdColor . '; background: #fff') }}"></span>
                                 @endforeach
@@ -138,7 +141,7 @@
                                         $binMid = round(($binLeft + $binRight) / 2, 2);
                                     @endphp
                                     <span data-reefer-bin="{{ $bin['label'] }}" data-mean="{{ round($bin['mean']) }}"
-                                          title="{{ $bin['label'] }} reefer: rata-rata {{ MVH::fmt($bin['mean'], 0) }} L per hari dari {{ $bin['days'] }} laporan"
+                                          title="Kelompok {{ $bin['label'] }} reefer&#10;Rata-rata HSD A/E: {{ MVH::fmt($bin['mean'], 0) }} L/hari ({{ $bin['days'] }} laporan)"
                                           class="absolute h-[3px] -translate-y-1/2 rounded bg-gray-900"
                                           style="left: {{ $binLeft }}%; width: {{ $binWidth }}%; top: {{ $ry($bin['mean']) }}%"></span>
                                     <span aria-hidden="true" class="absolute {{ $binMid > 90 ? '-translate-x-full' : ($binMid < 10 ? 'translate-x-0' : '-translate-x-1/2') }} -translate-y-[calc(100%+5px)] whitespace-nowrap rounded bg-white/90 px-1 text-[11px] font-semibold tabular-nums text-gray-900"
@@ -204,7 +207,7 @@
                                             @foreach($stack as $point)
                                                 @php $isMax = $point['x'] === $laneMax['max'] && $point['date'] === $laneMax['max_date']; @endphp
                                                 <span data-ae-dot="{{ $lane }}" data-x="{{ $point['x'] }}"
-                                                      title="{{ MVH::day($point['date']) }}: {{ $point['x'] }} reefer, {{ $runningName($point['ae']) }}{{ $point['ae'] >= 2 && $point['parallel'] !== null ? ' ' . MVH::fmt($point['parallel']) . ' jam' : '' }}"
+                                                      title="{{ MVH::day($point['date']) }}&#10;Muatan: {{ $point['x'] }} reefer · {{ $runningName($point['ae']) }}{{ $point['ae'] >= 2 && $point['parallel'] !== null ? ' (' . MVH::fmt($point['parallel']) . ' jam)' : '' }}"
                                                       class="h-2 w-2 shrink-0 rounded-full"
                                                       style="{{ $lane === 2 ? 'background: ' . $colors['hsd'] . '; opacity: .7' : 'border: 1.5px solid ' . $colors['hsd'] . '; background: #fff' }}{{ $isMax ? '; outline: 2px solid #0f172a; outline-offset: 2px; opacity: 1' : '' }}"></span>
                                             @endforeach

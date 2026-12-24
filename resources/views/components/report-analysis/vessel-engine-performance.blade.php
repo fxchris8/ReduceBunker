@@ -35,12 +35,11 @@
         'tc-load' => [
             'id' => 'tc-rpm-me-load',
             'title' => 'T/C RPM vs M/E Load',
-            'subtitle' => 'hubungan putaran turbocharger dengan beban M/E (%) dan rasio harian M/E Load ÷ T/C RPM',
             'units' => array_filter([
                 'tc1' => ['label' => 'T/C No. 1', 'series' => $tcLoad['tc1'] ?? null],
                 'tc2' => ['label' => 'T/C No. 2', 'series' => $tcLoad['tc2'] ?? null],
             ], static fn (array $unit): bool => $unit['series'] !== null),
-            'lead' => 'Memantau kesesuaian putaran turbocharger terhadap beban mesin utama. Normalnya makin tinggi M/E Load (%), putaran T/C (RPM) ikut naik sebanding; jika beban tinggi tetapi putaran T/C tertinggal (titik bergeser ke kiri atas / rasio naik), indikasi turbocharger kotor, kebocoran gas buang, atau hambatan udara.',
+            'lead' => 'Memantau kesesuaian putaran turbocharger terhadap beban mesin utama. Putaran T/C (RPM) yang tertinggal saat beban tinggi (rasio naik) dapat mengindikasikan turbocharger kotor, kebocoran gas buang, atau hambatan saluran udara.',
             'color' => '#0284c7',
             'recentColor' => '#0369a1',
             'yLabel' => 'M/E Load (%)',
@@ -53,20 +52,19 @@
             'extraType' => 'weather',
             'extraCol' => 'Cuaca / Laut',
             'infoItems' => [
-                '<strong>Fungsi grafik:</strong> menilai apakah turbocharger berputar seimbang dengan beban M/E. Setiap titik mewakili satu laporan harian At Sea; titik bercincin gelap adalah 7 laporan terakhir.',
-                '<strong>Pemisahan unit:</strong> T/C No. 1 dan T/C No. 2 ditampilkan terpisah (T/C No. 2 otomatis tidak tampil jika kapal hanya memiliki 1 turbocharger).',
-                '<strong>Rasio harian:</strong> dihitung dari <em>M/E Load (%) ÷ T/C RPM</em> per hari; tren rasio yang naik terus-menerus menandakan putaran T/C melemah pada beban yang sama.',
+                '<strong>Tujuan analisis:</strong> Menilai keseimbangan putaran turbocharger terhadap beban M/E. Setiap titik mewakili satu laporan harian At Sea; titik bercincin gelap menandai 7 laporan terakhir.',
+                '<strong>Pemisahan unit:</strong> T/C No. 1 dan T/C No. 2 ditampilkan terpisah (T/C No. 2 tidak ditampilkan bila kapal hanya memiliki satu turbocharger).',
+                '<strong>Interpretasi rasio:</strong> Dihitung dari <em>M/E Load (%) ÷ T/C RPM</em> per hari. Tren rasio yang terus naik menandakan putaran T/C melemah pada beban yang sama.',
             ],
         ],
         'tc-scav' => [
             'id' => 'tc-rpm-scav-press',
             'title' => 'T/C RPM vs Scavenge Air Pressure',
-            'subtitle' => 'hubungan putaran turbocharger dengan tekanan udara bilas (bar) dan rasio harian Scav Air Press ÷ T/C RPM',
             'units' => array_filter([
                 'tc1' => ['label' => 'T/C No. 1', 'series' => $tcScav['tc1'] ?? null],
                 'tc2' => ['label' => 'T/C No. 2', 'series' => $tcScav['tc2'] ?? null],
             ], static fn (array $unit): bool => $unit['series'] !== null),
-            'lead' => 'Memantau efektivitas kompresor turbocharger menghasilkan tekanan udara bilas. Normalnya makin tinggi T/C RPM, tekanan scavenge air (bar) ikut naik; jika putaran T/C tinggi tetapi tekanan udara bilas rendah (titik turun di bawah garis tren / rasio menurun), indikasi filter udara/kompresor kotor, air cooler tersumbat, atau kebocoran pipa udara.',
+            'lead' => 'Memantau efektivitas kompresor turbocharger dalam menghasilkan tekanan udara bilas (scavenge air). Tekanan yang rendah pada putaran T/C tinggi (rasio turun) dapat mengindikasikan filter/kompresor kotor, air cooler tersumbat, atau kebocoran udara.',
             'color' => '#0f766e',
             'recentColor' => '#115e59',
             'yLabel' => 'Scav Air Press (bar)',
@@ -79,9 +77,9 @@
             'extraType' => 'scav_temp',
             'extraCol' => 'Scav Temp (°C)',
             'infoItems' => [
-                '<strong>Fungsi grafik:</strong> menilai kemampuan turbocharger memompa udara bilas (scavenge air) ke silinder M/E. Setiap titik adalah satu laporan harian At Sea; titik bercincin gelap adalah 7 laporan terakhir.',
-                '<strong>Pemisahan unit:</strong> T/C No. 1 dan T/C No. 2 ditampilkan terpisah (T/C No. 2 otomatis tidak tampil jika kapal hanya memiliki 1 turbocharger).',
-                '<strong>Rasio harian:</strong> dihitung dari <em>Scav Air Press (bar) ÷ T/C RPM</em> per hari; penurunan rasio secara konsisten menandakan suplai udara per putaran T/C menurun (potensi fouling kompresor/filter/air cooler).',
+                '<strong>Tujuan analisis:</strong> Menilai kemampuan turbocharger memompa udara bilas (<em>scavenge air</em>) ke silinder M/E. Setiap titik mewakili satu laporan harian At Sea; titik bercincin gelap menandai 7 laporan terakhir.',
+                '<strong>Pemisahan unit:</strong> T/C No. 1 dan T/C No. 2 ditampilkan terpisah (T/C No. 2 tidak ditampilkan bila kapal hanya memiliki satu turbocharger).',
+                '<strong>Interpretasi rasio:</strong> Dihitung dari <em>Scav Air Press (bar) ÷ T/C RPM</em> per hari. Penurunan rasio secara konsisten menandakan suplai udara per putaran T/C melemah (indikasi <em>fouling</em> filter, kompresor, atau <em>air cooler</em>).',
             ],
         ],
     ];
@@ -91,20 +89,17 @@
     @continue($card['units'] === [])
     <section id="{{ $card['id'] }}" aria-labelledby="{{ $card['id'] }}-title" class="rounded-lg border border-gray-200 bg-white" data-engine-chart="{{ $cardKey }}">
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-t-lg border-b border-gray-200 bg-gray-50/70 px-5 py-3.5">
-            <div class="flex flex-wrap items-baseline gap-2">
-                <h2 id="{{ $card['id'] }}-title" class="text-sm font-semibold text-gray-900">{{ $card['title'] }}</h2>
-                <span class="text-xs text-gray-500">{{ $card['subtitle'] }}</span>
-            </div>
+            <h2 id="{{ $card['id'] }}-title" class="text-sm font-semibold text-gray-900">{{ $card['title'] }}</h2>
             <div class="flex items-center gap-2 print:hidden">
                 <div role="group" aria-label="Tampilan {{ $card['title'] }}" class="inline-flex gap-0.5 rounded-md border border-gray-200 bg-gray-100 p-0.5">
                     <button type="button" data-engine-toggle="grafik" aria-pressed="true" class="min-h-[30px] rounded px-3 text-xs font-semibold text-gray-700 transition-colors">Grafik</button>
                     <button type="button" data-engine-toggle="tabel" aria-pressed="false" class="min-h-[30px] rounded px-3 text-xs font-semibold text-gray-700 transition-colors">Tabel</button>
                 </div>
                 <details class="relative" data-calc="{{ $cardKey }}">
-                    <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Info perhitungan {{ $card['title'] }}">
-                        {{ MVH::infoIcon() }}<span class="sr-only">Info perhitungan {{ $card['title'] }}</span>
+                    <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Metodologi {{ $card['title'] }}">
+                        {{ MVH::infoIcon() }}<span class="sr-only">Metodologi {{ $card['title'] }}</span>
                     </summary>
-                    <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-1.5 pl-6">
+                    <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-2 pl-6">
                         @foreach($card['infoItems'] as $item)
                             <li>{!! $item !!}</li>
                         @endforeach
@@ -219,12 +214,16 @@
                                         @foreach($points as $i => $pt)
                                             @php
                                                 $isRecent = $i >= $recentStart;
-                                                $extraNote = $card['extraType'] === 'scav_temp'
-                                                    ? (($pt['scav_air_temp'] ?? null) !== null ? ' · Scav Temp ' . MVH::fmt($pt['scav_air_temp'], 0) . ' °C' : '')
-                                                    : (($weather = $formatWeather($pt)) !== '' ? ' · ' . $weather : '');
+                                                $extraLine = $card['extraType'] === 'scav_temp'
+                                                    ? (($pt['scav_air_temp'] ?? null) !== null ? "\nScav Air Temp: " . MVH::fmt($pt['scav_air_temp'], 0) . ' °C' : '')
+                                                    : (($weather = $formatWeather($pt)) !== '' ? "\nKondisi: " . $weather : '');
+                                                $scatterTip = MVH::day($pt['date'])
+                                                    . "\n" . $unit['label'] . ': ' . MVH::fmt($pt['x'], 0) . ' RPM · ' . $card['yShort'] . ': ' . MVH::fmt($pt['y'], $card['yDecimals']) . ' ' . $card['yUnit']
+                                                    . "\nRasio: " . MVH::fmt($pt['ratio'], $ratioDisplayDecimals) . ' ' . $card['ratioUnit']
+                                                    . $extraLine;
                                             @endphp
                                             <span data-scatter-point="{{ $pt['date'] }}"
-                                                  title="{{ MVH::day($pt['date']) }}: {{ $unit['label'] }} {{ MVH::fmt($pt['x'], 0) }} RPM, {{ $card['yShort'] }} {{ MVH::fmt($pt['y'], $card['yDecimals']) }} {{ $card['yUnit'] }} · Rasio {{ MVH::fmt($pt['ratio'], $ratioDisplayDecimals) }}{{ $extraNote }}"
+                                                  title="{{ $scatterTip }}"
                                                   style="left: {{ $sx($pt['x']) }}%; top: {{ $sy($pt['y']) }}%; background: {{ $isRecent ? $card['recentColor'] : $card['color'] }}; opacity: {{ $isRecent ? '1' : '0.7' }}"
                                                   class="absolute -translate-x-1/2 -translate-y-1/2 rounded-full {{ $isRecent ? 'z-10 h-2.5 w-2.5 ring-2 ring-gray-900/75' : 'h-2 w-2 ring-1 ring-white' }}"></span>
                                         @endforeach
@@ -259,7 +258,7 @@
                                         @endif
                                         @foreach($points as $i => $pt)
                                             <span data-ratio-point="{{ $pt['date'] }}" data-ratio-value="{{ MVH::fmt($pt['ratio'], $ratioDisplayDecimals) }}"
-                                                  title="{{ MVH::day($pt['date']) }}: rasio {{ MVH::fmt($pt['ratio'], $ratioDisplayDecimals) }} ({{ MVH::fmt($pt['y'], $card['yDecimals']) }} {{ $card['yUnit'] }} ÷ {{ MVH::fmt($pt['x'], 0) }} RPM)"
+                                                  title="{{ MVH::day($pt['date']) }}&#10;Rasio: {{ MVH::fmt($pt['ratio'], $ratioDisplayDecimals) }} {{ $card['ratioUnit'] }}&#10;Rincian: {{ MVH::fmt($pt['y'], $card['yDecimals']) }} {{ $card['yUnit'] }} ÷ {{ MVH::fmt($pt['x'], 0) }} RPM"
                                                   style="left: {{ $rLeft($i) }}%; top: {{ $rTop($pt['ratio']) }}%; background: {{ $card['color'] }}"
                                                   class="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white"></span>
                                         @endforeach
@@ -346,23 +345,20 @@
     @endphp
     <section id="me-exhaust-temp" aria-labelledby="me-exhaust-temp-title" class="rounded-lg border border-gray-200 bg-white" data-engine-chart="exhaust-temp">
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-t-lg border-b border-gray-200 bg-gray-50/70 px-5 py-3.5">
-            <div class="flex flex-wrap items-baseline gap-2">
-                <h2 id="me-exhaust-temp-title" class="text-sm font-semibold text-gray-900">Tren M/E Exhaust Temp</h2>
-                <span class="text-xs text-gray-500">suhu gas buang unit M/E terendah &amp; tertinggi (°C) per hari dari laporan At Sea</span>
-            </div>
+            <h2 id="me-exhaust-temp-title" class="text-sm font-semibold text-gray-900">Tren M/E Exhaust Temp</h2>
             <div class="flex items-center gap-2 print:hidden">
                 <div role="group" aria-label="Tampilan tren M/E Exhaust Temp" class="inline-flex gap-0.5 rounded-md border border-gray-200 bg-gray-100 p-0.5">
                     <button type="button" data-engine-toggle="grafik" aria-pressed="true" class="min-h-[30px] rounded px-3 text-xs font-semibold text-gray-700 transition-colors">Grafik</button>
                     <button type="button" data-engine-toggle="tabel" aria-pressed="false" class="min-h-[30px] rounded px-3 text-xs font-semibold text-gray-700 transition-colors">Tabel</button>
                 </div>
                 <details class="relative" data-calc="exhaust-temp">
-                    <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Info perhitungan M/E Exhaust Temp">
-                        {{ MVH::infoIcon() }}<span class="sr-only">Info perhitungan M/E Exhaust Temp</span>
+                    <summary class="{{ MVH::INFO_BTN_SUMMARY_CLASS }}" title="Metodologi M/E Exhaust Temp">
+                        {{ MVH::infoIcon() }}<span class="sr-only">Metodologi M/E Exhaust Temp</span>
                     </summary>
-                    <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-1.5 pl-6">
-                        <li>Diambil dari laporan suhu gas buang unit M/E harian (format terendah/tertinggi, misalnya 390/420 °C) pada laporan At Sea.</li>
-                        <li>Garis merah adalah suhu silinder tertinggi (Max), garis biru adalah suhu terendah (Min), dan pita di antaranya menunjukkan selisih (<em>spread</em>) antar silinder.</li>
-                        <li>Kenaikan tren suhu atau melebarnya selisih Max − Min dapat menandakan pembakaran tidak seimbang, beban berat, atau <em>air cooler</em> kotor.</li>
+                    <ul class="{{ MVH::POPOVER_PANEL_CLASS }} list-disc space-y-2 pl-6">
+                        <li><strong>Sumber data:</strong> Suhu gas buang unit M/E harian (format terendah/tertinggi, mis. 390/420 °C) dari laporan At Sea.</li>
+                        <li><strong>Pembacaan grafik:</strong> Garis merah menunjukkan suhu silinder tertinggi (Max), garis biru suhu terendah (Min), dan pita arsir menunjukkan selisih (<em>spread</em>) antar-silinder.</li>
+                        <li><strong>Indikasi teknis:</strong> Tren kenaikan suhu atau melebarnya <em>spread</em> (Max − Min) dapat menandakan pembakaran tidak seimbang, beban berat, atau <em>air cooler</em> kotor.</li>
                     </ul>
                 </details>
             </div>
@@ -425,7 +421,9 @@
                                         $pt['tc1_rpm'] !== null ? 'T/C 1 ' . MVH::fmt($pt['tc1_rpm'], 0) . ' RPM' : null,
                                         $pt['tc2_rpm'] !== null ? 'T/C 2 ' . MVH::fmt($pt['tc2_rpm'], 0) . ' RPM' : null,
                                     ]);
-                                    $tip = MVH::day($pt['date']) . ': ' . MVH::fmt($pt['min'], 0) . '–' . MVH::fmt($pt['max'], 0) . ' °C (spread ' . MVH::fmt($pt['spread'], 0) . ' °C)' . ($ctx !== [] ? ' · ' . implode(' · ', $ctx) : '');
+                                    $tip = MVH::day($pt['date'])
+                                        . "\nSuhu gas buang: " . MVH::fmt($pt['min'], 0) . '–' . MVH::fmt($pt['max'], 0) . ' °C (spread ' . MVH::fmt($pt['spread'], 0) . ' °C)'
+                                        . ($ctx !== [] ? "\n" . implode(' · ', $ctx) : '');
                                 @endphp
                                 <span data-exhaust-max-point="{{ $pt['date'] }}" title="{{ $tip }}"
                                       style="left: {{ $exLeft($i) }}%; top: {{ $exTop($pt['max']) }}%; background: #dc2626"
