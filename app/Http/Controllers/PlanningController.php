@@ -17,8 +17,6 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class PlanningController extends Controller
 {
-    private const PLANNING_API_BASE_URL = 'http://ramiris.spil.co.id:3021';
-
     private const SESSION_FORMAT_VERSION = 2;
 
     /** @var array<string, string> */
@@ -204,7 +202,7 @@ class PlanningController extends Controller
                         'Content-Type' => 'application/json',
                     ])
                     ->withBody((string) json_encode($payload), 'application/json')
-                    ->get(self::PLANNING_API_BASE_URL.$path);
+                    ->get(rtrim((string) config('services.bunker_api.base_url'), '/').$path);
             } catch (\Throwable $exception) {
                 Log::error("Gagal ambil data API {$label}", [
                     'path' => $path,

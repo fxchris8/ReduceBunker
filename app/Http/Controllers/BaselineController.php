@@ -2,17 +2,15 @@
 
 namespace App\Http\Controllers;
 
-set_time_limit(0);
-
 use Illuminate\Http\Request;
-use PhpOffice\PhpSpreadsheet\IOFactory;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class BaselineController extends Controller
 {
-    private function polyfitQuadratic(array $x, array $y) {
+    private function polyfitQuadratic(array $x, array $y)
+    {
         $n = min(count($x), count($y));
 
         if ($n < 3) {
@@ -27,14 +25,14 @@ class BaselineController extends Controller
             $xi = $x[$i];
             $yi = $y[$i];
 
-            $sumX   += $xi;
-            $sumX2  += $xi**2;
-            $sumX3  += $xi**3;
-            $sumX4  += $xi**4;
+            $sumX += $xi;
+            $sumX2 += $xi ** 2;
+            $sumX3 += $xi ** 3;
+            $sumX4 += $xi ** 4;
 
-            $sumY   += $yi;
-            $sumXY  += $xi * $yi;
-            $sumX2Y += ($xi**2) * $yi;
+            $sumY += $yi;
+            $sumXY += $xi * $yi;
+            $sumX2Y += ($xi ** 2) * $yi;
         }
 
         // Matriks normal equations:
@@ -44,8 +42,8 @@ class BaselineController extends Controller
 
         $A = [
             [$sumX4, $sumX3, $sumX2],
-            [$sumX3, $sumX2, $sumX ],
-            [$sumX2, $sumX , $n    ]
+            [$sumX3, $sumX2, $sumX],
+            [$sumX2, $sumX, $n],
         ];
         $B = [$sumX2Y, $sumXY, $sumY];
 
@@ -56,12 +54,13 @@ class BaselineController extends Controller
     }
 
     // Eliminasi Gauss Sederhana
-    private function solveLinearSystem(array $A, array $B) {
+    private function solveLinearSystem(array $A, array $B)
+    {
         $n = count($B);
         for ($i = 0; $i < $n; $i++) {
             // Pivot
             $maxRow = $i;
-            for ($k = $i+1; $k < $n; $k++) {
+            for ($k = $i + 1; $k < $n; $k++) {
                 if (abs($A[$k][$i]) > abs($A[$maxRow][$i])) {
                     $maxRow = $k;
                 }
@@ -71,7 +70,7 @@ class BaselineController extends Controller
             [$B[$i], $B[$maxRow]] = [$B[$maxRow], $B[$i]];
 
             // Eliminasi
-            for ($k = $i+1; $k < $n; $k++) {
+            for ($k = $i + 1; $k < $n; $k++) {
                 $c = $A[$k][$i] / $A[$i][$i];
                 for ($j = $i; $j < $n; $j++) {
                     $A[$k][$j] -= $c * $A[$i][$j];
@@ -82,13 +81,14 @@ class BaselineController extends Controller
 
         // Back substitution
         $x = array_fill(0, $n, 0);
-        for ($i = $n-1; $i >= 0; $i--) {
+        for ($i = $n - 1; $i >= 0; $i--) {
             $sum = $B[$i];
-            for ($j = $i+1; $j < $n; $j++) {
+            for ($j = $i + 1; $j < $n; $j++) {
                 $sum -= $A[$i][$j] * $x[$j];
             }
             $x[$i] = $sum / $A[$i][$i];
         }
+
         return $x;
     }
 
@@ -147,7 +147,7 @@ class BaselineController extends Controller
             return [
                 'titik' => $titik,
                 'sumbu_kurva' => $sumbu_kurva,
-                'konstan_kurva' => $konstan_kurva
+                'konstan_kurva' => $konstan_kurva,
             ];
         });
     }
@@ -167,28 +167,28 @@ class BaselineController extends Controller
         $titik_x_ori_raw = array_map('floatval', $titik[$selectedVessel]['X'] ?? []);
         $titik_y_ori_raw = array_map('floatval', $titik[$selectedVessel]['Y'] ?? []);
 
-        $kapal_kecil = ['PHK', 'PLA', 'PWE', 'TBE', 'TBI', 'TFL', 
-                        'BAU', 'BKU', 'BSA', 'BGI', 'PAH', 'PST', 
-                        'PRA', 'HAN', 'HAP', 'HAS', 'HAY', 'FOR',
-                        'AKA', 'DER', 'MAG', 'KAA', 'OJA', 'ORU',
-                        'REN', 'PBE', 'LUZ', 'PSM', 'PNN', 'RUM', 
-                        'RAT', 'OPA', 'OSA', 'ASR', 'ASN', 'ASG',
-                        'RET', 'RAH'];
-        $kapal_osi_oem = ['OSI', 'OEM'];    
+        $kapal_kecil = ['PHK', 'PLA', 'PWE', 'TBE', 'TBI', 'TFL',
+            'BAU', 'BKU', 'BSA', 'BGI', 'PAH', 'PST',
+            'PRA', 'HAN', 'HAP', 'HAS', 'HAY', 'FOR',
+            'AKA', 'DER', 'MAG', 'KAA', 'OJA', 'ORU',
+            'REN', 'PBE', 'LUZ', 'PSM', 'PNN', 'RUM',
+            'RAT', 'OPA', 'OSA', 'ASR', 'ASN', 'ASG',
+            'RET', 'RAH'];
+        $kapal_osi_oem = ['OSI', 'OEM'];
         $kapal_konstan = ['APE', 'PFA', 'PRI', 'ODI'];
         $sfoc_konstan_bhp = ['APE', 'ODI'];
 
-        if (in_array($selectedVessel, $kapal_kecil)){
-            ///// X = kW //////////
-            ///// Y = g/Kw/hr //////
+        if (in_array($selectedVessel, $kapal_kecil)) {
+            // /// X = kW //////////
+            // /// Y = g/Kw/hr //////
 
-            //////// convert titik ///////////
+            // ////// convert titik ///////////
 
-            $titik_x_ori = array_map(fn($x) => $x / 0.7457, $titik_x_ori_raw);
-            $titik_y_ori = array_map(fn($y) => $y * 0.7457, $titik_y_ori_raw);
-            $titik_x_convert = array_map(fn($x) => $x, $titik_x_ori_raw);
-            $titik_y_convert = array_map(fn($y) => $y / $density, $titik_y_ori_raw);
-            
+            $titik_x_ori = array_map(fn ($x) => $x / 0.7457, $titik_x_ori_raw);
+            $titik_y_ori = array_map(fn ($y) => $y * 0.7457, $titik_y_ori_raw);
+            $titik_x_convert = array_map(fn ($x) => $x, $titik_x_ori_raw);
+            $titik_y_convert = array_map(fn ($y) => $y / $density, $titik_y_ori_raw);
+
             $ori_sumbu_x_min = $ori_sumbu_x_min_raw / 0.7457;
             $ori_sumbu_x_max = $ori_sumbu_x_max_raw / 0.7457;
             $ori_sumbu_y_min = $ori_sumbu_y_min_raw * 0.7457;
@@ -197,17 +197,16 @@ class BaselineController extends Controller
             $convert_sumbu_x_max = $ori_sumbu_x_max_raw;
             $convert_sumbu_y_min = $ori_sumbu_y_min_raw / $density;
             $convert_sumbu_y_max = $ori_sumbu_y_max_raw / $density;
-        } 
-        elseif (in_array($selectedVessel, $kapal_osi_oem)){
-            ///// X = kW //////
-            ///// Y = g/BHP/hr //////
+        } elseif (in_array($selectedVessel, $kapal_osi_oem)) {
+            // /// X = kW //////
+            // /// Y = g/BHP/hr //////
 
-            $titik_x_ori = array_map(fn($x) => $x / 0.7457, $titik_x_ori_raw);
+            $titik_x_ori = array_map(fn ($x) => $x / 0.7457, $titik_x_ori_raw);
             $titik_y_ori = $titik_y_ori_raw;
             $titik_x_convert = $titik_x_ori_raw;
-            $titik_y_convert = array_map(fn($y) => $y / 0.7457 / $density, $titik_y_ori_raw);
+            $titik_y_convert = array_map(fn ($y) => $y / 0.7457 / $density, $titik_y_ori_raw);
 
-            /////// convert sumbu ///////
+            // ///// convert sumbu ///////
 
             $ori_sumbu_x_min = $ori_sumbu_x_min_raw / 0.7457;
             $ori_sumbu_x_max = $ori_sumbu_x_max_raw / 0.7457;
@@ -217,22 +216,26 @@ class BaselineController extends Controller
             $convert_sumbu_x_max = $ori_sumbu_x_max_raw;
             $convert_sumbu_y_min = $ori_sumbu_y_min_raw / 0.7457 / $density;
             $convert_sumbu_y_max = $ori_sumbu_y_max_raw / 0.7457 / $density;
-        }
-        elseif (in_array($selectedVessel, $kapal_konstan)){
-            $titik_x_ori = null; $titik_y_ori = null;
-            $titik_x_convert = null; $titik_y_convert = null;
-            $ori_sumbu_x_min = null; $ori_sumbu_x_max = null;
-            $ori_sumbu_y_min = null; $ori_sumbu_y_max = null;
-            $convert_sumbu_x_min = null; $convert_sumbu_x_max = null;
-            $convert_sumbu_y_min = null; $convert_sumbu_y_max = null;
-        }
-        else {
+        } elseif (in_array($selectedVessel, $kapal_konstan)) {
+            $titik_x_ori = null;
+            $titik_y_ori = null;
+            $titik_x_convert = null;
+            $titik_y_convert = null;
+            $ori_sumbu_x_min = null;
+            $ori_sumbu_x_max = null;
+            $ori_sumbu_y_min = null;
+            $ori_sumbu_y_max = null;
+            $convert_sumbu_x_min = null;
+            $convert_sumbu_x_max = null;
+            $convert_sumbu_y_min = null;
+            $convert_sumbu_y_max = null;
+        } else {
             $titik_x_ori = $titik_x_ori_raw;
             $titik_y_ori = $titik_y_ori_raw;
-            $titik_x_convert = array_map(fn($x) => $x * 0.7457, $titik_x_ori_raw);
-            $titik_y_convert = array_map(fn($y) => $y / 0.7457 / $density, $titik_y_ori_raw);
+            $titik_x_convert = array_map(fn ($x) => $x * 0.7457, $titik_x_ori_raw);
+            $titik_y_convert = array_map(fn ($y) => $y / 0.7457 / $density, $titik_y_ori_raw);
 
-            /////// convert sumbu ///////
+            // ///// convert sumbu ///////
 
             $ori_sumbu_x_min = $ori_sumbu_x_min_raw;
             $ori_sumbu_x_max = $ori_sumbu_x_max_raw;
@@ -255,8 +258,8 @@ class BaselineController extends Controller
             $koefisien_ori = $this->polyfitQuadratic($titik_x_ori, $titik_y_ori);
             $koefisien_convert = $this->polyfitQuadratic($titik_x_convert, $titik_y_convert);
 
-            list($a, $b, $c) = $koefisien_ori;
-            list($d, $e, $f) = $koefisien_convert;
+            [$a, $b, $c] = $koefisien_ori;
+            [$d, $e, $f] = $koefisien_convert;
 
             $persamaan_ori = "y = {$a} * x² + {$b} * x + {$c}";
             $persamaan_convert = "y = {$d} * x² + {$e} * x + {$f}";
@@ -268,7 +271,7 @@ class BaselineController extends Controller
                 for ($x = 10; $x <= 16000; $x += 100) {
                     $y_bhp = $a * ($x ** 2) + $b * $x + $c;
                     $grafikData_bhp[] = ['x' => $x, 'y' => round($y_bhp, 6)];
-                    
+
                     $y_kw = $d * ($x ** 2) + $e * $x + $f;
                     $grafikData_kw[] = ['x' => $x, 'y' => round($y_kw, 6)];
                 }
@@ -279,23 +282,23 @@ class BaselineController extends Controller
                 $konsumsi = $sfoc_kw * $power_kw * $steam_time;
                 $konsumsi = ceil($konsumsi);
 
-                if ($power_kw == 0){
+                if ($power_kw == 0) {
                     $sfoc_kw = 0;
                     $konsumsi = 0;
                 }
             }
         } else {
-            if (in_array($selectedVessel, $sfoc_konstan_bhp)){
+            if (in_array($selectedVessel, $sfoc_konstan_bhp)) {
                 $sfoc_kw = ($konstan_kurva[$selectedVessel]['SFOC'] ?? 0) / 0.7457 / $density;
             } else {
                 $sfoc_kw = ($konstan_kurva[$selectedVessel]['SFOC'] ?? 0) / $density;
             }
 
             $konsumsi = $sfoc_kw * $power_kw * $steam_time;
-            $grafikData_bhp = 0; 
+            $grafikData_bhp = 0;
             $grafikData_kw = 0;
             $labelKurva_bhp = null;
-            $labelKurva_kw = 'SFOC Konstan di ' . ($konstan_kurva[$selectedVessel]['SFOC'] ?? '') . ' ' . ($konstan_kurva[$selectedVessel]['SATUAN'] ?? '');
+            $labelKurva_kw = 'SFOC Konstan di '.($konstan_kurva[$selectedVessel]['SFOC'] ?? '').' '.($konstan_kurva[$selectedVessel]['SATUAN'] ?? '');
         }
 
         return [
@@ -318,13 +321,15 @@ class BaselineController extends Controller
 
     public function index(Request $request)
     {
+        set_time_limit(0);
+
         $density = $request->input('density', 950);
         $search = trim((string) $request->input('search', ''));
         $perPage = $request->input('per_page', 10);
 
         $allowedPerPage = ['10', '25', '50', 'all'];
         $perPage = (string) $perPage;
-        if (!in_array($perPage, $allowedPerPage, true)) {
+        if (! in_array($perPage, $allowedPerPage, true)) {
             $perPage = '10';
         }
 
@@ -386,6 +391,8 @@ class BaselineController extends Controller
 
     public function detail(Request $request, $vessel_id)
     {
+        set_time_limit(0);
+
         $density = $request->input('density') ?? session('baseline_density', 950);
         $power_kw = $request->input('power_kw');
         $steam_time = $request->input('steam_time');
@@ -401,7 +408,7 @@ class BaselineController extends Controller
         if ($steam_time === null || $steam_time === '') {
             $steam_time = 1;
         }
-        
+
         session([
             'baseline_vessel' => $vessel_id,
             'baseline_density' => $density,
