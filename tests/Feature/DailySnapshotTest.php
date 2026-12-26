@@ -70,7 +70,7 @@ class DailySnapshotTest extends TestCase
         $user->id = 1;
         $this->actingAs($user)->get(route('report.analysis.data', [
             'type' => 'sea', 'vessel_id' => 'DAILYTEST',
-        ]))->assertOk()->assertSeeText('yang dipakai versi terbaru')->assertSee('data-report-revision="information"', false);
+        ]))->assertOk()->assertSeeText('versi terbaru yang digunakan pada analisis')->assertSee('data-report-revision="information"', false);
     }
 
     public function test_rob_only_revision_is_reported_as_an_update(): void
@@ -109,7 +109,7 @@ class DailySnapshotTest extends TestCase
         $user->id = 1;
         $this->actingAs($user)->get(route('report.analysis.data', [
             'type' => 'port', 'vessel_id' => 'DAILYTEST',
-        ]))->assertOk()->assertSeeText('yang dipakai versi terbaru')->assertSeeText('_source_reports')->assertSeeText('Aturan saat ini tidak menemukan masalah');
+        ]))->assertOk()->assertSeeText('versi terbaru yang digunakan pada analisis')->assertSee('data-report-revision="information"', false)->assertSeeText('_source_reports')->assertSeeText('Normal');
         $this->get(route('report.analysis.data', [
             'type' => 'port', 'vessel_id' => 'DAILYTEST', 'flagged_only' => 1,
         ]))->assertOk()->assertViewHas('records', fn ($records) => $records->total() === 0)->assertSeeText('Tidak ada laporan yang cocok dengan pencarian ini.');
