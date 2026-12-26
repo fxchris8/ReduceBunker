@@ -6,49 +6,13 @@
         return;
     }
 
+    const { el, openDialog, closeDialog } = window.AppHelpers;
     const indexUrl = pageEl.dataset.indexUrl || '';
     const previewUrl = pageEl.dataset.previewUrl || '';
 
     let debounceTimer = null;
     let allMaritimeFleetData = null;
     let currentFleetFilter = 'all';
-
-    function el(tag, className, text) {
-        const node = document.createElement(tag);
-        if (className) {
-            node.className = className;
-        }
-        if (text !== undefined && text !== null) {
-            node.textContent = String(text);
-        }
-        return node;
-    }
-
-    function openDialog(id) {
-        const dialog = document.getElementById(id);
-        if (!dialog) {
-            return;
-        }
-        if (typeof dialog.showModal === 'function') {
-            if (!dialog.open) {
-                dialog.showModal();
-            }
-        } else {
-            dialog.setAttribute('open', '');
-        }
-    }
-
-    function closeDialog(id) {
-        const dialog = document.getElementById(id);
-        if (!dialog) {
-            return;
-        }
-        if (typeof dialog.close === 'function' && dialog.open) {
-            dialog.close();
-        } else {
-            dialog.removeAttribute('open');
-        }
-    }
 
     function getParams(page) {
         const params = new URLSearchParams();

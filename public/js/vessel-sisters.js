@@ -6,30 +6,17 @@
         return;
     }
 
+    const { openDialog, getCsrfToken } = window.AppHelpers;
     const isAdmin = pageEl.dataset.isAdmin === '1';
     const moveUrlTemplate = pageEl.dataset.moveUrlTemplate || '';
     const unassignUrlTemplate = pageEl.dataset.unassignUrlTemplate || '';
     const updateTypeUrlTemplate = pageEl.dataset.updateTypeUrlTemplate || '';
-    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const csrfToken = getCsrfToken();
 
     let currentCategoryFilter = 'all';
     let draggedVesselEl = null;
     let sourceDropzoneEl = null;
     let toastTimer = null;
-
-    function openDialog(id) {
-        const dialog = document.getElementById(id);
-        if (!dialog) {
-            return;
-        }
-        if (typeof dialog.showModal === 'function') {
-            if (!dialog.open) {
-                dialog.showModal();
-            }
-        } else {
-            dialog.setAttribute('open', '');
-        }
-    }
 
     function showSisterToast(message, isError = false) {
         const toast = document.getElementById('sisterToast');

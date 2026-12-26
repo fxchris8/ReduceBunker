@@ -295,6 +295,7 @@
             closeModernDialog(dialog);
         }, true);
     </script>
+    <script defer src="{{ asset('js/app-helpers.js') }}?v={{ @filemtime(public_path('js/app-helpers.js')) }}"></script>
     @stack('scripts')
     <script defer
             src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"

@@ -6,30 +6,7 @@
         return;
     }
 
-    function el(tag, className, text) {
-        const node = document.createElement(tag);
-        if (className) {
-            node.className = className;
-        }
-        if (text !== undefined && text !== null) {
-            node.textContent = String(text);
-        }
-        return node;
-    }
-
-    function openDialog(id) {
-        const dialog = document.getElementById(id);
-        if (!dialog) {
-            return;
-        }
-        if (typeof dialog.showModal === 'function') {
-            if (!dialog.open) {
-                dialog.showModal();
-            }
-        } else {
-            dialog.setAttribute('open', '');
-        }
-    }
+    const { el, openDialog, formatNumberId } = window.AppHelpers;
 
     function formatRibuan(input) {
         const raw = input.value.replace(/\./g, '').replace(/[^0-9]/g, '');
@@ -59,17 +36,11 @@
     }
 
     function fmtInt(v) {
-        if (v === null || v === undefined || Number.isNaN(Number(v))) {
-            return '-';
-        }
-        return Number(v).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+        return formatNumberId(v, 0);
     }
 
     function fmtDec(v, decimals = 1) {
-        if (v === null || v === undefined || Number.isNaN(Number(v))) {
-            return '-';
-        }
-        return Number(v).toLocaleString('id-ID', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+        return formatNumberId(v, decimals);
     }
 
     function buildStatCard(title, rows, accentClass = 'border-l-slate-600 bg-slate-50/70', titleClass = 'text-slate-700') {

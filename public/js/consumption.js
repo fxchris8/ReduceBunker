@@ -20,26 +20,14 @@
         blue: 'Blok Biru (Info Pararel)',
     };
 
+    const { openDialog } = window.AppHelpers;
+
     const colorStyles = {
         green: 'text-green-700 bg-green-100',
         red: 'text-red-700 bg-red-100',
         yellow: 'text-yellow-700 bg-yellow-100',
         blue: 'text-blue-700 bg-blue-100',
     };
-
-    function openDialog(id) {
-        const dialog = document.getElementById(id);
-        if (!dialog) {
-            return;
-        }
-        if (typeof dialog.showModal === 'function') {
-            if (!dialog.open) {
-                dialog.showModal();
-            }
-        } else {
-            dialog.setAttribute('open', '');
-        }
-    }
 
     function setText(id, value) {
         const el = document.getElementById(id);
