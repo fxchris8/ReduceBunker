@@ -681,6 +681,70 @@ class VesselPassages
     }
 
     /**
+     * Mengambil metrik ringkas analisis maritim At Sea (keseluruhan kapal & per rute) untuk Refueling Planning dalam satu pass.
+     *
+     * @return array<string, array{
+     *     id: string,
+     *     name: string,
+     *     headline: array{speed: ?float, rates: array<string, mixed>},
+     *     routes: list<array{origin: string, destination: string, passages: int, speed_median: ?float, rates: array<string, mixed>}>
+     * }>
+     */
+    public function fleetForRefuelingPlanning(Carbon $start, Carbon $end): array
+    {
+        $names = DB::table('vessels')->pluck('vessel_name', 'vessel_id')->all();
+        $assessment = $this->assessment->forPeriod($start, $end);
+        $arrivals = $this->arrivals($start, $end)->groupBy('vessel_id');
+        $fleet = [];
+
+        foreach (
+            collect($assessment['rows_by_id'])->groupBy('vessel_id') as $vesselId => $rows
+        ) {
+            $rows = collect(FuelRates::markSwitched($rows->all()));
+            $passages = $this->passages(
+                [
+                    'rows_by_id' => $rows->all(),
+                    'findings' => $assessment['findings'],
+                ],
+                $arrivals[$vesselId] ?? collect(),
+                $start,
+                $end,
+            );
+            $seaItems = collect($passages['items'])
+                ->where('source_type', 'sea')
+                ->values()
+                ->all();
+            if (empty($seaItems)) {
+                continue;
+            }
+            $inPeriod = $rows->where('in_period', true)->values()->all();
+            $headline = $this->headline($passages, 0, $inPeriod);
+            $compactRoutes = array_map(
+                static fn (array $route): array => [
+                    'origin' => $route['origin'],
+                    'destination' => $route['destination'],
+                    'passages' => $route['passages'],
+                    'speed_median' => $route['speed_median'],
+                    'rates' => $route['rates'],
+                ],
+                $this->routes($seaItems),
+            );
+            $key = strtoupper(trim((string) $vesselId));
+            $fleet[$key] = [
+                'id' => $key,
+                'name' => $names[$vesselId] ?? $key,
+                'headline' => [
+                    'speed' => $headline['speed'],
+                    'rates' => $headline['rates'],
+                ],
+                'routes' => $compactRoutes,
+            ];
+        }
+
+        return $fleet;
+    }
+
+    /**
      * Penanda versi data dan kode untuk cache daftar armada: berubah bila ada laporan baru, diperbarui, atau dihapus (sinkron selalu
      * mengisi updated_at), bila nama kapal, fleet, atau alias pelabuhan berubah, bila kode layanan berubah, dan setiap ganti hari
      * (laporan tiba/berangkat dibatasi sampai hari ini).

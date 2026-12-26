@@ -184,7 +184,10 @@
             document.addEventListener("submit", function(e) {
                 if (e.defaultPrevented) return;
                 var form = e.target;
-                if (!form || (form.getAttribute("method") || "").toLowerCase() === "dialog") {
+                if (!form
+                    || (form.getAttribute("method") || "").toLowerCase() === "dialog"
+                    || form.hasAttribute("data-no-loader")
+                    || form.target === "_blank") {
                     return;
                 }
                 showLoader();
